@@ -4,6 +4,32 @@ All notable changes to Ferrous DNS, newest first. Each entry links the pull requ
 
 <!-- --8<-- [start:releases] -->
 
+## [1.0.1](https://github.com/ferrous-networking/ferrous-dns/compare/v1.0.0...v1.0.1) - 2026-11-28
+
+### 🐛 Bug Fixes
+
+- **dns:** leave out upstream addresses the host has no route to by @andersonviudes in [#406](https://github.com/ferrous-networking/ferrous-dns/pull/406)
+- **query-log:** keep failed queries out of the upstream response time by @andersonviudes in [#413](https://github.com/ferrous-networking/ferrous-dns/pull/413)
+- **block-filter:** accept full web URLs in the domain test by @rayw-lab in [#414](https://github.com/ferrous-networking/ferrous-dns/pull/414)
+- **config:** align backup filenames with the JSON format by @rayw-lab in [#417](https://github.com/ferrous-networking/ferrous-dns/pull/417)
+
+### ⬆️ Dependencies
+
+- bump the pip-minor-patch group with 2 updates by @dependabot[bot] in [#398](https://github.com/ferrous-networking/ferrous-dns/pull/398)
+- bump rust from 1.99-alpine to 1.100-alpine by @dependabot[bot] in [#400](https://github.com/ferrous-networking/ferrous-dns/pull/400)
+- bump prometheus-client from 0.25.2 to 0.26.0 by @dependabot[bot] in [#397](https://github.com/ferrous-networking/ferrous-dns/pull/397)
+- bump the cargo-minor-patch group with 5 updates by @dependabot[bot] in [#396](https://github.com/ferrous-networking/ferrous-dns/pull/396)
+- bump pymdown-extensions from 12.3 to 13.1 by @dependabot[bot] in [#399](https://github.com/ferrous-networking/ferrous-dns/pull/399)
+- bump url to 2.5.9 for RUSTSEC-2026-0592 by @andersonviudes in [#405](https://github.com/ferrous-networking/ferrous-dns/pull/405)
+- bump the cargo-minor-patch group with 3 updates by @dependabot[bot] in [#409](https://github.com/ferrous-networking/ferrous-dns/pull/409)
+- bump qrcode from 0.14.1 to 0.15.0 by @dependabot[bot] in [#410](https://github.com/ferrous-networking/ferrous-dns/pull/410)
+- bump mkdocs-material from 9.8.1 to 9.8.2 in the pip-minor-patch group by @dependabot[bot] in [#411](https://github.com/ferrous-networking/ferrous-dns/pull/411)
+- bump sqlx to 0.9.1 for RUSTSEC-2026-0459 by @andersonviudes in [#415](https://github.com/ferrous-networking/ferrous-dns/pull/415)
+
+### 🎉 New contributors
+
+- @rayw-lab made their first contribution in [#417](https://github.com/ferrous-networking/ferrous-dns/pull/417)
+
 ## [1.0.0](https://github.com/ferrous-networking/ferrous-dns/compare/v0.10.0...v1.0.0) - 2026-11-16
 
 ### ✨ Features
