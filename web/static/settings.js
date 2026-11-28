@@ -1255,11 +1255,16 @@
                 try {
                     const res = await apiFetch(`${API_BASE}/config/export`);
                     if (!res.ok) { this.showAlert('error', 'Export failed'); return; }
+                    const disposition = res.headers.get('Content-Disposition');
+                    const match = disposition?.match(
+                        /(?:^|;)\s*filename\s*=\s*(?:"([^"]*)"|([^";\s]+))\s*(?:;|$)/i
+                    );
+                    const filename = (match?.[1] ?? match?.[2])?.trim();
                     const blob = await res.blob();
                     const url = URL.createObjectURL(blob);
                     const a = document.createElement('a');
                     a.href = url;
-                    a.download = `ferrous-backup-${new Date().toISOString().slice(0, 10)}.json`;
+                    a.download = filename || `ferrous-backup-${new Date().toISOString().slice(0, 10)}.json`;
                     a.click();
                     URL.revokeObjectURL(url);
                     this.showAlert('success', 'Backup downloaded successfully');
