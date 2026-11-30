@@ -55,6 +55,9 @@ jobs:
       - name: Checkout code
         uses: actions/checkout@v7
 
+      - name: Test dashboard backup downloads
+        run: node --test web/tests/backup-download.test.cjs
+
       - name: Install Rust stable
         uses: dtolnay/rust-toolchain@master
         with:
