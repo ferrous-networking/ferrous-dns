@@ -44,7 +44,7 @@ fn label_of(raw: &[u8]) -> Label {
 }
 
 fn nsec3(opt_out: bool, next_hash: Vec<u8>, types: &[RecordType]) -> NSEC3 {
-    NSEC3::new(
+    NSEC3::try_new(
         Nsec3HashAlgorithm::SHA1,
         opt_out,
         ITER,
@@ -52,6 +52,7 @@ fn nsec3(opt_out: bool, next_hash: Vec<u8>, types: &[RecordType]) -> NSEC3 {
         next_hash,
         types.iter().copied(),
     )
+    .unwrap()
 }
 
 fn nodata_nsec3(nsec3s: &[VerifiedNsec3<'_>]) -> Option<DsDenial> {

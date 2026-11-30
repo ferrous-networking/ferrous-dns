@@ -169,7 +169,7 @@ fn relayed(status: Option<DnssecStatus>) -> DnsResolution {
     msg.add_answer(Record::from_rdata(
         name(),
         300,
-        RData::TXT(TXT::new(vec!["v=spf1 -all".into()])),
+        RData::TXT(TXT::try_from("v=spf1 -all".to_string()).unwrap()),
     ));
     let mut opt = Edns::new();
     opt.options_mut()
