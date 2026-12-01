@@ -198,11 +198,14 @@ fn large_answer() -> Vec<u8> {
     msg.add_answer(Record::from_rdata(
         name,
         300,
-        RData::TXT(TXT::new(vec![
-            "x".repeat(250),
-            "y".repeat(250),
-            "z".repeat(90),
-        ])),
+        RData::TXT(
+            TXT::try_new(
+                ["x".repeat(250), "y".repeat(250), "z".repeat(90)]
+                    .into_iter()
+                    .map(String::into_bytes),
+            )
+            .unwrap(),
+        ),
     ));
     let wire = msg.to_vec().unwrap();
     assert!(wire.len() > 512);

@@ -299,7 +299,7 @@ fn mx() -> RData {
 }
 
 fn txt(text: &str) -> RData {
-    RData::TXT(TXT::new(vec![text.to_string()]))
+    RData::TXT(TXT::try_from(text.to_string()).unwrap())
 }
 
 fn addresses(addresses: &[IpAddr]) -> CachedData {
@@ -533,7 +533,14 @@ async fn cached_dnssec_records_reach_only_clients_that_set_do() {
 /// logged, by the slow path alone.
 #[tokio::test]
 async fn a_hit_the_fast_path_declines_is_logged_once() {
-    let big = RData::TXT(TXT::new(vec!["x".repeat(250), "y".repeat(250)]));
+    let big = RData::TXT(
+        TXT::try_new(
+            ["x".repeat(250), "y".repeat(250)]
+                .into_iter()
+                .map(String::into_bytes),
+        )
+        .unwrap(),
+    );
     let big = upstream("big.example.com", WireType::TXT, big, false, true, 0);
     let extended = upstream("odd.example.com", WireType::TXT, txt("v"), false, true, 1);
     let log = Arc::new(CountingQueryLog::default());
@@ -567,7 +574,14 @@ async fn a_hit_the_fast_path_declines_is_logged_once() {
 async fn fast_path_replies_are_counted_once() {
     let v4 = IpAddr::V4(Ipv4Addr::new(192, 0, 2, 80));
     let mx_wire = upstream("mail.example.com", WireType::MX, mx(), false, true, 0);
-    let big = RData::TXT(TXT::new(vec!["x".repeat(250), "y".repeat(250)]));
+    let big = RData::TXT(
+        TXT::try_new(
+            ["x".repeat(250), "y".repeat(250)]
+                .into_iter()
+                .map(String::into_bytes),
+        )
+        .unwrap(),
+    );
     let big = upstream("big.example.com", WireType::TXT, big, false, true, 0);
     let server = Server::holding(
         [

@@ -33,7 +33,7 @@ fn reply(request: &Message) -> Message {
         response.add_query(query.clone());
         let data = match query.query_type() {
             RecordType::A => RData::A(A(ANSWER)),
-            RecordType::TXT => RData::TXT(TXT::new(vec![TXT_ANSWER.to_string()])),
+            RecordType::TXT => RData::TXT(TXT::try_from(TXT_ANSWER.to_string()).unwrap()),
             _ => continue,
         };
         response.add_answer(Record::from_rdata(query.name().clone(), 300, data));

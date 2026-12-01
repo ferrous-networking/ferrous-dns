@@ -354,7 +354,11 @@ async fn upstream_nodata_is_cached_for_the_soa_ttl() {
 #[tokio::test]
 async fn upstream_positive_wire_answer_keeps_its_record_ttl() {
     let name = Name::from_str("txt.example.com.").unwrap();
-    let txt = Record::from_rdata(name, 1_200, RData::TXT(TXT::new(vec!["v=1".into()])));
+    let txt = Record::from_rdata(
+        name,
+        1_200,
+        RData::TXT(TXT::try_from("v=1".to_string()).unwrap()),
+    );
     let wire = upstream_wire(
         "txt.example.com",
         WireType::TXT,
