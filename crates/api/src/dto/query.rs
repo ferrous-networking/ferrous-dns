@@ -33,6 +33,15 @@ pub struct QueryParams {
     /// `client` (a client cookie alone), `invalid`, or `none` (it carried
     /// none, including rows logged before cookies were recorded).
     pub cookie: Option<String>,
+    /// Minimum response time in milliseconds; non-negative fractional values
+    /// are accepted and compared against the microsecond column.
+    #[param(value_type = Option<f64>)]
+    pub min_response_ms: Option<String>,
+    /// `time` (the default) or `response_time` (case-insensitive).
+    pub sort: Option<String>,
+    /// `asc` or `desc` for `sort=response_time`; defaults to `desc`
+    /// (case-insensitive).
+    pub order: Option<String>,
 }
 
 fn default_limit() -> u32 {
@@ -49,7 +58,8 @@ pub struct PaginatedQueries {
     /// Page size applied: the requested `limit`, clamped to 1..=1000.
     pub limit: u32,
     pub offset: u32,
-    /// Pass as `cursor` for the next page; `null` on the last one.
+    /// Pass as `cursor` for the next page; `null` on the last page or when
+    /// sorted by `response_time`.
     pub next_cursor: Option<i64>,
 }
 

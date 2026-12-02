@@ -154,6 +154,15 @@
                     <option value="none">Without cookie</option>
                 </select>
             </div>
+            <div class="filter-item">
+                <label for="q-min-response">Slower than:</label>
+                <input id="q-min-response" type="number" class="input response-filter" min="0" step="0.001"
+                       placeholder="ms" x-model="minResponseMs"
+                       @input.debounce.400ms="currentPage=1;_cursors={};loadQueries()">
+            </div>
+            <div class="filter-item">
+                <button type="button" class="btn btn-secondary" :disabled="!hasActiveFilters" @click="resetFilters">Clear filters</button>
+            </div>
             <div class="filter-item filter-end">
                 <label for="q-live">Live update</label>
                 <button id="q-live" type="button" class="switch switch-sm" role="switch"
@@ -173,7 +182,12 @@
                 <th class="col-client">CLIENT</th>
                 <th class="col-source">SOURCE</th>
                 <th class="col-answer">ANSWER</th>
-                <th class="col-rt" style="width:90px">RESPONSE TIME</th>
+                <th class="col-rt sortable-header" style="width:110px">
+                    <button type="button" class="sort-button" @click="sortByResponseTime"
+                            :aria-label="'Sort by response time ' + (sort === 'response_time' ? (order === 'desc' ? 'ascending' : 'default') : 'descending')">
+                        RESPONSE <span class="sort-arrow" x-text="responseSortIndicator()"></span>
+                    </button>
+                </th>
                 <th class="col-action" style="width:80px">ACTION</th>
             </tr>
             </thead>

@@ -9,6 +9,19 @@
         .col-proto { width: 104px }
         .col-client { width: 150px }
         .col-source { width: 220px }
+        .response-filter { width: 105px }
+        .sortable-header { cursor: pointer }
+        .sort-button {
+            border: 0;
+            padding: 0;
+            background: transparent;
+            color: inherit;
+            font: inherit;
+            cursor: pointer;
+            letter-spacing: inherit
+        }
+        .sort-button:hover { color: var(--text-primary) }
+        .sort-arrow { color: var(--color-primary); font-size: 11px }
         /* Two classes, or shared.css's `.table-dense td` font-size wins. */
         .table-dense .col-answer {
             width: 150px;
@@ -134,13 +147,13 @@
             container-type: inline-size
         }
 
-        @container (max-width: 1183px) {
+        @container (max-width: 1203px) {
             .col-rt { display: none }
         }
 
-        /* Every column is visible from 1184px; once DOMAIN would still keep
+        /* Every column is visible from 1204px; once DOMAIN would still keep
            its 220px, CLIENT takes 70px more for a typical "host (address)". */
-        @container (min-width: 1254px) {
+        @container (min-width: 1274px) {
             .col-client { width: 220px }
         }
 

@@ -38,6 +38,56 @@ pub struct QueryLogFilter {
     pub excluded_record_types: Vec<RecordType>,
     /// Only queries answered with this kind of reply.
     pub reply: Option<ReplyFilter>,
+    /// Minimum response time, in the database's microsecond units.
+    pub min_response_time_us: Option<i64>,
+    pub sort: QueryLogSort,
+    pub order: QueryLogOrder,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum QueryLogSort {
+    #[default]
+    Time,
+    ResponseTime,
+}
+
+impl FromStr for QueryLogSort {
+    type Err = DomainError;
+
+    fn from_str(s: &str) -> Result<Self, Self::Err> {
+        if s.eq_ignore_ascii_case("time") {
+            Ok(Self::Time)
+        } else if s.eq_ignore_ascii_case("response_time") {
+            Ok(Self::ResponseTime)
+        } else {
+            Err(DomainError::InvalidInput(format!(
+                "invalid query sort: '{s}'"
+            )))
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum QueryLogOrder {
+    Asc,
+    #[default]
+    Desc,
+}
+
+impl FromStr for QueryLogOrder {
+    type Err = DomainError;
+
+    fn from_str(s: &str) -> Result<Self, Self::Err> {
+        if s.eq_ignore_ascii_case("asc") {
+            Ok(Self::Asc)
+        } else if s.eq_ignore_ascii_case("desc") {
+            Ok(Self::Desc)
+        } else {
+            Err(DomainError::InvalidInput(format!(
+                "invalid query order: '{s}'"
+            )))
+        }
+    }
 }
 
 /// What a logged query was answered with, as far as the log tells; see

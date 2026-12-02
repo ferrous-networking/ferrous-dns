@@ -1,7 +1,7 @@
 use crate::ports::{PageAt, PagedQueryResult, QueryLogRepository};
 use ferrous_dns_domain::entities::query_log::{
     ClientProtocol, CookieFilter, DnssecStatusFilter, QueryCategory, QueryLog, QueryLogFilter,
-    ReplyFilter,
+    QueryLogOrder, QueryLogSort, ReplyFilter,
 };
 use ferrous_dns_domain::{DomainError, RecordType};
 use std::sync::Arc;
@@ -41,6 +41,9 @@ pub struct PagedQueryInput<'a> {
     pub excluded_record_types: Vec<RecordType>,
     /// Only queries answered with this kind of reply.
     pub reply: Option<ReplyFilter>,
+    pub min_response_time_us: Option<i64>,
+    pub sort: QueryLogSort,
+    pub order: QueryLogOrder,
 }
 
 pub struct GetRecentQueriesUseCase {
@@ -108,6 +111,9 @@ impl GetRecentQueriesUseCase {
             until: input.until,
             excluded_record_types: input.excluded_record_types.clone(),
             reply: input.reply,
+            min_response_time_us: input.min_response_time_us,
+            sort: input.sort,
+            order: input.order,
         };
 
         let max_limit = match input.page {

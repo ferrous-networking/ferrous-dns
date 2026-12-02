@@ -170,7 +170,7 @@ A list that grows with traffic is paged: the query log, the clients, the cache e
 Two endpoints add fields to the envelope:
 
 - `records_total` (`/queries`, `/cache/entries`): the size of the collection the list is drawn from, before the request's filters. For `/queries` it is every logged query in `period`; for `/cache/entries`, every entry the cache holds, including expired ones not yet removed, which the listing leaves out.
-- `next_cursor` (`/queries`): pass it as `cursor` to get the next page, or `null` on the last one. A cursor keeps its place while new queries are logged, which an `offset` does not. With `cursor`, `offset` is ignored and answered as `0`.
+- `next_cursor` (`/queries`): pass it as `cursor` to get the next page, or `null` on the last page or when `sort=response_time` is active. A cursor keeps its place while new queries are logged, which an `offset` does not. With `cursor`, `offset` is ignored and answered as `0`.
 
 Every other list answers a plain JSON array with all of its items: groups, users, API tokens, sessions, blocklist and allowlist sources, client subnets, DoH IDs, regex filters, custom and blocked services, Safe Search configs, local records and schedule profiles. These grow only as fast as someone configures them. Top-N lists, such as the dashboard's top domains, take a `limit` but are not paged.
 
@@ -298,9 +298,9 @@ Counts the client queries of the `period` by DNSSEC outcome: `secure`, `insecure
 GET /ferrous/api/v1/queries?limit=100&offset=0
 ```
 
-**Auth:** session or API key · **Returns:** `200` `PaginatedQueries` · **Errors:** `400` unknown `category`, `type`, `dnssec_status`, `protocol` or `cookie`
+**Auth:** session or API key · **Returns:** `200` `PaginatedQueries` · **Errors:** `400` unknown `category`, `type`, `dnssec_status`, `protocol`, `cookie`, `sort` or `order`, or an invalid `min_response_ms`
 
-Returns recent DNS queries with filtering support, newest first, as a [page](#pagination) with `records_total` and `next_cursor`.
+Returns recent DNS queries with filtering and sorting support, newest first by default, as a [page](#pagination) with `records_total` and `next_cursor`.
 
 | Parameter | Type | Description |
 |:----------|:-----|:------------|
@@ -309,6 +309,9 @@ Returns recent DNS queries with filtering support, newest first, as a [page](#pa
 | `cursor` | integer | `next_cursor` of the previous page; takes the place of `offset` |
 | `protocol` | string | Transport the client used: `udp`, `tcp`, `dot`, `doh` or `doq`. Case-insensitive; any other value returns `400` |
 | `cookie` | string | The query's [DNS Cookie](features/security.md#dns-cookies): `any` (it carried one), `valid`, `client`, `invalid`, or `none` (it carried none, which includes rows logged before cookies were recorded). Case-insensitive; any other value returns `400` |
+| `min_response_ms` | number | Keep queries whose response time is at least this many milliseconds. Non-negative fractional values are accepted and compared in microseconds; rows with no recorded response time are excluded |
+| `sort` | string | `time` (default, newest first) or `response_time` (case-insensitive). Response-time sorting uses `(response_time, id)` as a stable key and puts missing response times last |
+| `order` | string | `asc` or `desc` for `sort=response_time` (default: `desc`, case-insensitive). `order=asc` with `sort=time` returns `400`. Response-time sorting uses offset paging (combining it with `cursor` returns `400`); time sorting keeps cursor paging |
 
 Each entry carries its query-log `id`: stable across reads, and higher for newer
 rows. A client that polls the log can match rows by it, and a `next_cursor` is
