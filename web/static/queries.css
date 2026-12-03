@@ -9,7 +9,7 @@
         .col-proto { width: 104px }
         .col-client { width: 150px }
         .col-source { width: 220px }
-        .response-filter { width: 105px }
+        .filter-bar .input.response-filter { width: 105px }
         .sortable-header { cursor: pointer }
         .sort-button {
             border: 0;
