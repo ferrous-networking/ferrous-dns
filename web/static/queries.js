@@ -9,6 +9,9 @@
             category: '',
             protocol: '',
             cookie: '',
+            minResponseMs: '',
+            sort: 'time',
+            order: 'desc',
             searchDomain: '',
             searchClient: '',
             clients: [],
@@ -84,7 +87,7 @@
                 this._ctrl.queries?.abort();
                 this._ctrl.queries = new AbortController();
                 try {
-                    const cursor = this._cursors[this.currentPage];
+                    const cursor = this.sort === 'time' ? this._cursors[this.currentPage] : null;
                     const pageParam = cursor
                         ? `cursor=${cursor}`
                         : `offset=${(this.currentPage - 1) * this.pageSize}`;
@@ -103,21 +106,35 @@
                     const cookieParam = this.cookie
                         ? `&cookie=${encodeURIComponent(this.cookie)}`
                         : '';
+                    const minResponseRaw = String(this.minResponseMs ?? '').trim();
+                    if (minResponseRaw !== '') {
+                        const parsedMin = Number(minResponseRaw);
+                        if (!Number.isFinite(parsedMin) || parsedMin < 0) return;
+                    }
+                    const minResponseParam = minResponseRaw !== ''
+                        ? `&min_response_ms=${encodeURIComponent(minResponseRaw)}`
+                        : '';
+                    const sortParam = this.sort !== 'time'
+                        ? `&sort=${this.sort}&order=${this.order}`
+                        : '';
                     const res = await fetch(
-                        `${API_BASE}/queries?limit=${this.pageSize}&${pageParam}&period=24h${domainParam}${clientParam}${categoryParam}${protocolParam}${cookieParam}`,
+                        `${API_BASE}/queries?limit=${this.pageSize}&${pageParam}&period=24h${domainParam}${clientParam}${categoryParam}${protocolParam}${cookieParam}${minResponseParam}${sortParam}`,
                         {signal: this._ctrl.queries.signal}
                     );
                     if (res.ok) {
                         const result = await res.json();
                         const rows = result.data || result;
-                        if (live && this.queries.length && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+                        if (live && this.sort === 'time' && this.queries.length
+                            && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
                             this.showLiveRows(rows);
                         } else {
                             this.stopFeed();
                             this.queries = rows;
                         }
                         this.total = result.total ?? this.queries.length;
-                        this._hasMore = result.next_cursor != null;
+                        this._hasMore = this.sort === 'response_time'
+                            ? this.currentPage * this.pageSize < this.total && rows.length > 0
+                            : result.next_cursor != null;
                         if (result.next_cursor != null) {
                             this._cursors[this.currentPage + 1] = result.next_cursor;
                         }
@@ -154,6 +171,49 @@
                 if (delta > 0 && !this._hasMore) return;
                 this.currentPage = next;
                 await this.loadQueries();
+            },
+
+            get hasActiveFilters() {
+                return Boolean(
+                    this.category || this.protocol || this.cookie
+                    || this.searchDomain || this.searchClient
+                    || String(this.minResponseMs ?? '').trim() !== ''
+                    || this.sort !== 'time' || this.order !== 'desc'
+                );
+            },
+
+            resetFilters() {
+                this.category = '';
+                this.protocol = '';
+                this.cookie = '';
+                this.searchDomain = '';
+                this.searchClient = '';
+                this.minResponseMs = '';
+                this.sort = 'time';
+                this.order = 'desc';
+                this.currentPage = 1;
+                this._cursors = {};
+                this.loadQueries();
+            },
+
+            sortByResponseTime() {
+                if (this.sort !== 'response_time') {
+                    this.sort = 'response_time';
+                    this.order = 'desc';
+                } else if (this.order === 'desc') {
+                    this.order = 'asc';
+                } else {
+                    this.sort = 'time';
+                    this.order = 'desc';
+                }
+                this.currentPage = 1;
+                this._cursors = {};
+                this.loadQueries();
+            },
+
+            responseSortIndicator() {
+                if (this.sort !== 'response_time') return '↕';
+                return this.order === 'desc' ? '↓' : '↑';
             },
 
             startPolling() {

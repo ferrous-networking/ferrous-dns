@@ -160,16 +160,14 @@ async fn checkpoint_leftover_wal(options: &SqliteConnectOptions) -> Result<(), s
     Ok(())
 }
 
-/// Planner statistics for `idx_query_log_window`, written when `sqlite_stat1` has none.
+/// Planner statistics for the `query_log` indexes, written when `sqlite_stat1` has none.
 /// The id range and the distinct sources are index seeks (min and max in separate
 /// subqueries, or SQLite scans), so this costs milliseconds at any size. Only the first
 /// two numbers steer a plan here (retention skip-scans on rows per `query_source`), so
-/// the per-timestamp ones stay at 1.
+/// the finer-grained trailing columns stay at 1 (and `(response_time_ms IS NULL)` keeps
+/// `per_source` because nearly every client row is non-null).
 const SEED_QUERY_LOG_STATS: &str = "
-    INSERT INTO sqlite_stat1 (tbl, idx, stat)
-    SELECT 'query_log', 'idx_query_log_window',
-           row_count || ' ' || ((row_count + source_count - 1) / source_count) || ' 1 1'
-    FROM (
+    WITH bounds AS (
         SELECT (SELECT max(id) FROM query_log) - (SELECT min(id) FROM query_log) + 1 AS row_count,
                (WITH RECURSIVE source(v) AS (
                     SELECT min(query_source) FROM query_log
@@ -177,9 +175,28 @@ const SEED_QUERY_LOG_STATS: &str = "
                     SELECT (SELECT min(query_source) FROM query_log WHERE query_source > v)
                     FROM source WHERE v IS NOT NULL
                 ) SELECT count(v) FROM source) AS source_count
+    ),
+    specs(idx, suffix) AS (
+        SELECT 'idx_query_log_window', ' 1 1'
+        UNION ALL
+        SELECT 'idx_query_log_client_response_time', ' 1 1 1'
+        UNION ALL
+        SELECT 'idx_query_log_client_response_time_asc',
+               ' ' || ((row_count + source_count - 1) / source_count) || ' 1 1 1'
+        FROM bounds
+        WHERE row_count > 0 AND source_count > 0
     )
-    WHERE row_count > 0
-      AND NOT EXISTS (SELECT 1 FROM sqlite_stat1 WHERE idx = 'idx_query_log_window')";
+    INSERT INTO sqlite_stat1 (tbl, idx, stat)
+    SELECT 'query_log', specs.idx,
+           bounds.row_count || ' '
+               || ((bounds.row_count + bounds.source_count - 1) / bounds.source_count)
+               || specs.suffix
+    FROM bounds
+    JOIN specs
+    WHERE bounds.row_count > 0
+      AND bounds.source_count > 0
+      AND EXISTS (SELECT 1 FROM sqlite_master WHERE type = 'index' AND name = specs.idx)
+      AND NOT EXISTS (SELECT 1 FROM sqlite_stat1 WHERE idx = specs.idx)";
 
 /// Estimates the query log's missing statistics so the `PRAGMA optimize` that follows has
 /// no reason to ANALYZE it.

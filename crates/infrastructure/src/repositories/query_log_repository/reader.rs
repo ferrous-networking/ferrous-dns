@@ -8,7 +8,7 @@ use chrono::{DateTime, TimeDelta, Utc};
 use ferrous_dns_application::ports::{ClientActivity, PageAt, PagedQueryResult, QueryLogStorage};
 use ferrous_dns_domain::entities::query_log::{
     ClientProtocol, CookieFilter, CookieStatus, DnssecStats, DnssecStatusFilter, QueryCategory,
-    QueryLogFilter,
+    QueryLogFilter, QueryLogOrder, QueryLogSort,
 };
 use ferrous_dns_domain::{BlockResponseMode, DomainError, QueryLog, QueryStats};
 use sqlx::sqlite::SqliteRow;
@@ -161,6 +161,17 @@ pub(super) async fn get_recent_paged(
         "Fetching paginated queries"
     );
 
+    if filter.sort == QueryLogSort::Time && filter.order == QueryLogOrder::Asc {
+        return Err(DomainError::InvalidInput(
+            "order=asc requires sort=response_time; time sorting remains newest first".to_string(),
+        ));
+    }
+    if matches!(page, PageAt::Cursor(_)) && filter.sort != QueryLogSort::Time {
+        return Err(DomainError::InvalidInput(
+            "cursor paging is not supported with response_time sorting; use offset".to_string(),
+        ));
+    }
+
     let fetch_limit = limit as i64 + 1;
     let window_start = hours_ago(period_hours);
     let cutoff = sql_ts(window_start);
@@ -247,6 +258,11 @@ pub(super) async fn get_recent_paged(
     let reply_clause = filter.reply.map_or_else(String::new, |reply| {
         format!(" AND ({}) = ?", reply_kind_sql(reply.block_mode))
     });
+    let response_time_clause = if filter.min_response_time_us.is_some() {
+        " AND q.response_time_ms >= ?"
+    } else {
+        ""
+    };
     let filters = [
         domain_clause,
         category_clause,
@@ -260,6 +276,7 @@ pub(super) async fn get_recent_paged(
         until_clause,
         &excluded_types_clause,
         &reply_clause,
+        response_time_clause,
     ]
     .concat();
     // A snapshot page counts its matches within the snapshot too.
@@ -303,18 +320,51 @@ pub(super) async fn get_recent_paged(
             if let Some(reply) = filter.reply {
                 q = q.bind(reply.kind.as_str());
             }
+            if let Some(min_response_time_us) = filter.min_response_time_us {
+                q = q.bind(min_response_time_us);
+            }
             q
         }};
     }
 
+    // SQLite orders NULL last in DESC indexes, so `response_time_ms DESC` puts
+    // missing timings last without an expression prefix. When `min_response_time_us`
+    // is set, `response_time_ms >= ?` already excludes NULL rows so ASC can reverse-scan
+    // the DESC index directly; unfiltered ASC uses the IS NULL expression index.
+    let order_clause = match (
+        filter.sort,
+        filter.order,
+        filter.min_response_time_us.is_some(),
+    ) {
+        (QueryLogSort::Time, _, _) => " ORDER BY q.created_at DESC, q.id DESC",
+        (QueryLogSort::ResponseTime, QueryLogOrder::Desc, _) => {
+            " ORDER BY q.response_time_ms DESC, q.id DESC"
+        }
+        (QueryLogSort::ResponseTime, QueryLogOrder::Asc, true) => {
+            " ORDER BY q.response_time_ms ASC, q.id ASC"
+        }
+        (QueryLogSort::ResponseTime, QueryLogOrder::Asc, false) => {
+            " ORDER BY q.response_time_ms IS NULL ASC, q.response_time_ms ASC, q.id ASC"
+        }
+    };
+    // Disqualify `created_at` from index lookup when sorting by response time so
+    // SQLite walks the response-time index (filtering `created_at` from its
+    // trailing column) instead of scanning `idx_query_log_window` and sorting in
+    // a temp B-tree.
+    let created_at_predicate = if filter.sort == QueryLogSort::ResponseTime {
+        "+q.created_at >= ?"
+    } else {
+        "q.created_at >= ?"
+    };
+
     let (rows_result, filtered_count_result, total_count_result) = tokio::join!(
         async {
-            // Every page orders by `(created_at, id)`: `id` breaks the ties of a
-            // flush, which stamps its whole batch alike. A cursor page continues
-            // after the cursor row's key, not its id alone, since a backwards
-            // clock step gives newer rows (higher ids) older timestamps. A cursor
-            // row deleted by retention has no key left, so the page continues
-            // below its id, which is monotonic.
+            // Time-sorted pages order by `(created_at, id)`: `id` breaks the ties
+            // of a flush, which stamps its whole batch alike. A cursor page
+            // continues after the cursor row's key, not its id alone, since a
+            // backwards clock step gives newer rows (higher ids) older timestamps.
+            // A cursor row deleted by retention has no key left, so the page
+            // continues below its id, which is monotonic.
             match page {
                 PageAt::Cursor(cursor_id) => {
                     let sql = format!(
@@ -340,12 +390,13 @@ pub(super) async fn get_recent_paged(
                 PageAt::Offset(offset) => {
                     let sql = format!(
                         select_query_log!(
-                            " WHERE q.created_at >= ?
-                                AND q.query_source = 'client'{filters}
-                              ORDER BY q.created_at DESC, q.id DESC
+                            " WHERE {created_at_predicate}
+                                AND q.query_source = 'client'{filters}{order_clause}
                               LIMIT ? OFFSET ?"
                         ),
-                        filters = filters
+                        created_at_predicate = created_at_predicate,
+                        filters = filters,
+                        order_clause = order_clause,
                     );
                     let q = sqlx::query(AssertSqlSafe(sql)).bind(&cutoff);
                     bind_filters!(q)
@@ -357,13 +408,14 @@ pub(super) async fn get_recent_paged(
                 PageAt::Snapshot { newest_id, offset } => {
                     let sql = format!(
                         select_query_log!(
-                            " WHERE q.created_at >= ?
+                            " WHERE {created_at_predicate}
                                 AND q.query_source = 'client'
-                                AND q.id <= ?{filters}
-                              ORDER BY q.created_at DESC, q.id DESC
+                                AND q.id <= ?{filters}{order_clause}
                               LIMIT ? OFFSET ?"
                         ),
-                        filters = filters
+                        created_at_predicate = created_at_predicate,
+                        filters = filters,
+                        order_clause = order_clause,
                     );
                     let q = sqlx::query(AssertSqlSafe(sql))
                         .bind(&cutoff)
@@ -408,11 +460,12 @@ pub(super) async fn get_recent_paged(
     if has_more {
         rows.truncate(limit as usize);
     }
-    let next_cursor = if has_more {
-        rows.last().map(|r| r.get::<i64, _>("id"))
-    } else {
-        None
-    };
+    let next_cursor =
+        if has_more && filter.sort == QueryLogSort::Time && filter.order == QueryLogOrder::Desc {
+            rows.last().map(|r| r.get::<i64, _>("id"))
+        } else {
+            None
+        };
 
     let entries: Vec<QueryLog> = rows.into_iter().filter_map(row_to_query_log).collect();
 

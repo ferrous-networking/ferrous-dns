@@ -13,11 +13,13 @@ pub struct PagedQueryResult {
     /// Total records matching the applied filters.
     pub records_filtered: u64,
     /// Id of the last row returned, to pass back as [`PageAt::Cursor`].
+    /// `None` on the last page or when sorted by response time.
     pub next_cursor: Option<i64>,
 }
 
-/// Where a query-log page starts. Every page is ordered newest first by
-/// `(created_at, id)`.
+/// Where a query-log page starts. Default time-sorted pages are ordered newest
+/// first by `(created_at, id)`; response-time pages use [`PageAt::Offset`] or
+/// [`PageAt::Snapshot`] and order by `(response_time_ms, id)` with `NULL` last.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PageAt {
     /// Skip this many matching rows.

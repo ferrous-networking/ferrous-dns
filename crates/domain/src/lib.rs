@@ -29,8 +29,8 @@ pub use entities::group::Group;
 pub use entities::managed_domain::{DomainAction, ManagedDomain};
 pub use entities::query_log::{
     ClientProtocol, CoalescedRole, CookieFilter, CookieStatus, DnssecStats, DnssecStatus,
-    DnssecStatusFilter, QueryCategory, QueryLog, QueryLogFilter, QuerySource, QueryStats,
-    ReplyFilter, ReplyKind,
+    DnssecStatusFilter, QueryCategory, QueryLog, QueryLogFilter, QueryLogOrder, QueryLogSort,
+    QuerySource, QueryStats, ReplyFilter, ReplyKind,
 };
 pub use entities::regex_filter::RegexFilter;
 pub use entities::safe_search::{SafeSearchConfig, SafeSearchEngine, YouTubeMode};

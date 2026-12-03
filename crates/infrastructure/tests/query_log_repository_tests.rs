@@ -2,8 +2,8 @@ use ferrous_dns_application::ports::{
     PageAt, QueryLogRepository, QueryLogStorageRepository, TimeGranularity,
 };
 use ferrous_dns_domain::{
-    ClientProtocol, CoalescedRole, CookieFilter, CookieStatus, QueryCategory, QueryLog,
-    QueryLogFilter, QuerySource, RecordType,
+    ClientProtocol, CoalescedRole, CookieFilter, CookieStatus, DomainError, QueryCategory,
+    QueryLog, QueryLogFilter, QueryLogOrder, QueryLogSort, QuerySource, RecordType,
 };
 use sqlx::{AssertSqlSafe, SqlitePool};
 use std::collections::BTreeSet;
@@ -1334,6 +1334,9 @@ async fn test_combined_all_filters() {
         until: None,
         excluded_record_types: Vec::new(),
         reply: None,
+        min_response_time_us: None,
+        sort: Default::default(),
+        order: Default::default(),
     };
     let result = repo(&pool)
         .get_recent_paged(100, PageAt::Offset(0), 24.0, &filter)
@@ -2071,4 +2074,143 @@ async fn doh_client_id_attributes_queries_and_top_clients() {
     assert!(top
         .iter()
         .any(|(id, name, n)| id == "roaming-ipad" && name.is_none() && *n == 1));
+}
+
+#[tokio::test]
+async fn response_time_sort_and_filter_keep_stable_order_and_nulls_last() {
+    let pool = migrated_pool().await;
+    for (domain, rt_us) in [
+        ("tie-first.example", Some(50_000_i64)),
+        ("fast.example", Some(1_000_i64)),
+        ("null-first.example", None),
+        ("tie-second.example", Some(50_000_i64)),
+        ("slow.example", Some(120_000_i64)),
+        ("null-second.example", None),
+    ] {
+        sqlx::query(
+            "INSERT INTO query_log (domain, record_type, client_ip, blocked, response_time_ms, cache_hit, query_source, created_at)
+             VALUES (?, 'A', '192.0.2.10', 0, ?, 0, 'client', datetime('now'))",
+        )
+        .bind(domain)
+        .bind(rt_us)
+        .execute(&pool)
+        .await
+        .unwrap();
+    }
+    rebuild_rollups(&pool).await;
+    let r = repo(&pool);
+
+    let desc = r
+        .get_recent_paged(
+            10,
+            PageAt::Offset(0),
+            24.0,
+            &QueryLogFilter {
+                sort: QueryLogSort::ResponseTime,
+                order: QueryLogOrder::Desc,
+                ..no_filter()
+            },
+        )
+        .await
+        .unwrap();
+    let desc_domains: Vec<&str> = desc.queries.iter().map(|q| q.domain.as_ref()).collect();
+    assert_eq!(
+        desc_domains,
+        [
+            "slow.example",
+            "tie-second.example",
+            "tie-first.example",
+            "fast.example",
+            "null-second.example",
+            "null-first.example",
+        ]
+    );
+    assert_eq!(desc.next_cursor, None);
+
+    let asc = r
+        .get_recent_paged(
+            10,
+            PageAt::Offset(0),
+            24.0,
+            &QueryLogFilter {
+                sort: QueryLogSort::ResponseTime,
+                order: QueryLogOrder::Asc,
+                ..no_filter()
+            },
+        )
+        .await
+        .unwrap();
+    let asc_domains: Vec<&str> = asc.queries.iter().map(|q| q.domain.as_ref()).collect();
+    assert_eq!(
+        asc_domains,
+        [
+            "fast.example",
+            "tie-first.example",
+            "tie-second.example",
+            "slow.example",
+            "null-first.example",
+            "null-second.example",
+        ]
+    );
+    assert_eq!(asc.next_cursor, None);
+
+    // Filtered ASC + offset pagination
+    let filtered_filter = QueryLogFilter {
+        min_response_time_us: Some(50_000),
+        sort: QueryLogSort::ResponseTime,
+        order: QueryLogOrder::Asc,
+        ..no_filter()
+    };
+    let page1 = r
+        .get_recent_paged(2, PageAt::Offset(0), 24.0, &filtered_filter)
+        .await
+        .unwrap();
+    let page2 = r
+        .get_recent_paged(2, PageAt::Offset(2), 24.0, &filtered_filter)
+        .await
+        .unwrap();
+    assert_eq!(page1.records_filtered, 3);
+    assert_eq!(page1.records_total, 6);
+    assert_eq!(page1.next_cursor, None);
+    let combined: Vec<&str> = page1
+        .queries
+        .iter()
+        .chain(page2.queries.iter())
+        .map(|q| q.domain.as_ref())
+        .collect();
+    assert_eq!(
+        combined,
+        ["tie-first.example", "tie-second.example", "slow.example"]
+    );
+
+    // Invalid combinations rejected at repository boundary
+    let cursor_err = r
+        .get_recent_paged(
+            10,
+            PageAt::Cursor(1),
+            24.0,
+            &QueryLogFilter {
+                sort: QueryLogSort::ResponseTime,
+                order: QueryLogOrder::Desc,
+                ..no_filter()
+            },
+        )
+        .await
+        .unwrap_err();
+    assert!(matches!(cursor_err, DomainError::InvalidInput(_)));
+
+    let time_asc_err = r
+        .get_recent_paged(
+            10,
+            PageAt::Offset(0),
+            24.0,
+            &QueryLogFilter {
+                sort: QueryLogSort::Time,
+                order: QueryLogOrder::Asc,
+                ..no_filter()
+            },
+        )
+        .await
+        .unwrap_err();
+    assert!(matches!(time_asc_err, DomainError::InvalidInput(_)));
 }
