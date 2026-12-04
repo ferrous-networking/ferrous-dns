@@ -104,7 +104,7 @@ Work dropped on purpose because a fixed budget was full, counted since process s
 
 ### Query volume (rolling 24 h)
 
-These are derived from the SQLite query log over a **24-hour window**, not since process start.
+These are derived from the query log over a **24-hour window**, not since process start.
 
 | Metric | Type | Meaning |
 |:-------|:-----|:--------|
@@ -122,7 +122,7 @@ These are derived from the SQLite query log over a **24-hour window**, not since
 | `queries_by_type{record_type=…}` | gauge | Queries per record type |
 
 !!! note "Query-log metrics can be absent"
-    If the statistics query against SQLite fails, this whole group is omitted and the scrape still returns 200 with the remaining families. Alert on the *absence* of `ferrousdns_queries` rather than assuming zero.
+    If the statistics query against the database fails, this whole group is omitted and the scrape still returns 200 with the remaining families. Alert on the *absence* of `ferrousdns_queries` rather than assuming zero.
 
 ### Build
 

@@ -401,6 +401,20 @@ If the `-wal` file was already deleted, check the database with `sqlite3 ferrous
 
 ---
 
+## The Server Cannot Reach PostgreSQL
+
+### Symptom
+
+With `backend = "postgres"`, startup stops with `password authentication failed`, `Connection refused`, `failed to lookup address information` or `prepared statement … does not exist`.
+
+### Solution
+
+- **`password authentication failed`**: set `FERROUS_POSTGRES_DATABASE_PASSWORD` in the server's environment (the Docker `environment:`, or an `EnvironmentFile=` under [systemd](operations/systemd.md#postgresql)). A password written into `url` (`user:password@host` or `?password=`) also works and takes precedence over the variable, so check the URL carries none you forgot.
+- **`Connection refused`, timeouts or `failed to lookup address information`**: check `url` from the server's host with `psql "postgres://user@host:port/db"`. The default compose file runs the server on the host network, where Compose service names do not resolve: publish PostgreSQL on `127.0.0.1` and name that in `url` ([example](operations/database-migration.md#docker-compose-with-postgresql)). Only a server on a bridge network reaches it by its service name.
+- **`prepared statement … does not exist`** behind PgBouncer: set `max_prepared_statements` to 200 or more (PgBouncer 1.21 or newer).
+
+---
+
 ## PROXY Protocol Rejecting Connections
 
 ### Symptom

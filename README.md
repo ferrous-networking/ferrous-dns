@@ -118,6 +118,7 @@ See the [full configuration reference](https://ferrous-networking.github.io/ferr
 | `FERROUS_WEB_PORT`    | `8080`                                | Web dashboard port                  |
 | `FERROUS_BIND_ADDRESS`| —                                     | Bind address; when unset, the config file decides (`auto`: IPv4 and IPv6). `0.0.0.0` is ignored: for IPv4 only, set `bind_address = "0.0.0.0"` in the config file |
 | `FERROUS_DATABASE`    | —                                     | SQLite database path. When unset, `[database] path` applies (`/data/ferrous-dns.db` in the Docker image) |
+| `FERROUS_POSTGRES_DATABASE_PASSWORD` | —                       | PostgreSQL password, with `[database] backend = "postgres"` ([PostgreSQL](https://ferrous-networking.github.io/ferrous-dns/configuration/database/#postgresql)) |
 | `FERROUS_LOG_LEVEL`   | `info`                                | Log level: debug, info, warn, error |
 
 > **mDNS client names** (`mdns_enabled`, off by default) listens on UDP **5353** for multicast announcements and names clients after the host name their device announces. It requires host networking (`network_mode: host`) — multicast does not traverse Docker bridge port mapping.
@@ -129,7 +130,7 @@ See the [full configuration reference](https://ferrous-networking.github.io/ferr
 **Performance** — [Cache docs](https://ferrous-networking.github.io/ferrous-dns/configuration/cache/)
 - [L1/L2 hierarchical cache](https://ferrous-networking.github.io/ferrous-dns/configuration/cache/) — thread-local lock-free L1 + sharded DashMap L2 with LFUK eviction and Bloom filter for negative lookups
 - In-flight coalescing — deduplicates concurrent queries for the same domain to a single upstream request
-- Single binary — DNS server, REST API, Web UI, and SQLite query log in one process; no extra dependencies
+- Single binary — DNS server, REST API, Web UI, and SQLite query log in one process; no extra dependencies. PostgreSQL is optional, for a large query log
 
 **Dashboard** — [Dashboard docs](https://ferrous-networking.github.io/ferrous-dns/features/dashboard/)
 - Real-time query log with block/allow actions

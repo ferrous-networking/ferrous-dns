@@ -61,6 +61,8 @@ Either way, `ferrousdns_responses_total` keeps counting every reply, because it 
 
 Leave free disk space of about the size of the data for [`--backup-database`](backups-upgrades.md#backing-up-the-database) and `--compact-database`, which both write a full copy.
 
+On [PostgreSQL](../configuration/database.md#postgresql) the same rows take more room: about **370 bytes** per logged query with its indexes, measured on 500,000 synthetic rows on PostgreSQL 18, so roughly 2.4 times the SQLite figures above. Rows the cleanup deletes are reused by autovacuum rather than given back to the disk, so the table settles at about the size of the days kept.
+
 ---
 
 ## Restarts

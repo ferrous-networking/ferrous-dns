@@ -107,6 +107,7 @@ nav:
     - Production Checklist: operations/index.md
     - Bare Metal (systemd): operations/systemd.md
     - Backups & Upgrades: operations/backups-upgrades.md
+    - SQLite and PostgreSQL: operations/database-migration.md
     - Sizing: operations/sizing.md
     - Logs & Monitoring: operations/logs-monitoring.md
     - TLS & Reverse Proxy: operations/tls-reverse-proxy.md

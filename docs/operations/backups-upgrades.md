@@ -8,6 +8,8 @@
 | The config file | `/etc/ferrous-dns/config.toml` | `/data/config/ferrous-dns.toml` | Every setting, the upstream pools, the local DNS records, the admin password hash, the DNS cookie secret |
 | TLS files | `/var/lib/ferrous-dns/tls/` | `/data/cert.pem`, `/data/key.pem` | The dashboard and DoT/DoQ certificates and keys |
 
+With `backend = "postgres"` the data lives in the PostgreSQL database instead; back it up as below in [PostgreSQL](#postgresql). The config file, the TLS files and the `lists` directory beside `[database] path` stay on the server either way.
+
 The database path is whatever `[database] path` says in your config. With the image's bundled config that is `ferrous-dns.db` in the working directory `/data`, so `/data/ferrous-dns.db`. `FERROUS_DATABASE` overrides it when set, except for `/data/db/ferrous.db`: that old documented default is ignored.
 
 The `lists` directory beside the database (`/var/lib/ferrous-dns/lists`, `/data/lists`) holds the last download of each blocklist and allowlist, which a start compiles from. It needs no backup: a server without it downloads the lists before it serves.
@@ -72,6 +74,21 @@ A copy on the same disk does not survive the disk. Ship the backups directory, t
 
 ---
 
+## PostgreSQL
+
+With `backend = "postgres"`, `--backup-database` and `--compact-database` refuse to run: PostgreSQL has its own tools. `pg_dump` takes a consistent copy while the server keeps running:
+
+```bash
+pg_dump --format=custom --file=ferrous-$(date +%F).dump \
+  "postgres://ferrous@db:5432/ferrous"
+```
+
+To restore, stop the server, empty or recreate the database, and load the dump with `pg_restore --no-owner --dbname=…`. Any backup your PostgreSQL server already runs (base backups, WAL archiving, managed snapshots) covers Ferrous DNS too.
+
+With the server stopped, `copy-database` also makes a SQLite copy of a PostgreSQL database, for a backup that needs no PostgreSQL to open ([Moving Between SQLite and PostgreSQL](database-migration.md#postgresql-to-sqlite)).
+
+---
+
 ## Restoring
 
 Restore with the server stopped. Set the current file aside rather than deleting it, and remove its `-wal` and `-shm` files: they belong to the old file and must not be applied to the restored one.
@@ -109,7 +126,7 @@ Put the config file and the TLS files back the same way if they were lost too. T
 1. **Read the release notes** and the [upgrade notes](../getting-started/installation.md#upgrading). They list changed defaults and config values rewritten at load.
 2. **Back up.** Take a database backup as above, and copy the config file. Releases before 1.0.0 have no `--backup-database`: stop the server and copy the database file instead.
 3. **Pin the new version.** Images are tagged with the full version (`ferrousnetworking/ferrous-dns:X.Y.Z`) and `latest`. There are no `X` or `X.Y` tags. Change the tag in your compose file, or replace the binary.
-4. **Start it and read the first log lines.** Migrations run on the first start, before the server answers. Look for the warnings the upgrade notes mention:
+4. **Start it and read the first log lines.** Migrations run on the first start, before the server answers. Behind PgBouncer they run through `migrations_url`; `ferrous-dns migrate-database` runs them on their own, without starting the server. Look for the warnings the upgrade notes mention:
 
     ```bash
     docker logs ferrous-dns 2>&1 | grep -E "Invalid config value|Config key not read"

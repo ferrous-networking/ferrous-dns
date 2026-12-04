@@ -617,4 +617,4 @@ sqlite_mmap_size_mb          = 64
 | [`cache_*`](cache.md) | DNS cache tuning, eviction, refresh |
 | [`[blocking]`](blocking.md) | Ad-blocking, allowlist, custom rules |
 | [`[logging]`](ferrous-dns-toml.md#logging) | Log verbosity |
-| [`[database]`](database.md) | SQLite path, query log, write pipeline, tuning |
+| [`[database]`](database.md) | SQLite or PostgreSQL, query log, write pipeline, tuning |
