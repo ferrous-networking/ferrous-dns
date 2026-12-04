@@ -15,7 +15,7 @@ impact: structural
 **Invariant — results stay exact.** A read takes buckets only inside the coverage and raw rows everywhere else (`split_hours`: raw lead, buckets, raw tail; minute counts: raw lead + buckets), in one read transaction. Retention prunes rollups and raises the coverage **before** deleting rows. The job only holds hours closed by the current clock (60 s lag) and gives back any it holds beyond it.
 
 **Rejected:**
-- Postgres: ~180 SQLite-specific query sites, and not the cause.
+- Postgres: ~180 SQLite-specific query sites, and not the cause. (Revisited 2026-12-04: PostgreSQL became an opt-in second backend on top of these fixes, [[database-backends]]; the rollups and their exactness invariant are shared by both.)
 - Hourly upserts in the query-log writer: measured 225k → 117k rows/s (300k rows, 3 runs per arm); per-domain upserts were the whole cost. The job leaves the writer at parity (221–229k vs 217–226k).
 - A backfill migration: it would hold the first start for minutes on a large log. The job fills history newest first, 24 hours per 5-minute run.
 - A covering index on `query_log`: reverses the 09-23 decision to keep wide indexes off the insert path.

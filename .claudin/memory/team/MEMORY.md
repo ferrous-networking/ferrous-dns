@@ -47,10 +47,11 @@ Shared memories for the ferrous-dns team (one file per fact, with `name`/`descri
 - [Malware exemptions via groups](decisions/malware-exemptions-via-groups.md) — #356: config exemption lists → DNS Filter allow + per-group switch; one screening gate, cache hits too
 - [Rcode response counters](decisions/rcode-response-counters.md) — #363: `ferrousdns_responses_total{rcode}` counted at the handler's exits; per-site counters and a SERVFAIL table rejected
 - [bind_address "auto": dual-stack, IPv4 without kernel IPv6](decisions/bind-address-auto-dual-stack.md) — #385 default `[::]`; #386 family follows the address, IP_PKTINFO path, `listen_config` probe; seccomp test harness
-- [A disabled group falls back to the default group](decisions/disabled-group-falls-back-to-default.md) — #382/#388: a disabled group's IP/subnet/DoH matches resolve to Protected in the loader's SQL; migration re-enabled old ones
+- [A disabled group falls back to the default group](decisions/disabled-group-falls-back-to-default.md) — #382/#388: a disabled group's IP/subnet/DoH matches resolve to Protected in the client-group loader; migration re-enabled old ones
 - [Upgrades keep existing behaviour](decisions/upgrades-keep-existing-behaviour.md) — v1.0.0 rule: new behaviour is opt-in; why the Docker DB stays at /data/ferrous-dns.db, import keeps a full restore
 - [Startup hold + list cache](decisions/startup-hold-and-list-cache.md) — #365: no port opens until the first block build (≤30 s); lists kept in lists/ beside the DB, re-downloaded after
 - [Web UI shared components](decisions/web-ui-shared-components.md) — 11-14: one component set in shared.css + showToast; h2 24px, 24px cards, .table/.table-dense, pills, switches, no alert()
+- [Database backends: SQLite + PostgreSQL](decisions/database-backends.md) — #311: two adapter sets behind the ports, native PG types, password env only, copy-database subcommand
 - [Bulk add of managed domains](decisions/managed-domains-bulk-add.md) — #353 (#394, 7454d9e2, v1.0.0): one write + one rebuild, partial apply, "<domain> (<action>)" name; compat exact goes through it
 
 ## Bugs
