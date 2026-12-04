@@ -21,7 +21,7 @@ pub struct CompactionReport {
 }
 
 /// SQLITE_BUSY in any of its extended forms: another connection holds the lock.
-fn is_busy(e: &sqlx::Error) -> bool {
+pub(crate) fn is_busy(e: &sqlx::Error) -> bool {
     e.as_database_error()
         .and_then(|d| d.code())
         .and_then(|code| code.parse::<i32>().ok())

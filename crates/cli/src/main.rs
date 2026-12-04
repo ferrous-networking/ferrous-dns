@@ -8,7 +8,7 @@ use clap::Parser;
 use ferrous_dns_application::drop_counter::ShedCounters;
 use ferrous_dns_application::tls_certificates::TlsListener;
 use ferrous_dns_infrastructure::dns::server::{BlockPolicy, DnsServerHandler};
-use ferrous_dns_infrastructure::persistence::{sqlite, Persistence};
+use ferrous_dns_infrastructure::persistence::Persistence;
 use ferrous_dns_infrastructure::tls::certificate_not_after;
 use std::sync::Arc;
 use std::time::Duration;
@@ -40,6 +40,16 @@ fn main() -> anyhow::Result<()> {
 
 async fn async_main() -> anyhow::Result<()> {
     let cli = args::Cli::parse();
+    // The copy names both databases itself and reads no config.
+    if let Some(args::Command::CopyDatabase {
+        from,
+        to,
+        without_query_log,
+    }) = &cli.command
+    {
+        bootstrap::init_logging(LevelFilter::INFO);
+        return bootstrap::copy_database(from, to, *without_query_log).await;
+    }
     // The probe runs every 10 s beside the server: keep Docker's health log to its verdict.
     let log_level = bootstrap::init_logging(if cli.healthcheck {
         LevelFilter::WARN
@@ -57,15 +67,15 @@ async fn async_main() -> anyhow::Result<()> {
 
     bootstrap::apply_log_level(&log_level, &config);
 
+    if let Some(args::Command::MigrateDatabase { url }) = &cli.command {
+        return bootstrap::migrate_database(&config.database, url.as_deref()).await;
+    }
 
-    let database_url = sqlite::database_url(&config.database.path);
     if cli.compact_database {
-        bootstrap::require_sqlite(&config.database, "--compact-database")?;
-        return bootstrap::compact_database(&database_url).await;
+        return bootstrap::compact_database(&config.database).await;
     }
     if let Some(target) = cli.backup_database.as_deref() {
-        bootstrap::require_sqlite(&config.database, "--backup-database")?;
-        return bootstrap::backup_database(&database_url, target).await;
+        return bootstrap::backup_database(&config.database, target).await;
     }
 
     info!("Starting Ferrous DNS Server v{}", env!("CARGO_PKG_VERSION"));

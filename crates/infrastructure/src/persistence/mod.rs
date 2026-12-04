@@ -1,3 +1,5 @@
+pub mod copy;
+mod endpoint;
 pub mod postgres;
 pub mod shared;
 pub mod sqlite;
@@ -15,7 +17,21 @@ use ferrous_dns_application::ports::{
 };
 use ferrous_dns_domain::config::{DatabaseBackend, DatabaseConfig};
 use ferrous_dns_domain::DomainError;
+use std::path::Path;
 use std::sync::Arc;
+
+pub use endpoint::{migrate, Endpoint};
+pub use sqlite::database::{BackupReport, CompactionReport};
+
+/// Rewrites the SQLite file at `path` without its free pages (`--compact-database`).
+pub async fn compact_sqlite(path: &str) -> Result<CompactionReport, DomainError> {
+    sqlite::database::compact_database(&sqlite::database_url(path)).await
+}
+
+/// Copies the live SQLite file at `path` to `target`, checked (`--backup-database`).
+pub async fn backup_sqlite(path: &str, target: &Path) -> Result<BackupReport, DomainError> {
+    sqlite::database::backup_database(&sqlite::database_url(path), target).await
+}
 
 /// Every query-log port, served by one store.
 pub trait QueryLogStore:

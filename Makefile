@@ -90,7 +90,8 @@ test-postgres: ## Run the database tests on SQLite and PostgreSQL (PG_VERSION=15
 		-p 127.0.0.1:$(PG_PORT):5432 postgres:$(PG_VERSION)-alpine >/dev/null
 	@until $(DOCKER) exec $(PG_CONTAINER) pg_isready -q -U ferrous -h 127.0.0.1; do sleep 1; done
 	@FERROUS_TEST_POSTGRES_URL=$(PG_TEST_URL) FERROUS_TEST_POSTGRES_REQUIRED=1 \
-		$(CARGO) test --all-features -p ferrous-dns-infrastructure; \
+		sh -c '$(CARGO) test --all-features -p ferrous-dns-infrastructure && \
+			$(CARGO) test --all-features -p ferrous-dns --test database_flags_test'; \
 		status=$$?; $(DOCKER) rm -f $(PG_CONTAINER) >/dev/null; exit $$status
 	@echo "$(GREEN)✓ Database tests passed on PostgreSQL $(PG_VERSION)$(NC)"
 

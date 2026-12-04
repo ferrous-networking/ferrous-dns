@@ -168,8 +168,10 @@ jobs:
       - name: Run the database tests on both backends
         run: cargo test --all-features -p ferrous-dns-infrastructure
 
-      - name: Run the server behind PgBouncer
-        run: cargo test --all-features -p ferrous-dns --test postgres_pgbouncer_e2e_test
+      - name: Run the server behind PgBouncer and the database tools
+        run: >-
+          cargo test --all-features -p ferrous-dns
+          --test postgres_pgbouncer_e2e_test --test database_flags_test
 
   coverage:
     name: Code Coverage

@@ -59,9 +59,14 @@ fn is_host_and_port(authority: &str) -> bool {
     }
 }
 
-/// The query parameter sqlx reads a password from, besides the user info.
-fn is_password_param(param: &str) -> bool {
-    param.split('=').next() == Some("password")
+/// The value of a `password` query parameter, where a PostgreSQL URL may carry the
+/// password besides its user info; `Some("")` when it has no value.
+fn password_param(param: &str) -> Option<&str> {
+    match param.split_once('=') {
+        Some(("password", value)) => Some(value),
+        None if param == "password" => Some(""),
+        _ => None,
+    }
 }
 
 /// Whether `url` carries a non-empty password, in its user info or in its query string.
@@ -74,11 +79,10 @@ pub fn url_has_password(url: &str) -> bool {
         .and_then(|at| authority[..at].split_once(':'))
         .is_some_and(|(_, password)| !password.is_empty());
     let in_query = query.is_some_and(|query| {
-        query.split('&').any(|param| {
-            param
-                .strip_prefix("password=")
-                .is_some_and(|v| !v.is_empty())
-        })
+        query
+            .split('&')
+            .filter_map(password_param)
+            .any(|password| !password.is_empty())
     });
     in_userinfo || in_query
 }
@@ -105,7 +109,7 @@ pub fn url_without_password(url: &str) -> String {
     let params: Vec<&str> = query
         .into_iter()
         .flat_map(|query| query.split('&'))
-        .filter(|param| !is_password_param(param))
+        .filter(|param| password_param(param).is_none())
         .collect();
     let query = if params.is_empty() {
         String::new()
@@ -176,16 +180,38 @@ impl Default for DatabaseConfig {
 }
 
 impl DatabaseConfig {
+    /// The SQLite file, when the data lives in one.
+    pub fn sqlite_path(&self) -> Option<&str> {
+        match self.backend {
+            DatabaseBackend::Sqlite => Some(&self.path),
+            DatabaseBackend::Postgres => None,
+        }
+    }
+
+    /// The PostgreSQL server the data lives on.
+    pub fn postgres_url(&self) -> Result<&str, DomainError> {
+        self.url.as_deref().ok_or_else(|| {
+            DomainError::ConfigError(
+                "database.url is required when database.backend is \"postgres\"".to_string(),
+            )
+        })
+    }
+
+    /// The PostgreSQL server as migrations reach it: `migrations_url` when the
+    /// server sits behind a pooler, `url` otherwise.
+    pub fn postgres_migrations_url(&self) -> Result<&str, DomainError> {
+        match self.migrations_url.as_deref() {
+            Some(url) => Ok(url),
+            None => self.postgres_url(),
+        }
+    }
+
     /// Rejects a PostgreSQL backend without a server, or with a URL of another scheme.
     pub fn validate_backend(&self) -> Result<(), DomainError> {
         if self.backend != DatabaseBackend::Postgres {
             return Ok(());
         }
-        let Some(url) = self.url.as_deref() else {
-            return Err(DomainError::ConfigError(
-                "database.url is required when database.backend is \"postgres\"".to_string(),
-            ));
-        };
+        let url = self.postgres_url()?;
         for (field, value) in [
             ("url", Some(url)),
             ("migrations_url", self.migrations_url.as_deref()),

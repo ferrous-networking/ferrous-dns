@@ -1,9 +1,14 @@
 use ferrous_dns_domain::config::{url_has_password, url_without_password, DatabaseConfig};
+use ferrous_dns_domain::DomainError;
+use sqlx::migrate::Migrator;
 use sqlx::postgres::{PgConnectOptions, PgPoolOptions};
 use sqlx::{AssertSqlSafe, ConnectOptions, PgConnection, PgPool};
 use std::str::FromStr;
 use std::time::Duration;
 use tracing::{info, warn};
+
+/// This release's PostgreSQL migrations.
+pub(crate) static MIGRATOR: Migrator = sqlx::migrate!("../../migrations/postgres");
 
 /// Pools on PostgreSQL wait this long at most to close their connections.
 const CLOSE_TIMEOUT: Duration = Duration::from_secs(5);
@@ -27,9 +32,7 @@ pub fn connect_options(url: &str, password: Option<&str>) -> Result<PgConnectOpt
 /// behind PgBouncer `options` should come from `migrations_url`.
 pub async fn migrate(options: &PgConnectOptions) -> Result<(), sqlx::Error> {
     let mut conn = options.connect().await?;
-    sqlx::migrate!("../../migrations/postgres")
-        .run(&mut conn)
-        .await?;
+    MIGRATOR.run(&mut conn).await?;
     plan_for_each_call(&mut conn).await?;
     sqlx::Connection::close(conn).await
 }
@@ -78,17 +81,13 @@ pub struct PostgresPools {
 impl PostgresPools {
     /// Migrates the database, then opens the pools.
     pub async fn open(cfg: &DatabaseConfig, password: Option<&str>) -> Result<Self, sqlx::Error> {
-        let url = cfg.url.as_deref().ok_or_else(|| {
-            sqlx::Error::Configuration("database.url is required for PostgreSQL".into())
-        })?;
+        let config_err = |e: DomainError| sqlx::Error::Configuration(e.to_string().into());
+        let url = cfg.postgres_url().map_err(config_err)?;
         info!(url = %url_without_password(url), "Initializing PostgreSQL database");
 
         let options = connect_options(url, password)?;
-        let migrations = match cfg.migrations_url.as_deref() {
-            Some(migrations_url) => connect_options(migrations_url, password)?,
-            None => options.clone(),
-        };
-        migrate(&migrations).await?;
+        let migrations_url = cfg.postgres_migrations_url().map_err(config_err)?;
+        migrate(&connect_options(migrations_url, password)?).await?;
 
         let write_timeout = Duration::from_secs(cfg.write_busy_timeout_secs);
         let write = PgPoolOptions::new()

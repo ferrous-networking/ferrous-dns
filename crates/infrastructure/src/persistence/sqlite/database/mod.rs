@@ -1,5 +1,6 @@
 use ferrous_dns_domain::config::DatabaseConfig;
 use ferrous_dns_domain::DomainError;
+use sqlx::migrate::Migrator;
 use sqlx::sqlite::{
     SqliteAutoVacuum, SqliteConnectOptions, SqliteConnection, SqliteJournalMode, SqlitePool,
     SqlitePoolOptions, SqliteSynchronous,
@@ -16,7 +17,11 @@ mod backup;
 mod compact;
 
 pub use backup::{backup_database, BackupReport};
+pub(crate) use compact::is_busy;
 pub use compact::{compact_database, CompactionReport};
+
+/// This release's SQLite migrations.
+pub(crate) static MIGRATOR: Migrator = sqlx::migrate!("../../migrations/sqlite");
 
 /// Creates new databases with incremental auto-vacuum, so retention can give the pages it
 /// frees back to the file. The pragma only takes effect on an empty database (sqlx issues
@@ -324,7 +329,7 @@ pub async fn create_write_pool(
     .await?;
 
     let plaintext_keys = count_plaintext_api_keys(&pool).await?;
-    sqlx::migrate!("../../migrations/sqlite").run(&pool).await?;
+    MIGRATOR.run(&pool).await?;
     crate::persistence::sqlite::client_subnet_repository::canonicalize_stored_subnets(&pool)
         .await?;
     let hashed_sessions =
