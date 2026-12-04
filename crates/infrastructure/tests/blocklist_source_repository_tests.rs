@@ -1,6 +1,6 @@
 use ferrous_dns_application::ports::BlocklistSourceRepository;
 use ferrous_dns_domain::DomainError;
-use ferrous_dns_infrastructure::repositories::blocklist_source_repository::SqliteBlocklistSourceRepository;
+use ferrous_dns_infrastructure::persistence::sqlite::blocklist_source_repository::SqliteBlocklistSourceRepository;
 use sqlx::SqlitePool;
 
 #[path = "support/db.rs"]

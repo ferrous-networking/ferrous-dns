@@ -4,7 +4,7 @@ mod db;
 use chrono::NaiveTime;
 use ferrous_dns_application::ports::ScheduleProfileRepository;
 use ferrous_dns_domain::{DomainError, ScheduleAction, TimeSlot};
-use ferrous_dns_infrastructure::repositories::schedule_profile_repository::SqliteScheduleProfileRepository;
+use ferrous_dns_infrastructure::persistence::sqlite::schedule_profile_repository::SqliteScheduleProfileRepository;
 use sqlx::SqlitePool;
 
 fn hm(time: &str) -> NaiveTime {

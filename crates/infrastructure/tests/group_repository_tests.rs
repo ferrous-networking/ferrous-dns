@@ -3,7 +3,7 @@ mod db;
 
 use ferrous_dns_application::ports::GroupRepository;
 use ferrous_dns_domain::DomainError;
-use ferrous_dns_infrastructure::repositories::group_repository::SqliteGroupRepository;
+use ferrous_dns_infrastructure::persistence::sqlite::group_repository::SqliteGroupRepository;
 use sqlx::SqlitePool;
 
 async fn repo() -> (SqliteGroupRepository, SqlitePool) {

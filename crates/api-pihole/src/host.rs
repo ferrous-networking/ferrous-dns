@@ -415,26 +415,36 @@ pub(crate) struct DatabaseFile {
     pub owner: DatabaseOwner,
 }
 
-/// A file that cannot be read reports as FTL's zeroed `stat` does: an
-/// `Unknown` type with no permissions, owned by nobody known.
+/// FTL's zeroed `stat` with `size`: an `Unknown` type with no permissions,
+/// owned by nobody known.
+fn unknown_file(size: u64) -> DatabaseFile {
+    DatabaseFile {
+        size,
+        file_type: "Unknown",
+        mode: permission_string(0),
+        atime: 0,
+        mtime: 0,
+        ctime: 0,
+        owner: DatabaseOwner {
+            user: DatabaseOwnerUser {
+                uid: 0,
+                name: None,
+                info: None,
+            },
+            group: DatabaseOwnerGroup { gid: 0, name: None },
+        },
+    }
+}
+
+/// A database on a server has no file here: only its size is reported.
+pub(crate) fn database_server(size_bytes: u64) -> DatabaseFile {
+    unknown_file(size_bytes)
+}
+
+/// A file that cannot be read reports as FTL's zeroed `stat` does.
 pub(crate) fn read_database_file(path: &Path) -> DatabaseFile {
     let Ok(meta) = std::fs::metadata(path) else {
-        return DatabaseFile {
-            size: 0,
-            file_type: "Unknown",
-            mode: permission_string(0),
-            atime: 0,
-            mtime: 0,
-            ctime: 0,
-            owner: DatabaseOwner {
-                user: DatabaseOwnerUser {
-                    uid: 0,
-                    name: None,
-                    info: None,
-                },
-                group: DatabaseOwnerGroup { gid: 0, name: None },
-            },
-        };
+        return unknown_file(0);
     };
     // `metadata` follows links, so FTL's third type, `Symbolic link`, never shows.
     let file_type = if meta.is_file() {

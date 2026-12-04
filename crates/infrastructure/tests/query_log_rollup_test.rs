@@ -7,7 +7,7 @@
 use ferrous_dns_application::ports::QueryLogRepository;
 use ferrous_dns_domain::config::DatabaseConfig;
 use ferrous_dns_domain::{BlockSource, DnssecStatus, QueryLog, QuerySource, RecordType};
-use ferrous_dns_infrastructure::repositories::query_log_repository::SqliteQueryLogRepository;
+use ferrous_dns_infrastructure::persistence::sqlite::query_log_repository::SqliteQueryLogRepository;
 use std::net::IpAddr;
 use std::sync::Arc;
 use std::time::Duration;
@@ -170,8 +170,10 @@ async fn writer_rollups_equal_backfill_over_raw_rows() {
         .unwrap();
     }
     sqlx::raw_sql(concat!(
-        include_str!("../../../migrations/20260923000002_backfill_query_log_rollups.sql"),
-        include_str!("../../../migrations/20261126000001_upstream_time_counts_answers_only.sql"),
+        include_str!("../../../migrations/sqlite/20260923000002_backfill_query_log_rollups.sql"),
+        include_str!(
+            "../../../migrations/sqlite/20261126000001_upstream_time_counts_answers_only.sql"
+        ),
     ))
     .execute(&pool)
     .await

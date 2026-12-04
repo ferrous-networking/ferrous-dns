@@ -16,8 +16,9 @@
 use ferrous_dns_application::ports::{BlockFilterEnginePort, FilterDecision, ScheduleStatePort};
 use ferrous_dns_domain::config::DatabaseConfig;
 use ferrous_dns_domain::{BlockSource, GroupOverride};
-use ferrous_dns_infrastructure::database::create_write_pool;
 use ferrous_dns_infrastructure::dns::BlockFilterEngine;
+use ferrous_dns_infrastructure::persistence::sqlite::block_filter_stores;
+use ferrous_dns_infrastructure::persistence::sqlite::database::create_write_pool;
 use ferrous_dns_infrastructure::schedule::ScheduleStateStore;
 use sqlx::SqlitePool;
 use std::sync::Arc;
@@ -205,7 +206,7 @@ async fn build_harness() -> Harness {
 
     let schedule = Arc::new(ScheduleStateStore::new());
     let engine = BlockFilterEngine::new(
-        pool,
+        block_filter_stores(pool),
         DEFAULT_GROUP_ID,
         Arc::clone(&schedule) as Arc<dyn ScheduleStatePort>,
         true,

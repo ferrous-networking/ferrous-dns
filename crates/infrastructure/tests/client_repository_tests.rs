@@ -4,7 +4,7 @@ mod db;
 use ferrous_dns_application::ports::ClientRepository;
 use ferrous_dns_domain::config::DatabaseConfig;
 use ferrous_dns_domain::{DomainError, HostnameSource};
-use ferrous_dns_infrastructure::repositories::client_repository::SqliteClientRepository;
+use ferrous_dns_infrastructure::persistence::sqlite::client_repository::SqliteClientRepository;
 use std::net::IpAddr;
 use std::sync::Arc;
 

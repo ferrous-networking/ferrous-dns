@@ -11,7 +11,8 @@ use ferrous_dns_application::ports::{
     BlockFilterEnginePort, BlocklistSourceRepository, FilterDecision,
 };
 use ferrous_dns_infrastructure::dns::{BlockFilterEngine, ListCache, StartupBuild};
-use ferrous_dns_infrastructure::repositories::blocklist_source_repository::SqliteBlocklistSourceRepository;
+use ferrous_dns_infrastructure::persistence::sqlite::block_filter_stores;
+use ferrous_dns_infrastructure::persistence::sqlite::blocklist_source_repository::SqliteBlocklistSourceRepository;
 use ferrous_dns_infrastructure::schedule::ScheduleStateStore;
 use list_host::ListHost;
 use sqlx::SqlitePool;
@@ -43,7 +44,7 @@ async fn add_source(pool: &SqlitePool, url: String) {
 async fn start(pool: &SqlitePool, dir: &Path) -> (Arc<BlockFilterEngine>, StartupBuild) {
     let database = dir.join("ferrous.db");
     BlockFilterEngine::start(
-        pool.clone(),
+        block_filter_stores(pool.clone()),
         DEFAULT_GROUP_ID,
         Arc::new(ScheduleStateStore::new()),
         true,

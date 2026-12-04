@@ -4,7 +4,7 @@
 use ferrous_dns_application::ports::{PageAt, QueryLogRepository};
 use ferrous_dns_domain::config::DatabaseConfig;
 use ferrous_dns_domain::{DnssecStatus, DnssecStatusFilter, QueryLogFilter};
-use ferrous_dns_infrastructure::repositories::query_log_repository::SqliteQueryLogRepository;
+use ferrous_dns_infrastructure::persistence::sqlite::query_log_repository::SqliteQueryLogRepository;
 
 #[path = "support/db.rs"]
 mod db;
@@ -26,7 +26,7 @@ async fn insert(pool: &sqlx::SqlitePool, dnssec_status: Option<&str>, query_sour
     sqlx::raw_sql(concat!(
         "DELETE FROM query_log_minute; DELETE FROM query_log_minute_record_type;",
         "DELETE FROM query_log_minute_block_source; DELETE FROM query_log_minute_upstream;",
-        include_str!("../../../migrations/20260923000002_backfill_query_log_rollups.sql"),
+        include_str!("../../../migrations/sqlite/20260923000002_backfill_query_log_rollups.sql"),
     ))
     .execute(pool)
     .await

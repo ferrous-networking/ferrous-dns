@@ -5,7 +5,7 @@ use ferrous_dns_application::ports::{
     BlockedServiceRepository, CustomServiceRepository, SafeSearchConfigRepository,
 };
 use ferrous_dns_domain::{DomainError, SafeSearchEngine, YouTubeMode};
-use ferrous_dns_infrastructure::repositories::{
+use ferrous_dns_infrastructure::persistence::sqlite::{
     SqliteBlockedServiceRepository, SqliteCustomServiceRepository, SqliteSafeSearchConfigRepository,
 };
 

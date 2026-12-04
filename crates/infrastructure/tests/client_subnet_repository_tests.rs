@@ -3,7 +3,7 @@ mod db;
 
 use ferrous_dns_application::ports::ClientSubnetRepository;
 use ferrous_dns_domain::{ClientSubnet, DomainError};
-use ferrous_dns_infrastructure::repositories::SqliteClientSubnetRepository;
+use ferrous_dns_infrastructure::persistence::sqlite::SqliteClientSubnetRepository;
 use ipnetwork::IpNetwork;
 use sqlx::SqlitePool;
 

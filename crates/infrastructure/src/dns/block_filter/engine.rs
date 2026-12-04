@@ -1,5 +1,7 @@
 use super::block_index::{BlockIndex, Verdict};
-use super::compiler::{compile_block_index, parse_list_text, HeldLists, ListFetch, ParsedEntry};
+use super::compiler::{
+    compile_block_index, parse_list_text, BlockFilterStores, HeldLists, ListFetch, ParsedEntry,
+};
 use super::decision_cache::{
     decision_key, decision_l0_clear, decision_l0_get_by_key, decision_l0_set_by_key,
     BlockDecisionCache,
@@ -13,13 +15,14 @@ use arc_swap::ArcSwap;
 use async_trait::async_trait;
 use dashmap::DashMap;
 use fancy_regex::Regex;
-use ferrous_dns_application::ports::{BlockFilterEnginePort, FilterDecision, ScheduleStatePort};
+use ferrous_dns_application::ports::{
+    BlockFilterEnginePort, FilterDecision, GroupMatch, ScheduleStatePort,
+};
 use ferrous_dns_domain::{
     BlockSource, ClientSubnet, DomainError, FilterExplanation, GroupOverride, SubnetMatcher,
 };
 use lru::LruCache;
 use rustc_hash::FxBuildHasher;
-use sqlx::{Row, SqlitePool};
 use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
 use std::net::IpAddr;
@@ -88,7 +91,7 @@ pub struct BlockFilterEngine {
     /// Global blocking toggle — when `false`, `check()` returns `Allow` immediately.
     blocking_enabled: AtomicBool,
     default_group_id: i64,
-    pool: SqlitePool,
+    stores: BlockFilterStores,
     downloader: ListDownloader,
     /// Where each download is kept for the next start; `None` keeps nothing.
     list_cache: Option<ListCache>,
@@ -98,13 +101,13 @@ impl BlockFilterEngine {
     /// [`Self::start`] without a list cache or its handle: returns while the
     /// first build runs.
     pub async fn new(
-        pool: SqlitePool,
+        stores: BlockFilterStores,
         default_group_id: i64,
         schedule_state: Arc<dyn ScheduleStatePort>,
         blocking_enabled: bool,
     ) -> Result<Arc<Self>, DomainError> {
         let (engine, _) = Self::launch(
-            pool,
+            stores,
             default_group_id,
             schedule_state,
             blocking_enabled,
@@ -119,14 +122,14 @@ impl BlockFilterEngine {
     /// downloaded again. The handle tells when that first build has ended, so
     /// a caller can keep its listeners closed until the lists are in force.
     pub async fn start(
-        pool: SqlitePool,
+        stores: BlockFilterStores,
         default_group_id: i64,
         schedule_state: Arc<dyn ScheduleStatePort>,
         blocking_enabled: bool,
         list_cache: ListCache,
     ) -> Result<(Arc<Self>, StartupBuild), DomainError> {
         Self::launch(
-            pool,
+            stores,
             default_group_id,
             schedule_state,
             blocking_enabled,
@@ -136,7 +139,7 @@ impl BlockFilterEngine {
     }
 
     async fn launch(
-        pool: SqlitePool,
+        stores: BlockFilterStores,
         default_group_id: i64,
         schedule_state: Arc<dyn ScheduleStatePort>,
         blocking_enabled: bool,
@@ -159,7 +162,7 @@ impl BlockFilterEngine {
             schedule_state,
             blocking_enabled: AtomicBool::new(blocking_enabled),
             default_group_id,
-            pool,
+            stores,
             downloader,
             list_cache,
         });
@@ -220,7 +223,7 @@ impl BlockFilterEngine {
 
         info!("Block filter reload started");
         let new_index = compile_block_index(
-            &self.pool,
+            &self.stores,
             &self.downloader,
             self.list_cache.as_ref(),
             &mut build.lists,
@@ -267,46 +270,36 @@ impl BlockFilterEngine {
         self.default_group_id
     }
 
+    /// The group a match resolves to: its own, or the default group when its group
+    /// is disabled.
+    fn effective_group(&self, m: &GroupMatch) -> i64 {
+        if m.group_enabled == Some(false) {
+            self.default_group_id
+        } else {
+            m.group_id
+        }
+    }
+
     async fn load_client_groups_inner(&self) -> Result<(), DomainError> {
         // Every match whose group is disabled, by IP, subnet or DoH ID, maps
         // to the default group, so that group's rules apply to the client.
-        let client_rows = sqlx::query(
-            "SELECT c.ip_address AS ip_address,
-                    CASE WHEN g.enabled = 0 THEN ? ELSE c.group_id END AS group_id
-             FROM clients c LEFT JOIN groups g ON g.id = c.group_id
-             WHERE c.group_id IS NOT NULL",
-        )
-        .bind(self.default_group_id)
-        .fetch_all(&self.pool)
-        .await
-        .map_err(|e| DomainError::DatabaseError(e.to_string()))?;
+        let assignments = &self.stores.client_groups;
+        let client_rows = assignments.client_ip_groups().await?;
 
         self.client_groups.clear();
         for row in &client_rows {
-            let ip_str: String = row.get("ip_address");
-            let group_id: i64 = row.get("group_id");
-            if let Ok(ip) = ip_str.parse::<IpAddr>() {
-                self.client_groups.insert(ip, group_id);
+            if let Ok(ip) = row.key.parse::<IpAddr>() {
+                self.client_groups.insert(ip, self.effective_group(row));
             }
         }
 
-        let subnet_rows = sqlx::query(
-            "SELECT s.subnet_cidr AS subnet_cidr,
-                    CASE WHEN g.enabled = 0 THEN ? ELSE s.group_id END AS group_id
-             FROM client_subnets s LEFT JOIN groups g ON g.id = s.group_id
-             ORDER BY length(s.subnet_cidr) DESC",
-        )
-        .bind(self.default_group_id)
-        .fetch_all(&self.pool)
-        .await
-        .map_err(|e| DomainError::DatabaseError(e.to_string()))?;
-
+        let subnet_rows = assignments.subnet_groups().await?;
         let subnets: Vec<ClientSubnet> = subnet_rows
             .iter()
             .map(|row| ClientSubnet {
                 id: None,
-                subnet_cidr: Arc::from(row.get::<String, _>("subnet_cidr").as_str()),
-                group_id: row.get("group_id"),
+                subnet_cidr: Arc::from(row.key.as_str()),
+                group_id: self.effective_group(row),
                 comment: None,
                 created_at: None,
                 updated_at: None,
@@ -322,22 +315,11 @@ impl BlockFilterEngine {
         };
         self.subnet_matcher.store(Arc::new(matcher));
 
-        let doh_rows = sqlx::query(
-            "SELECT d.client_id AS client_id,
-                    CASE WHEN g.enabled = 0 THEN ? ELSE d.group_id END AS group_id
-             FROM doh_ids d LEFT JOIN groups g ON g.id = d.group_id",
-        )
-        .bind(self.default_group_id)
-        .fetch_all(&self.pool)
-        .await
-        .map_err(|e| DomainError::DatabaseError(e.to_string()))?;
-
+        let doh_rows = assignments.doh_id_groups().await?;
         let mut doh_id_groups =
             DohIdGroups::with_capacity_and_hasher(doh_rows.len(), FxBuildHasher);
         for row in &doh_rows {
-            let client_id: String = row.get("client_id");
-            let group_id: i64 = row.get("group_id");
-            doh_id_groups.insert(Arc::from(client_id.as_str()), group_id);
+            doh_id_groups.insert(Arc::from(row.key.as_str()), self.effective_group(row));
         }
         self.doh_id_groups.store(Arc::new(doh_id_groups));
 

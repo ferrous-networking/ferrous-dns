@@ -3,7 +3,7 @@ use std::sync::Arc;
 use ferrous_dns_application::ports::{ConfigFilePersistence, UserProvider};
 use ferrous_dns_domain::{Config, DomainError};
 use ferrous_dns_infrastructure::auth::{CompositeUserProvider, TomlAdminProvider};
-use ferrous_dns_infrastructure::repositories::SqliteUserRepository;
+use ferrous_dns_infrastructure::persistence::sqlite::SqliteUserRepository;
 use tokio::sync::RwLock;
 
 #[path = "support/db.rs"]

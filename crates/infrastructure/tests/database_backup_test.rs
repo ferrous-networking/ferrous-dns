@@ -1,7 +1,9 @@
 //! `--backup-database`: a copy of the live database, taken without stopping the server.
 
 use ferrous_dns_domain::config::DatabaseConfig;
-use ferrous_dns_infrastructure::database::{backup_database, create_write_pool};
+use ferrous_dns_infrastructure::persistence::sqlite::database::{
+    backup_database, create_write_pool,
+};
 use sqlx::{Connection, SqliteConnection, SqlitePool};
 use std::path::{Path, PathBuf};
 

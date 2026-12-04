@@ -7,8 +7,10 @@ use ferrous_dns_application::ports::{
 };
 use ferrous_dns_domain::config::DatabaseConfig;
 use ferrous_dns_domain::{DomainAction, DomainError, ManagedDomain};
-use ferrous_dns_infrastructure::database::{create_query_log_pool, create_write_pool};
-use ferrous_dns_infrastructure::repositories::managed_domain_repository::SqliteManagedDomainRepository;
+use ferrous_dns_infrastructure::persistence::sqlite::database::{
+    create_query_log_pool, create_write_pool,
+};
+use ferrous_dns_infrastructure::persistence::sqlite::managed_domain_repository::SqliteManagedDomainRepository;
 use sqlx::SqlitePool;
 use std::time::Duration;
 

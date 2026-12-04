@@ -2,7 +2,7 @@
 
 use ferrous_dns_application::ports::WhitelistSourceRepository;
 use ferrous_dns_domain::DomainError;
-use ferrous_dns_infrastructure::repositories::whitelist_source_repository::SqliteWhitelistSourceRepository;
+use ferrous_dns_infrastructure::persistence::sqlite::whitelist_source_repository::SqliteWhitelistSourceRepository;
 use sqlx::{AssertSqlSafe, SqlitePool};
 
 #[path = "support/db.rs"]

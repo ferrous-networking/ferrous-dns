@@ -7,20 +7,23 @@
 //! reload still reports success, which is how the broken HaGeZi URLs in issue
 //! #216 stayed invisible.
 //!
-//! The write itself goes through `mark_sources_synced` rather than the
+//! The write itself goes through the `ListSyncStatusStore` port rather than the
 //! repositories, because the compiler stamps sources from the fetch path where
-//! it already holds the pool and the source ids.
+//! it already holds the source ids.
 
 use ferrous_dns_application::ports::{
-    BlockFilterEnginePort, BlocklistSourceRepository, FilterDecision, WhitelistSourceRepository,
+    BlockFilterEnginePort, BlocklistSourceRepository, FilterDecision, ListSourceKind,
+    ListSyncStatusStore, WhitelistSourceRepository,
 };
 use ferrous_dns_domain::config::DatabaseConfig;
 use ferrous_dns_domain::BlockSource;
-use ferrous_dns_infrastructure::database::create_write_pool;
-use ferrous_dns_infrastructure::dns::block_filter::{mark_sources_synced, SourceTable};
 use ferrous_dns_infrastructure::dns::BlockFilterEngine;
-use ferrous_dns_infrastructure::repositories::blocklist_source_repository::SqliteBlocklistSourceRepository;
-use ferrous_dns_infrastructure::repositories::whitelist_source_repository::SqliteWhitelistSourceRepository;
+use ferrous_dns_infrastructure::persistence::sqlite::blocklist_source_repository::SqliteBlocklistSourceRepository;
+use ferrous_dns_infrastructure::persistence::sqlite::database::create_write_pool;
+use ferrous_dns_infrastructure::persistence::sqlite::whitelist_source_repository::SqliteWhitelistSourceRepository;
+use ferrous_dns_infrastructure::persistence::sqlite::{
+    block_filter_stores, SqliteBlockFilterStore,
+};
 use ferrous_dns_infrastructure::schedule::ScheduleStateStore;
 use sqlx::{AssertSqlSafe, Row, SqlitePool};
 use std::sync::Arc;
@@ -34,6 +37,10 @@ const DEFAULT_GROUP_ID: i64 = 1;
 /// RFC 3339 UTC, the shape the compiler writes so JavaScript's `new Date()`
 /// does not read the value as local time.
 const STAMP: &str = "2026-09-06T18:25:19+00:00";
+
+fn stamp() -> chrono::DateTime<chrono::Utc> {
+    STAMP.parse().unwrap()
+}
 
 /// A fresh migrated database. The returned `TempDir` must outlive the pool.
 async fn test_pool() -> (SqlitePool, tempfile::TempDir) {
@@ -106,7 +113,7 @@ async fn respond(mut stream: TcpStream, status: &str, body: &str) {
 async fn downloads_are_bounded_and_only_successes_advance_sync_timestamps() {
     let (pool, _dir) = test_pool().await;
     let engine = BlockFilterEngine::new(
-        pool.clone(),
+        block_filter_stores(pool.clone()),
         DEFAULT_GROUP_ID,
         Arc::new(ScheduleStateStore::new()),
         true,
@@ -255,7 +262,8 @@ async fn test_mark_sources_synced_with_no_ids_is_a_no_op() {
 
     // A reload where every source failed passes an empty slice; building an
     // `IN ()` statement for it would be a syntax error.
-    mark_sources_synced(&pool, SourceTable::Blocklist, &[], STAMP)
+    SqliteBlockFilterStore::new(pool.clone())
+        .mark_synced(ListSourceKind::Blocklist, &[], stamp())
         .await
         .expect("an empty id slice must not error");
 
@@ -283,7 +291,8 @@ async fn test_update_preserves_last_synced_at() {
         .unwrap();
     let id = source.id.unwrap();
 
-    mark_sources_synced(&pool, SourceTable::Blocklist, &[id], STAMP)
+    SqliteBlockFilterStore::new(pool.clone())
+        .mark_synced(ListSourceKind::Blocklist, &[id], stamp())
         .await
         .unwrap();
 
@@ -335,7 +344,7 @@ async fn queued_mutation_reloads_share_one_build_after_startup() {
         .await
         .unwrap();
     let engine = BlockFilterEngine::new(
-        pool,
+        block_filter_stores(pool),
         DEFAULT_GROUP_ID,
         Arc::new(ScheduleStateStore::new()),
         true,
@@ -407,7 +416,7 @@ async fn abandoned_reload_still_publishes_the_committed_change() {
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let base_url = format!("http://{}", listener.local_addr().unwrap());
     let engine = BlockFilterEngine::new(
-        pool.clone(),
+        block_filter_stores(pool.clone()),
         DEFAULT_GROUP_ID,
         Arc::new(ScheduleStateStore::new()),
         true,
@@ -453,7 +462,7 @@ async fn abandoned_reload_still_publishes_the_committed_change() {
 /// then reset to [`STAMP`].
 async fn engine_holding_a_list(pool: &SqlitePool) -> (Arc<BlockFilterEngine>, TcpListener) {
     let engine = BlockFilterEngine::new(
-        pool.clone(),
+        block_filter_stores(pool.clone()),
         DEFAULT_GROUP_ID,
         Arc::new(ScheduleStateStore::new()),
         true,
@@ -619,7 +628,7 @@ async fn each_download_records_the_list_status_as_gravity_does() {
 async fn a_list_that_never_downloaded_records_no_copy() {
     let (pool, _dir) = test_pool().await;
     let engine = BlockFilterEngine::new(
-        pool.clone(),
+        block_filter_stores(pool.clone()),
         DEFAULT_GROUP_ID,
         Arc::new(ScheduleStateStore::new()),
         true,

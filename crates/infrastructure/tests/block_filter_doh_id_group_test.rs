@@ -3,8 +3,9 @@
 
 use ferrous_dns_application::ports::BlockFilterEnginePort;
 use ferrous_dns_domain::config::DatabaseConfig;
-use ferrous_dns_infrastructure::database::create_write_pool;
 use ferrous_dns_infrastructure::dns::BlockFilterEngine;
+use ferrous_dns_infrastructure::persistence::sqlite::block_filter_stores;
+use ferrous_dns_infrastructure::persistence::sqlite::database::create_write_pool;
 use ferrous_dns_infrastructure::schedule::ScheduleStateStore;
 use std::net::IpAddr;
 use std::sync::Arc;
@@ -49,7 +50,7 @@ async fn doh_id_precedence_and_reload_on_real_engine() {
     .expect("seed doh_id");
 
     let engine = BlockFilterEngine::new(
-        pool.clone(),
+        block_filter_stores(pool.clone()),
         DEFAULT_GROUP_ID,
         Arc::new(ScheduleStateStore::new()),
         true,

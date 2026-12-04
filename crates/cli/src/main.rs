@@ -8,6 +8,7 @@ use clap::Parser;
 use ferrous_dns_application::drop_counter::ShedCounters;
 use ferrous_dns_application::tls_certificates::TlsListener;
 use ferrous_dns_infrastructure::dns::server::{BlockPolicy, DnsServerHandler};
+use ferrous_dns_infrastructure::persistence::{sqlite, Persistence};
 use ferrous_dns_infrastructure::tls::certificate_not_after;
 use std::sync::Arc;
 use std::time::Duration;
@@ -56,7 +57,7 @@ async fn async_main() -> anyhow::Result<()> {
 
     bootstrap::apply_log_level(&log_level, &config);
 
-    let database_url = format!("sqlite:{}", config.database.path);
+    let database_url = sqlite::database_url(&config.database.path);
     if cli.compact_database {
         return bootstrap::compact_database(&database_url).await;
     }
@@ -68,25 +69,15 @@ async fn async_main() -> anyhow::Result<()> {
 
     ferrous_dns_infrastructure::dns::cache::coarse_clock::start_clock_ticker();
 
-    let (write_pool, query_log_pool, read_pool) =
-        bootstrap::init_database(&database_url, &config.database).await?;
-    let database_pools = [
-        write_pool.clone(),
-        query_log_pool.clone(),
-        read_pool.clone(),
-    ];
+    let shed = ShedCounters::default();
+    let persistence = Persistence::open(&config.database, shed.query_log.clone()).await?;
 
     let config_arc = Arc::new(RwLock::new(config.clone()));
-    let wal_pool = write_pool.clone();
 
-    let shed = ShedCounters::default();
     let repos = wiring::Repositories::new(
-        write_pool,
-        query_log_pool,
-        read_pool,
+        persistence.stores.clone(),
         &config.database,
         config.blocking.enabled,
-        shed.query_log.clone(),
     )
     .await?;
     let dns_services = wiring::DnsServices::new(&config, &repos, shed.upstream.clone()).await?;
@@ -97,7 +88,12 @@ async fn async_main() -> anyhow::Result<()> {
         config_arc.clone(),
     );
 
-    bootstrap::spawn_jobs(&use_cases, &repos, &config, wal_pool);
+    bootstrap::spawn_jobs(
+        &use_cases,
+        &repos,
+        &config,
+        persistence.wal_checkpointer.clone(),
+    );
 
     let effective_config_path: Option<Arc<str>> = config_path.as_deref().map(Arc::from);
     let config_services = wiring::app_state::build_config_services(
@@ -201,7 +197,7 @@ async fn async_main() -> anyhow::Result<()> {
         }
         signal = &mut shutdown => {
             info!(signal, "Shutdown signal received");
-            bootstrap::close_database(&database_pools).await;
+            persistence.close().await;
             info!("Server shutdown complete");
             return Ok(());
         }
@@ -328,7 +324,7 @@ async fn async_main() -> anyhow::Result<()> {
         result = web_server => result?,
         signal = &mut shutdown => {
             info!(signal, "Shutdown signal received");
-            bootstrap::close_database(&database_pools).await;
+            persistence.close().await;
         }
     }
 

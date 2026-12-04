@@ -4,9 +4,10 @@
 use ferrous_dns_application::ports::{BlockFilterEnginePort, WhitelistSourceRepository};
 use ferrous_dns_domain::config::DatabaseConfig;
 use ferrous_dns_domain::{AllowMatchKind, MatchType};
-use ferrous_dns_infrastructure::database::create_write_pool;
 use ferrous_dns_infrastructure::dns::BlockFilterEngine;
-use ferrous_dns_infrastructure::repositories::whitelist_source_repository::SqliteWhitelistSourceRepository;
+use ferrous_dns_infrastructure::persistence::sqlite::block_filter_stores;
+use ferrous_dns_infrastructure::persistence::sqlite::database::create_write_pool;
+use ferrous_dns_infrastructure::persistence::sqlite::whitelist_source_repository::SqliteWhitelistSourceRepository;
 use ferrous_dns_infrastructure::schedule::ScheduleStateStore;
 use sqlx::SqlitePool;
 use std::sync::Arc;
@@ -62,7 +63,7 @@ async fn serve_lists(listener: TcpListener, lists: &[(&str, &str)]) {
 async fn explain_names_the_allowlist_sources_that_allow_a_domain() {
     let (pool, _dir) = test_pool().await;
     let engine = BlockFilterEngine::new(
-        pool.clone(),
+        block_filter_stores(pool.clone()),
         DEFAULT_GROUP_ID,
         Arc::new(ScheduleStateStore::new()),
         true,

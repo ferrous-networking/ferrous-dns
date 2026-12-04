@@ -20,13 +20,14 @@ use ferrous_dns_application::use_cases::{
     CreateRegexFilterUseCase, CreateWhitelistSourceUseCase, DeleteBlocklistSourceUseCase,
     DeleteClientSubnetUseCase, DeleteClientUseCase, DeleteGroupUseCase, DeleteManagedDomainUseCase,
     DeleteRegexFilterUseCase, DeleteWhitelistSourceUseCase, GetBlocklistSourcesUseCase,
-    GetClientActivityUseCase, GetClientSubnetsUseCase, GetClientsUseCase, GetGroupsUseCase,
-    GetManagedDomainsUseCase, GetQueryLogStorageUseCase, GetQueryRateUseCase, GetQueryStatsUseCase,
-    GetRecentQueriesUseCase, GetRegexFiltersUseCase, GetTimelineUseCase,
-    GetTopAllowedDomainsUseCase, GetTopBlockedClientsUseCase, GetTopBlockedDomainsUseCase,
-    GetTopClientsUseCase, GetUniqueDomainsUseCase, GetWhitelistSourcesUseCase,
-    SetClientCommentUseCase, UpdateBlocklistSourceUseCase, UpdateClientSubnetUseCase,
-    UpdateClientUseCase, UpdateGroupUseCase, UpdateManagedDomainUseCase, UpdateRegexFilterUseCase,
+    GetClientActivityUseCase, GetClientSubnetsUseCase, GetClientsUseCase,
+    GetDatabaseLocationUseCase, GetGroupsUseCase, GetManagedDomainsUseCase,
+    GetQueryLogStorageUseCase, GetQueryRateUseCase, GetQueryStatsUseCase, GetRecentQueriesUseCase,
+    GetRegexFiltersUseCase, GetTimelineUseCase, GetTopAllowedDomainsUseCase,
+    GetTopBlockedClientsUseCase, GetTopBlockedDomainsUseCase, GetTopClientsUseCase,
+    GetUniqueDomainsUseCase, GetWhitelistSourcesUseCase, SetClientCommentUseCase,
+    UpdateBlocklistSourceUseCase, UpdateClientSubnetUseCase, UpdateClientUseCase,
+    UpdateGroupUseCase, UpdateManagedDomainUseCase, UpdateRegexFilterUseCase,
     UpdateWhitelistSourceUseCase,
 };
 use ferrous_dns_domain::config::DatabaseConfig;
@@ -34,7 +35,7 @@ use ferrous_dns_domain::{
     AllowMatch, AllowMatchKind, BlockMatch, BlockMatchKind, BlockSource, Config, DomainError,
     FilterExplanation, MatchType,
 };
-use ferrous_dns_infrastructure::repositories::{
+use ferrous_dns_infrastructure::persistence::sqlite::{
     blocklist_source_repository::SqliteBlocklistSourceRepository,
     client_repository::SqliteClientRepository,
     client_subnet_repository::SqliteClientSubnetRepository,
@@ -42,7 +43,7 @@ use ferrous_dns_infrastructure::repositories::{
     managed_domain_repository::SqliteManagedDomainRepository,
     query_log_repository::SqliteQueryLogRepository,
     regex_filter_repository::SqliteRegexFilterRepository,
-    whitelist_source_repository::SqliteWhitelistSourceRepository,
+    whitelist_source_repository::SqliteWhitelistSourceRepository, SqliteDatabaseInfo,
 };
 use sqlx::sqlite::SqlitePoolOptions;
 use std::net::{IpAddr, Ipv4Addr};
@@ -349,21 +350,21 @@ pub async fn create_test_db() -> sqlx::SqlitePool {
     .expect("Failed to create query_log table");
 
     sqlx::raw_sql(include_str!(
-        "../../../../migrations/20261106000001_create_doh_ids.sql"
+        "../../../../migrations/sqlite/20261106000001_create_doh_ids.sql"
     ))
     .execute(&pool)
     .await
     .expect("Failed to create doh_ids table");
 
     sqlx::raw_sql(include_str!(
-        "../../../../migrations/20260923000001_create_query_log_rollups.sql"
+        "../../../../migrations/sqlite/20260923000001_create_query_log_rollups.sql"
     ))
     .execute(&pool)
     .await
     .expect("Failed to create query log rollups");
 
     sqlx::raw_sql(include_str!(
-        "../../../../migrations/20261027000001_create_query_log_hour_rollups.sql"
+        "../../../../migrations/sqlite/20261027000001_create_query_log_hour_rollups.sql"
     ))
     .execute(&pool)
     .await
@@ -465,7 +466,7 @@ pub async fn create_test_db() -> sqlx::SqlitePool {
     .expect("Failed to create whitelist_source_groups table");
 
     sqlx::raw_sql(include_str!(
-        "../../../../migrations/20260214000001_create_client_subnets.sql"
+        "../../../../migrations/sqlite/20260214000001_create_client_subnets.sql"
     ))
     .execute(&pool)
     .await
@@ -520,6 +521,7 @@ async fn build_pihole_state(
     let mut config = Config::default();
     config.auth.enabled = auth_enabled;
     config.auth.admin.username = "admin".to_string();
+    let database_path = config.database.path.clone();
     let config = Arc::new(RwLock::new(config));
 
     PiholeAppState {
@@ -541,6 +543,9 @@ async fn build_pihole_state(
             )),
             get_client_activity: Arc::new(GetClientActivityUseCase::new(query_log_repo.clone())),
             get_query_log_storage: Arc::new(GetQueryLogStorageUseCase::new(query_log_repo.clone())),
+            get_database_location: Arc::new(GetDatabaseLocationUseCase::new(Arc::new(
+                SqliteDatabaseInfo::new(&database_path),
+            ))),
             get_recent_queries: Arc::new(GetRecentQueriesUseCase::new(query_log_repo.clone())),
             get_query_rate: Arc::new(GetQueryRateUseCase::new(query_log_repo.clone())),
             get_unique_domains: Arc::new(GetUniqueDomainsUseCase::new(query_log_repo.clone())),
@@ -812,8 +817,10 @@ pub async fn insert_local_dns_query(pool: &sqlx::SqlitePool, domain: &str) {
 pub async fn rebuild_rollups(pool: &sqlx::SqlitePool) {
     sqlx::raw_sql(concat!(
         include_str!("../../../infrastructure/tests/support/clear_rollups.sql"),
-        include_str!("../../../../migrations/20260923000002_backfill_query_log_rollups.sql"),
-        include_str!("../../../../migrations/20261126000001_upstream_time_counts_answers_only.sql"),
+        include_str!("../../../../migrations/sqlite/20260923000002_backfill_query_log_rollups.sql"),
+        include_str!(
+            "../../../../migrations/sqlite/20261126000001_upstream_time_counts_answers_only.sql"
+        ),
         include_str!("../../../infrastructure/tests/support/hour_rollups.sql"),
         include_str!("../../../infrastructure/tests/support/hold_rollups.sql"),
     ))

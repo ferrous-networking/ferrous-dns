@@ -1,5 +1,7 @@
 use ferrous_dns_domain::config::DatabaseConfig;
-use ferrous_dns_infrastructure::database::{compact_database, create_write_pool};
+use ferrous_dns_infrastructure::persistence::sqlite::database::{
+    compact_database, create_write_pool,
+};
 use sqlx::sqlite::{SqliteConnectOptions, SqliteJournalMode};
 use sqlx::{AssertSqlSafe, Connection, SqliteConnection};
 use std::path::Path;

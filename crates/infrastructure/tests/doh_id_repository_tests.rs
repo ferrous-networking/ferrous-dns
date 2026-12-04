@@ -3,7 +3,7 @@ mod db;
 
 use ferrous_dns_application::ports::DohIdRepository;
 use ferrous_dns_domain::DomainError;
-use ferrous_dns_infrastructure::repositories::SqliteDohIdRepository;
+use ferrous_dns_infrastructure::persistence::sqlite::SqliteDohIdRepository;
 use sqlx::SqlitePool;
 
 const GUEST: i64 = 2;

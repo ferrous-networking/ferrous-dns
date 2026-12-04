@@ -5,7 +5,7 @@ use sqlx::sqlite::SqlitePoolOptions;
 use sqlx::Row;
 
 const MIGRATION: &str =
-    include_str!("../../../migrations/20260822000001_unmap_v4_mapped_client_addresses.sql");
+    include_str!("../../../migrations/sqlite/20260822000001_unmap_v4_mapped_client_addresses.sql");
 
 async fn seeded_db() -> sqlx::SqlitePool {
     let pool = SqlitePoolOptions::new()

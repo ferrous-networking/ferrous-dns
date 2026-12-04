@@ -2,13 +2,13 @@
 //! earlier `user_mfa` schema, holding an enrolled user.
 
 use ferrous_dns_application::ports::MfaRepository;
-use ferrous_dns_infrastructure::auth::SqliteMfaRepository;
+use ferrous_dns_infrastructure::persistence::sqlite::SqliteMfaRepository;
 use sqlx::sqlite::SqlitePoolOptions;
 
 const CREATE_USER_MFA: &str =
-    include_str!("../../../migrations/20260718000001_create_user_mfa.sql");
+    include_str!("../../../migrations/sqlite/20260718000001_create_user_mfa.sql");
 const ADD_TOTP_LAST_STEP: &str =
-    include_str!("../../../migrations/20260924000100_add_totp_last_step.sql");
+    include_str!("../../../migrations/sqlite/20260924000100_add_totp_last_step.sql");
 
 #[tokio::test]
 async fn an_enrolled_user_keeps_totp_and_starts_without_a_spent_step() {

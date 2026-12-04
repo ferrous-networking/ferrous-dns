@@ -3,7 +3,7 @@ mod db;
 
 use ferrous_dns_application::ports::{RegexFilterRepository, RegexFilterUpdate};
 use ferrous_dns_domain::{DomainAction, DomainError};
-use ferrous_dns_infrastructure::repositories::SqliteRegexFilterRepository;
+use ferrous_dns_infrastructure::persistence::sqlite::SqliteRegexFilterRepository;
 
 async fn repo() -> SqliteRegexFilterRepository {
     SqliteRegexFilterRepository::new(db::migrated_pool().await)

@@ -2,8 +2,10 @@ use std::sync::Arc;
 
 use ferrous_dns_application::ports::{MfaRepository, SessionRepository, UserRepository};
 use ferrous_dns_domain::{AuthSession, DomainError, UserRole, WebauthnCredential};
-use ferrous_dns_infrastructure::auth::SqliteMfaRepository;
-use ferrous_dns_infrastructure::repositories::{SqliteSessionRepository, SqliteUserRepository};
+use ferrous_dns_infrastructure::persistence::sqlite::SqliteMfaRepository;
+use ferrous_dns_infrastructure::persistence::sqlite::{
+    SqliteSessionRepository, SqliteUserRepository,
+};
 
 #[path = "support/db.rs"]
 mod db;

@@ -1,5 +1,5 @@
 use ferrous_dns_application::ports::{ApiKeyMaterial, ApiTokenRepository};
-use ferrous_dns_infrastructure::repositories::SqliteApiTokenRepository;
+use ferrous_dns_infrastructure::persistence::sqlite::SqliteApiTokenRepository;
 
 #[path = "support/db.rs"]
 mod db;

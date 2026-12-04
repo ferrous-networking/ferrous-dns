@@ -3,10 +3,10 @@
 use chrono::{Duration, Utc};
 use ferrous_dns_application::ports::{QueryLogRepository, QueryLogRollupRepository};
 use ferrous_dns_domain::config::DatabaseConfig;
-use ferrous_dns_infrastructure::database::{
+use ferrous_dns_infrastructure::persistence::sqlite::database::{
     create_query_log_pool, create_read_pool, create_write_pool,
 };
-use ferrous_dns_infrastructure::repositories::query_log_repository::SqliteQueryLogRepository;
+use ferrous_dns_infrastructure::persistence::sqlite::query_log_repository::SqliteQueryLogRepository;
 use sqlx::SqlitePool;
 
 #[path = "support/db.rs"]

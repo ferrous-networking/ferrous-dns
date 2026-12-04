@@ -4,7 +4,7 @@
 #![allow(dead_code)]
 
 use ferrous_dns_domain::config::DatabaseConfig;
-use ferrous_dns_infrastructure::repositories::query_log_repository::SqliteQueryLogRepository;
+use ferrous_dns_infrastructure::persistence::sqlite::query_log_repository::SqliteQueryLogRepository;
 use sqlx::{AssertSqlSafe, SqlitePool};
 
 /// Clears every rollup, refills it from the raw rows with the production backfill, its
@@ -12,8 +12,10 @@ use sqlx::{AssertSqlSafe, SqlitePool};
 /// past hour held.
 pub const REBUILD_ROLLUPS: &str = concat!(
     include_str!("clear_rollups.sql"),
-    include_str!("../../../../migrations/20260923000002_backfill_query_log_rollups.sql"),
-    include_str!("../../../../migrations/20261126000001_upstream_time_counts_answers_only.sql"),
+    include_str!("../../../../migrations/sqlite/20260923000002_backfill_query_log_rollups.sql"),
+    include_str!(
+        "../../../../migrations/sqlite/20261126000001_upstream_time_counts_answers_only.sql"
+    ),
     include_str!("hour_rollups.sql"),
     include_str!("hold_rollups.sql"),
 );
