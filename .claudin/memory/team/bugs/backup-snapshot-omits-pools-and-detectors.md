@@ -1,6 +1,6 @@
 ---
 name: backup-snapshot-omits-pools-and-detectors
-description: Backups omitted [[dns.pools]] (and routes), [dns.rate_limit] and the malware detectors, and re-imported groups got new ids; fixed by PR #306 (676b0093, 2026-10-23)
+description: Backups omitted [[dns.pools]] (and routes), [dns.rate_limit] and the malware detectors, and re-imported groups got new ids; fixed by PR #306 (676b0093, 2026-10-23); allowlist sources are still not backed up (#416 item 2, open 2026-11-28)
 type: project
 paths: crates/application/src/use_cases/backup/
 ---
@@ -23,4 +23,6 @@ On import, the target keeps its own values for all of them, with no warning.
 - `GroupSnapshot` gained `id` and `is_default`. The import creates groups first, then translates ids by name (the default group to the local default). A pool route is always translated, and an unknown id rejects the config section. A blocklist source is translated when the backup carries ids and keeps raw ids otherwise, which is the old behaviour. The old raw-id import silently put a source on whatever local group had that id.
 - Pool servers are parsed with `DnsProtocol` on import, since `validate` does not.
 
-**Still not in a backup:** `query_timeout`, `health_check`, `dns_cookies`, `qname_case_randomization`, `default_strategy` and the other DNS fields `SnapshotDnsConfig` never mirrored. #306 also offered two follow-ups: a partial import still reads "Import failed" in the UI, and `upstream_servers` is not parsed on import. Related: [[backup-import-no-restart-flag]].
+**Still not in a backup:** `query_timeout`, `health_check`, `dns_cookies`, `qname_case_randomization`, `default_strategy` and the other DNS fields `SnapshotDnsConfig` never mirrored.
+
+**Allowlist sources are missing too (open, 2026-11-28).** A backup carries blocklist sources but not the allowlist sources from DNS Filter → DNS Allowlist: `SnapshotData` (`snapshot.rs:167-171`) has only `groups`, `blocklist_sources` and `local_records`. Issue #416 (item 2) reported it. `docs/api.md` (~:548) says that clients, managed domains and regex filters stay out on purpose, but it does not name allowlist sources, so this asymmetry is a gap and not a choice. It has no fix or issue of its own yet; whether #416 gets split is waiting on the maintainer. #306 also offered two follow-ups: a partial import still reads "Import failed" in the UI, and `upstream_servers` is not parsed on import. Related: [[backup-import-no-restart-flag]].

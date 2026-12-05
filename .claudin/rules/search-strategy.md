@@ -13,7 +13,7 @@ annotations are not — replace each `TODO` with what the directory is for,
 and that text will survive every later refresh.
 
 ```
-├── crates/ (876)                   ← workspace member crates
+├── crates/ (1007)                  ← workspace member crates
 │   ├── api-pihole/ (69)            ← Pi-hole-compatible API
 │   │   ├── src/ (48)               ← TODO
 │   │   │   ├── dto/ (19)           ← TODO
@@ -28,7 +28,7 @@ and that text will survive every later refresh.
 │   │       └── helpers/ (8)        ← TODO
 │   ├── application/ (257)          ← use cases + port traits
 │   │   ├── src/ (197)              ← TODO
-│   │   │   ├── ports/ (52)         ← TODO
+│   │   │   ├── ports/ (62)         ← TODO
 │   │   │   └── use_cases/ (147)    ← TODO
 │   │   └── tests/ (45)             ← TODO
 │   │       └── helpers/ (3)        ← TODO
@@ -38,26 +38,22 @@ and that text will survive every later refresh.
 │   │   │   ├── server/ (13)        ← TODO
 │   │   │   └── wiring/ (9)         ← TODO
 │   │   └── tests/ (27)             ← TODO
-│   ├── domain/ (78)                ← pure business logic, no I/O
+│   ├── domain/ (86)                ← pure business logic, no I/O
 │   │   ├── src/ (58)               ← TODO
 │   │   │   ├── config/ (22)        ← TODO
 │   │   │   ├── entities/ (22)      ← TODO
 │   │   │   └── value_objects/ (7)  ← TODO
 │   │   └── tests/ (26)             ← TODO
-│   ├── infrastructure/ (300)       ← DB, DNS adapters, auth
+│   ├── infrastructure/ (383)       ← DB, DNS adapters, auth
 │   │   ├── src/ (204)              ← TODO
 │   │   │   ├── auth/ (6)           ← TODO
 │   │   │   ├── dns/ (110)          ← TODO
 │   │   │   ├── persistence/ (77)   ← database adapters; `Persistence::open` picks the backend
-│   │   │   │   ├── copy/ (3)       ← `copy-database`: SQLite ⇄ PostgreSQL row copy
-│   │   │   │   ├── postgres/ (28)  ← `Postgres*` adapters, pools, migrator
-│   │   │   │   ├── shared/ (11)    ← rules both backends use (query-log filters, coverage, batching)
-│   │   │   │   └── sqlite/ (34)    ← `Sqlite*` adapters, pools, backup/compact, WAL checkpoint
 │   │   │   ├── repositories/ (3)   ← TOML config store only
 │   │   │   └── system/ (3)         ← TODO
 │   │   └── tests/ (163)            ← TODO
 │   │       ├── helpers/ (3)        ← TODO
-│   │       └── support/ (9)        ← TODO
+│   │       └── support/ (13)       ← TODO
 │   └── jobs/ (21)                  ← background jobs
 │       ├── src/ (14)               ← TODO
 │       └── tests/ (7)              ← TODO
