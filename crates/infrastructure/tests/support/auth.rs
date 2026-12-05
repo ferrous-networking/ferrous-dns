@@ -6,7 +6,8 @@ use std::sync::Arc;
 use ferrous_dns_application::ports::{MfaRepository, UserProvider};
 use ferrous_dns_domain::{Config, MfaChallenge, MfaMethod};
 use ferrous_dns_infrastructure::auth::{CompositeUserProvider, TomlAdminProvider};
-use ferrous_dns_infrastructure::repositories::{SqliteUserRepository, TomlConfigFilePersistence};
+use ferrous_dns_infrastructure::persistence::sqlite::SqliteUserRepository;
+use ferrous_dns_infrastructure::repositories::TomlConfigFilePersistence;
 use sqlx::SqlitePool;
 use tokio::sync::RwLock;
 

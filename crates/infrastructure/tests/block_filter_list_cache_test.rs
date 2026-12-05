@@ -10,8 +10,9 @@ use ferrous_dns_application::ports::{
     BlockFilterEnginePort, BlocklistSourceRepository, FilterDecision, WhitelistSourceRepository,
 };
 use ferrous_dns_infrastructure::dns::{BlockFilterEngine, ListCache, StartupBuild};
-use ferrous_dns_infrastructure::repositories::blocklist_source_repository::SqliteBlocklistSourceRepository;
-use ferrous_dns_infrastructure::repositories::whitelist_source_repository::SqliteWhitelistSourceRepository;
+use ferrous_dns_infrastructure::persistence::sqlite::block_filter_stores;
+use ferrous_dns_infrastructure::persistence::sqlite::SqliteBlocklistSourceRepository;
+use ferrous_dns_infrastructure::persistence::sqlite::SqliteWhitelistSourceRepository;
 use ferrous_dns_infrastructure::schedule::ScheduleStateStore;
 use list_host::ListHost;
 use sha2::{Digest, Sha256};
@@ -60,7 +61,7 @@ async fn add_allowlist(pool: &SqlitePool, url: String) {
 async fn start(pool: &SqlitePool, dir: &Path) -> Arc<BlockFilterEngine> {
     let database = dir.join("ferrous.db");
     let (engine, startup): (_, StartupBuild) = BlockFilterEngine::start(
-        pool.clone(),
+        block_filter_stores(pool.clone()),
         DEFAULT_GROUP_ID,
         Arc::new(ScheduleStateStore::new()),
         true,

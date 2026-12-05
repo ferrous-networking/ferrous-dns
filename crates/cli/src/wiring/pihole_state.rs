@@ -37,6 +37,7 @@ pub fn build_pihole_state(
             get_top_blocked_clients: use_cases.get_top_blocked_clients.clone(),
             get_client_activity: use_cases.get_client_activity.clone(),
             get_query_log_storage: use_cases.get_query_log_storage.clone(),
+            get_database_location: use_cases.get_database_location.clone(),
             get_recent_queries: use_cases.get_queries.clone(),
             get_query_rate: use_cases.get_query_rate.clone(),
             get_unique_domains: use_cases.get_unique_domains.clone(),

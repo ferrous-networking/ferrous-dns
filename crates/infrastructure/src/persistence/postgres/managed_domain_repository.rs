@@ -1,0 +1,364 @@
+use crate::persistence::shared::managed_domains::{self, expiry_after, BulkCreateStore};
+use crate::persistence::shared::mappers::{self, row_to_managed_domain, MANAGED_DOMAIN_COLUMNS};
+use crate::persistence::shared::write_errors;
+use crate::persistence::shared::{contains_pattern, db_err};
+use async_trait::async_trait;
+use chrono::{DateTime, Utc};
+use ferrous_dns_application::ports::{
+    BulkManagedDomain, CreateManyOutcome, ManagedDomainRepository, ManagedDomainUpdate,
+    NewManagedDomain,
+};
+use ferrous_dns_domain::{DomainError, ManagedDomain};
+use sqlx::{AssertSqlSafe, PgPool, Postgres, Transaction};
+use tracing::instrument;
+
+type ManagedDomainRow = mappers::ManagedDomainRow<DateTime<Utc>>;
+
+pub struct PostgresManagedDomainRepository {
+    pool: PgPool,
+}
+
+impl PostgresManagedDomainRepository {
+    pub fn new(pool: PgPool) -> Self {
+        Self { pool }
+    }
+}
+
+/// A bulk import's reads and writes, inside its transaction.
+struct BulkCreate<'t> {
+    tx: &'t mut Transaction<'static, Postgres>,
+    now: DateTime<Utc>,
+}
+
+impl BulkCreateStore for BulkCreate<'_> {
+    async fn held_rules(
+        &mut self,
+        group_id: i64,
+    ) -> Result<Vec<(String, String, bool)>, sqlx::Error> {
+        sqlx::query_as(
+            "SELECT domain, action, enabled FROM managed_domains
+             WHERE group_id = $1 AND expires_at IS NULL AND service_id IS NULL",
+        )
+        .bind(group_id)
+        .fetch_all(&mut **self.tx)
+        .await
+    }
+
+    async fn insert_unless_named(
+        &mut self,
+        rule: &NewManagedDomain,
+        name: &str,
+        expires_at: Option<DateTime<Utc>>,
+    ) -> Result<Option<ManagedDomain>, sqlx::Error> {
+        sqlx::query_as::<_, ManagedDomainRow>(AssertSqlSafe(format!(
+            "INSERT INTO managed_domains (name, domain, action, group_id, comment, enabled, created_at, updated_at, expires_at)
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+             ON CONFLICT (name, group_id) DO NOTHING
+             RETURNING {MANAGED_DOMAIN_COLUMNS}"
+        )))
+        .bind(name)
+        .bind(&rule.domain)
+        .bind(rule.action.to_str())
+        .bind(rule.group_id)
+        .bind(&rule.comment)
+        .bind(rule.enabled)
+        .bind(self.now)
+        .bind(self.now)
+        .bind(expires_at)
+        .fetch_optional(&mut **self.tx)
+        .await
+        .map(|row| row.map(row_to_managed_domain))
+    }
+}
+
+#[async_trait]
+impl ManagedDomainRepository for PostgresManagedDomainRepository {
+    #[instrument(skip(self))]
+    async fn create(&self, new: NewManagedDomain) -> Result<ManagedDomain, DomainError> {
+        let NewManagedDomain {
+            name,
+            domain,
+            action,
+            group_id,
+            comment,
+            enabled,
+            expires_in,
+        } = new;
+        let now = Utc::now();
+        let expires_at = expires_in.map(expiry_after).transpose()?;
+
+        let row = sqlx::query_as::<_, ManagedDomainRow>(AssertSqlSafe(format!(
+            "INSERT INTO managed_domains (name, domain, action, group_id, comment, enabled, created_at, updated_at, expires_at)
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+             RETURNING {MANAGED_DOMAIN_COLUMNS}"
+        )))
+        .bind(&name)
+        .bind(&domain)
+        .bind(action.to_str())
+        .bind(group_id)
+        .bind(&comment)
+        .bind(enabled)
+        .bind(now)
+        .bind(now)
+        .bind(expires_at)
+        .fetch_one(&self.pool)
+        .await
+        .map_err(write_errors::new_managed_domain("Failed to create managed domain", &name, group_id))?;
+
+        Ok(row_to_managed_domain(row))
+    }
+
+    #[instrument(skip(self, entries), fields(count = entries.len()))]
+    async fn create_many(
+        &self,
+        entries: Vec<BulkManagedDomain>,
+    ) -> Result<Vec<CreateManyOutcome>, DomainError> {
+        let mut tx = self
+            .pool
+            .begin()
+            .await
+            .map_err(db_err("Failed to begin transaction for bulk create"))?;
+        // Writers wait for this batch, so the rules read below stay the rules
+        // the batch is compared against until it commits.
+        sqlx::query("LOCK TABLE managed_domains IN SHARE ROW EXCLUSIVE MODE")
+            .execute(&mut *tx)
+            .await
+            .map_err(db_err("Failed to lock managed domains for bulk create"))?;
+
+        let outcomes = managed_domains::create_many(
+            &mut BulkCreate {
+                tx: &mut tx,
+                now: Utc::now(),
+            },
+            &entries,
+        )
+        .await?;
+
+        tx.commit()
+            .await
+            .map_err(db_err("Failed to commit bulk create transaction"))?;
+
+        Ok(outcomes)
+    }
+
+    #[instrument(skip(self))]
+    async fn get_by_id(&self, id: i64) -> Result<Option<ManagedDomain>, DomainError> {
+        let row = sqlx::query_as::<_, ManagedDomainRow>(AssertSqlSafe(format!(
+            "SELECT {MANAGED_DOMAIN_COLUMNS} FROM managed_domains WHERE id = $1"
+        )))
+        .bind(id)
+        .fetch_optional(&self.pool)
+        .await
+        .map_err(db_err("Failed to query managed domain by id"))?;
+
+        Ok(row.map(row_to_managed_domain))
+    }
+
+    #[instrument(skip(self))]
+    async fn get_all(&self) -> Result<Vec<ManagedDomain>, DomainError> {
+        let rows = sqlx::query_as::<_, ManagedDomainRow>(AssertSqlSafe(format!(
+            "SELECT {MANAGED_DOMAIN_COLUMNS} FROM managed_domains ORDER BY name COLLATE \"C\" ASC"
+        )))
+        .fetch_all(&self.pool)
+        .await
+        .map_err(db_err("Failed to query all managed domains"))?;
+
+        Ok(rows.into_iter().map(row_to_managed_domain).collect())
+    }
+
+    #[instrument(skip(self))]
+    async fn get_all_paged(
+        &self,
+        limit: u32,
+        offset: u32,
+        search: Option<&str>,
+    ) -> Result<(Vec<ManagedDomain>, u64), DomainError> {
+        let pattern = search.map(contains_pattern);
+        // Static SQL either way; the search only ever reaches the query as a bind.
+        // ILIKE matches SQLite's LIKE, which ignores ASCII case.
+        let (where_clause, limit_at) = if pattern.is_some() {
+            (
+                " WHERE name ILIKE $1 ESCAPE '\\' OR domain ILIKE $2 ESCAPE '\\'",
+                3,
+            )
+        } else {
+            ("", 1)
+        };
+
+        let count_sql = format!("SELECT COUNT(*) FROM managed_domains{where_clause}");
+        let mut count_query = sqlx::query_as::<_, (i64,)>(AssertSqlSafe(count_sql));
+        if let Some(pattern) = &pattern {
+            count_query = count_query.bind(pattern).bind(pattern);
+        }
+        let count_row = count_query
+            .fetch_one(&self.pool)
+            .await
+            .map_err(db_err("Failed to count managed domains"))?;
+        let total = count_row.0 as u64;
+
+        // A name is unique only within its group, so the group breaks ties and
+        // every page boundary falls in the same place on every request.
+        let page_sql = format!(
+            "SELECT {MANAGED_DOMAIN_COLUMNS}
+             FROM managed_domains{where_clause}
+             ORDER BY name COLLATE \"C\" ASC, group_id ASC LIMIT ${limit_at} OFFSET ${}",
+            limit_at + 1
+        );
+        let mut page_query = sqlx::query_as::<_, ManagedDomainRow>(AssertSqlSafe(page_sql));
+        if let Some(pattern) = &pattern {
+            page_query = page_query.bind(pattern).bind(pattern);
+        }
+        let rows = page_query
+            .bind(i64::from(limit))
+            .bind(i64::from(offset))
+            .fetch_all(&self.pool)
+            .await
+            .map_err(db_err("Failed to query managed domains paged"))?;
+
+        Ok((rows.into_iter().map(row_to_managed_domain).collect(), total))
+    }
+
+    #[instrument(skip(self))]
+    async fn update(
+        &self,
+        id: i64,
+        update: ManagedDomainUpdate,
+    ) -> Result<ManagedDomain, DomainError> {
+        let ManagedDomainUpdate {
+            name,
+            domain,
+            action,
+            group_id,
+            comment,
+            enabled,
+        } = update;
+        let replace_comment = comment.is_some();
+        let comment = comment.flatten();
+        let row = sqlx::query_as::<_, ManagedDomainRow>(AssertSqlSafe(format!(
+            "UPDATE managed_domains
+             SET name = COALESCE($1, name),
+                 domain = COALESCE($2, domain),
+                 action = COALESCE($3, action),
+                 group_id = COALESCE($4, group_id),
+                 comment = CASE WHEN $5 THEN $6 ELSE comment END,
+                 enabled = COALESCE($7, enabled),
+                 updated_at = $8
+             WHERE id = $9
+             RETURNING {MANAGED_DOMAIN_COLUMNS}"
+        )))
+        .bind(&name)
+        .bind(&domain)
+        .bind(action.map(|a| a.to_str()))
+        .bind(group_id)
+        .bind(replace_comment)
+        .bind(&comment)
+        .bind(enabled)
+        .bind(Utc::now())
+        .bind(id)
+        .fetch_optional(&self.pool)
+        .await
+        .map_err(write_errors::managed_domain_update(
+            "Failed to update managed domain",
+            name.as_deref(),
+            group_id,
+        ))?;
+
+        row.map(row_to_managed_domain)
+            .ok_or(DomainError::ManagedDomainNotFound(id))
+    }
+
+    #[instrument(skip(self))]
+    async fn delete(&self, id: i64) -> Result<(), DomainError> {
+        let result = sqlx::query("DELETE FROM managed_domains WHERE id = $1")
+            .bind(id)
+            .execute(&self.pool)
+            .await
+            .map_err(db_err("Failed to delete managed domain"))?;
+
+        if result.rows_affected() == 0 {
+            return Err(DomainError::ManagedDomainNotFound(id));
+        }
+
+        Ok(())
+    }
+
+    #[instrument(skip(self))]
+    async fn delete_expired(&self) -> Result<u64, DomainError> {
+        let result = sqlx::query("DELETE FROM managed_domains WHERE expires_at <= $1")
+            .bind(Utc::now())
+            .execute(&self.pool)
+            .await
+            .map_err(db_err("Failed to delete expired managed domains"))?;
+
+        Ok(result.rows_affected())
+    }
+
+    #[instrument(skip(self, domains))]
+    async fn bulk_create_for_service(
+        &self,
+        service_id: &str,
+        group_id: i64,
+        domains: Vec<(String, String)>,
+    ) -> Result<usize, DomainError> {
+        let now = Utc::now();
+        let mut count = 0usize;
+
+        let mut tx = self
+            .pool
+            .begin()
+            .await
+            .map_err(db_err("Failed to begin transaction for bulk create"))?;
+
+        for (name, domain) in &domains {
+            let result = sqlx::query(
+                "INSERT INTO managed_domains
+                 (name, domain, action, group_id, comment, enabled, service_id, created_at, updated_at)
+                 VALUES ($1, $2, 'deny', $3, NULL, TRUE, $4, $5, $6)
+                 ON CONFLICT DO NOTHING",
+            )
+            .bind(name)
+            .bind(domain)
+            .bind(group_id)
+            .bind(service_id)
+            .bind(now)
+            .bind(now)
+            .execute(&mut *tx)
+            .await
+            .map_err(db_err("Failed to bulk create managed domain"))?;
+
+            if result.rows_affected() > 0 {
+                count += 1;
+            }
+        }
+
+        tx.commit()
+            .await
+            .map_err(db_err("Failed to commit bulk create transaction"))?;
+
+        Ok(count)
+    }
+
+    #[instrument(skip(self))]
+    async fn delete_by_service(&self, service_id: &str, group_id: i64) -> Result<u64, DomainError> {
+        let result =
+            sqlx::query("DELETE FROM managed_domains WHERE service_id = $1 AND group_id = $2")
+                .bind(service_id)
+                .bind(group_id)
+                .execute(&self.pool)
+                .await
+                .map_err(db_err("Failed to delete managed domains by service"))?;
+
+        Ok(result.rows_affected())
+    }
+
+    #[instrument(skip(self))]
+    async fn delete_all_by_service(&self, service_id: &str) -> Result<u64, DomainError> {
+        let result = sqlx::query("DELETE FROM managed_domains WHERE service_id = $1")
+            .bind(service_id)
+            .execute(&self.pool)
+            .await
+            .map_err(db_err("Failed to delete all managed domains by service"))?;
+
+        Ok(result.rows_affected())
+    }
+}

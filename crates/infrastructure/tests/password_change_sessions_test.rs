@@ -13,11 +13,12 @@ use ferrous_dns_application::use_cases::{
 };
 use ferrous_dns_domain::{AuthConfig, Config, DomainError, UserRole};
 use ferrous_dns_infrastructure::auth::{
-    Argon2PasswordHasher, CompositeUserProvider, SqliteMfaRepository, TomlAdminProvider,
+    Argon2PasswordHasher, CompositeUserProvider, TomlAdminProvider,
 };
-use ferrous_dns_infrastructure::repositories::{
-    SqliteSessionRepository, SqliteUserRepository, TomlConfigFilePersistence,
+use ferrous_dns_infrastructure::persistence::sqlite::{
+    SqliteMfaRepository, SqliteSessionRepository, SqliteUserRepository,
 };
+use ferrous_dns_infrastructure::repositories::TomlConfigFilePersistence;
 use tokio::sync::RwLock;
 
 #[path = "support/db.rs"]

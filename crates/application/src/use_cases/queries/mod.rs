@@ -1,5 +1,6 @@
 pub mod cleanup_old_query_logs;
 pub mod get_client_activity;
+pub mod get_database_location;
 pub mod get_query_log_storage;
 pub mod get_rate;
 pub mod get_recent;
@@ -15,6 +16,7 @@ pub mod roll_up_query_log;
 
 pub use cleanup_old_query_logs::CleanupOldQueryLogsUseCase;
 pub use get_client_activity::GetClientActivityUseCase;
+pub use get_database_location::GetDatabaseLocationUseCase;
 pub use get_query_log_storage::GetQueryLogStorageUseCase;
 pub use get_rate::{GetQueryRateUseCase, QueryRate, RateUnit};
 pub use get_recent::{GetRecentQueriesUseCase, PagedQueryInput, MAX_QUERY_PAGE_LIMIT};

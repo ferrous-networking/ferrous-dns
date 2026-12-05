@@ -12,7 +12,7 @@ pub async fn migrated_pool() -> SqlitePool {
         .connect("sqlite::memory:")
         .await
         .expect("connect in-memory sqlite");
-    sqlx::migrate!("../../migrations")
+    sqlx::migrate!("../../migrations/sqlite")
         .run(&pool)
         .await
         .expect("run migrations");

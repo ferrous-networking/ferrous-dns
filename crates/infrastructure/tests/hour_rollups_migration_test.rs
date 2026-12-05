@@ -8,7 +8,7 @@ use sqlx::{AssertSqlSafe, SqlitePool};
 use std::borrow::Cow;
 
 const VERSION: i64 = 20261027000001;
-static MIGRATOR: Migrator = sqlx::migrate!("../../migrations");
+static MIGRATOR: Migrator = sqlx::migrate!("../../migrations/sqlite");
 
 async fn pool_before_the_migration() -> SqlitePool {
     let pool = SqlitePoolOptions::new()

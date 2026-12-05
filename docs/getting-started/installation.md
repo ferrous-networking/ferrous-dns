@@ -35,6 +35,7 @@ No host config file is needed to start: on first run the entrypoint copies the b
 | `FERROUS_WEB_PORT`    | `8080`                                | Web dashboard port                  |
 | `FERROUS_BIND_ADDRESS`| —                                     | Bind address (`server.bind_address`; `web_bind_address` is left as it is). When unset, the config file decides (`auto` in the bundled one). `0.0.0.0` is ignored: see [Docker bind address](#docker-bind-address) |
 | `FERROUS_DATABASE`    | —                                     | SQLite database path. When unset, `[database] path` applies (`/data/ferrous-dns.db`) |
+| `FERROUS_POSTGRES_DATABASE_PASSWORD` | —                       | PostgreSQL password, with `[database] backend = "postgres"` ([PostgreSQL](../configuration/database.md#postgresql)). Read by the server itself, never written to the config |
 | `FERROUS_LOG_LEVEL`   | `info`                                | Log level: debug, info, warn, error |
 
 Access the dashboard at `http://localhost:8080`
@@ -275,9 +276,11 @@ These flags override the matching values from the config file:
 | `--database <PATH>`   |       | SQLite database path (config: `database.path`) |
 | `--log-level <LEVEL>` |       | Log level: `debug`, `info`, `warn`, `error` (config: `logging.level`) |
 
-`--compact-database` is a maintenance command, not an override: with the server stopped, it rewrites the database without its free space and exits. See [Disk Space](../configuration/database.md#disk-space).
+`--compact-database` is a maintenance command, not an override: with the server stopped, it rewrites the SQLite database without its free space and exits. See [Disk Space](../configuration/database.md#disk-space).
 
-`--backup-database <PATH>` is another: with the server running, it writes a checked copy of the database to `PATH`, which must not exist yet, and exits. In Docker, run it through the entrypoint so the `FERROUS_*` variables apply: `docker exec ferrous-dns /entrypoint.sh --backup-database /data/backups/ferrous.db`. See [Backups](../configuration/database.md#backups).
+`--backup-database <PATH>` is another: with the server running, it writes a checked copy of the SQLite database to `PATH`, which must not exist yet, and exits. In Docker, run it through the entrypoint so the `FERROUS_*` variables apply: `docker exec ferrous-dns /entrypoint.sh --backup-database /data/backups/ferrous.db`. See [Backups](../configuration/database.md#backups). On PostgreSQL both refuse to run; see [PostgreSQL backups](../operations/backups-upgrades.md#postgresql).
+
+`migrate-database` and `copy-database` are subcommands, written after the flags. The first applies this release's migrations to the database and exits; the second copies every row between SQLite and PostgreSQL and exits. See [Moving Between SQLite and PostgreSQL](../operations/database-migration.md).
 
 `--healthcheck` asks the running server's [`GET /ferrous/api/v1/health`](../api.md#health-check) and exits: `0` when it answers `200`, `1` otherwise. It reads the same config file and flags as the server to find the web server: `web_port` on `web_bind_address`, else on `bind_address`. When that is every address it calls `127.0.0.1`, then `::1` if nothing answers there; it never goes through an `HTTP_PROXY` from the environment. It follows the redirect to HTTPS when web TLS is on, accepting a self-signed certificate. The [Docker health check](#health-check) runs it.
 

@@ -1,4 +1,4 @@
-use clap::Parser;
+use clap::{Parser, Subcommand};
 use ferrous_dns_domain::BindAddress;
 
 #[derive(Parser)]
@@ -38,4 +38,35 @@ pub struct Cli {
     /// 0 when it answers 200, 1 otherwise. For container health checks.
     #[arg(long)]
     pub healthcheck: bool,
+
+    #[command(subcommand)]
+    pub command: Option<Command>,
+}
+
+/// Database tools that run instead of the server and exit.
+#[derive(Subcommand)]
+pub enum Command {
+    /// Apply this release's migrations to the database, then exit. Reads the
+    /// config like the server; under PostgreSQL it connects through
+    /// `migrations_url` when that is set.
+    MigrateDatabase {
+        /// Migrate this database instead of the configured one:
+        /// sqlite:<path> or postgres://…
+        #[arg(long, value_name = "URL")]
+        url: Option<String>,
+    },
+    /// Copy every row from one database to another, SQLite to PostgreSQL or back,
+    /// then exit. Stop the server first. The target must be new or empty.
+    CopyDatabase {
+        /// The database to copy: sqlite:<path> or postgres://…
+        #[arg(long, value_name = "URL")]
+        from: String,
+        /// The database to fill: sqlite:<path> or postgres://… (direct, not through
+        /// a pooler)
+        #[arg(long, value_name = "URL")]
+        to: String,
+        /// Leave the query log and its statistics behind.
+        #[arg(long)]
+        without_query_log: bool,
+    },
 }

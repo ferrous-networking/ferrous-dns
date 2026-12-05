@@ -449,21 +449,16 @@ mod tests {
             ..Default::default()
         }];
 
-        let database_url = format!("sqlite:{}", config.database.path);
-        let (write, query_log, read) =
-            crate::bootstrap::database::init_database(&database_url, &config.database)
-                .await
-                .unwrap();
-        let repos = Repositories::new(
-            write,
-            query_log,
-            read,
+        let persistence = ferrous_dns_infrastructure::persistence::Persistence::open(
             &config.database,
-            false,
+            None,
             Default::default(),
         )
         .await
         .unwrap();
+        let repos = Repositories::new(persistence.stores.clone(), &config.database, false)
+            .await
+            .unwrap();
         let services = DnsServices::new(&config, &repos, Default::default())
             .await
             .unwrap();

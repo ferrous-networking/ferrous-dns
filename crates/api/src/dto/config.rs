@@ -331,7 +331,11 @@ pub struct LoggingConfigResponse {
 
 #[derive(Serialize, Debug, Clone, ToSchema)]
 pub struct DatabaseConfigResponse {
+    /// `sqlite` or `postgres`.
+    pub backend: String,
     pub path: String,
+    /// The PostgreSQL server, without its password.
+    pub url: Option<String>,
     pub log_queries: bool,
 }
 

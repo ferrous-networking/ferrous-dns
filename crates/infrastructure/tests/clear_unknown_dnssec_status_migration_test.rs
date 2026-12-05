@@ -7,7 +7,7 @@ use sqlx::{Row, SqlitePool};
 use std::borrow::Cow;
 
 const VERSION: i64 = 20260924000030;
-static MIGRATOR: Migrator = sqlx::migrate!("../../migrations");
+static MIGRATOR: Migrator = sqlx::migrate!("../../migrations/sqlite");
 
 async fn pool_before_the_migration() -> SqlitePool {
     let pool = SqlitePoolOptions::new()
@@ -44,7 +44,7 @@ async fn seed(pool: &SqlitePool) {
     .await
     .unwrap();
     sqlx::raw_sql(include_str!(
-        "../../../migrations/20260923000002_backfill_query_log_rollups.sql"
+        "../../../migrations/sqlite/20260923000002_backfill_query_log_rollups.sql"
     ))
     .execute(pool)
     .await

@@ -10,6 +10,7 @@ use crate::{
 };
 use axum::{extract::State, Json};
 use ferrous_dns_application::tls_certificates::TlsListener;
+use ferrous_dns_domain::config::url_without_password;
 use tracing::{debug, instrument};
 
 #[utoipa::path(
@@ -131,7 +132,9 @@ pub async fn get_config(State(state): State<AppState>) -> Json<ConfigResponse> {
             level: config.logging.level.clone(),
         },
         database: DatabaseConfigResponse {
+            backend: config.database.backend.to_string(),
             path: config.database.path.clone(),
+            url: config.database.url.as_deref().map(url_without_password),
             log_queries: config.database.log_queries,
         },
         auth: AuthConfigResponse {

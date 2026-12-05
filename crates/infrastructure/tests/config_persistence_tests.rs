@@ -954,3 +954,29 @@ fn test_save_through_a_symlink_rewrites_the_target_and_keeps_the_link() {
         9090
     );
 }
+
+/// `backend`, `url` and `migrations_url` are written by hand and never by a save:
+/// a save from the Settings page leaves them as the file has them.
+#[test]
+fn test_save_keeps_the_hand_written_database_keys() {
+    let input = default_config_toml().replace(
+        "[database]",
+        "[database]\nbackend = \"postgres\"\nurl = \"postgres://ferrous@pgbouncer:6432/ferrous\"\nmigrations_url = \"postgres://ferrous@db:5432/ferrous\"",
+    );
+    let mut config = load_config(&input);
+    config.database.queries_log_stored = 7;
+
+    let doc = save_and_reparse(&config, &input);
+
+    let database = doc["database"].as_table().unwrap();
+    assert_eq!(database["backend"].as_str(), Some("postgres"));
+    assert_eq!(
+        database["url"].as_str(),
+        Some("postgres://ferrous@pgbouncer:6432/ferrous")
+    );
+    assert_eq!(
+        database["migrations_url"].as_str(),
+        Some("postgres://ferrous@db:5432/ferrous")
+    );
+    assert_eq!(database["queries_log_stored"].as_integer(), Some(7));
+}

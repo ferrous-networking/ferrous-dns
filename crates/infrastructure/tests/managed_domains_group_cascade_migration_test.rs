@@ -2,7 +2,7 @@
 //! database migrated to the previous schema and seeded, and on a fresh one.
 
 use ferrous_dns_application::ports::GroupRepository;
-use ferrous_dns_infrastructure::repositories::SqliteGroupRepository;
+use ferrous_dns_infrastructure::persistence::sqlite::SqliteGroupRepository;
 use sqlx::migrate::Migrator;
 use sqlx::sqlite::SqlitePoolOptions;
 use sqlx::SqlitePool;
@@ -35,7 +35,7 @@ async fn pool() -> SqlitePool {
 }
 
 async fn migrate_up_to(pool: &SqlitePool, below: i64) {
-    let mut old: Migrator = sqlx::migrate!("../../migrations");
+    let mut old: Migrator = sqlx::migrate!("../../migrations/sqlite");
     old.migrations = Cow::Owned(
         old.migrations
             .iter()
@@ -47,7 +47,10 @@ async fn migrate_up_to(pool: &SqlitePool, below: i64) {
 }
 
 async fn migrate_all(pool: &SqlitePool) {
-    sqlx::migrate!("../../migrations").run(pool).await.unwrap();
+    sqlx::migrate!("../../migrations/sqlite")
+        .run(pool)
+        .await
+        .unwrap();
 }
 
 async fn rules(pool: &SqlitePool) -> Vec<RuleRow> {

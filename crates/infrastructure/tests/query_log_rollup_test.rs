@@ -4,16 +4,17 @@
 //! time. Together they are the declarative reference for every counter, so this
 //! pins the Rust aggregation and the SQL to one definition.
 
-use ferrous_dns_application::ports::QueryLogRepository;
 use ferrous_dns_domain::config::DatabaseConfig;
 use ferrous_dns_domain::{BlockSource, DnssecStatus, QueryLog, QuerySource, RecordType};
-use ferrous_dns_infrastructure::repositories::query_log_repository::SqliteQueryLogRepository;
 use std::net::IpAddr;
 use std::sync::Arc;
 use std::time::Duration;
 
-#[path = "support/db.rs"]
-mod db;
+#[path = "support/backend.rs"]
+#[macro_use]
+mod backend;
+
+use backend::TestDb;
 
 const ROLLUP_TABLES: [&str; 4] = [
     "query_log_minute",
@@ -104,90 +105,74 @@ fn random_query(rng: &mut fastrand::Rng) -> QueryLog {
     }
 }
 
-async fn raw_row_count(pool: &sqlx::SqlitePool) -> i64 {
-    sqlx::query_scalar("SELECT COUNT(*) FROM query_log")
-        .fetch_one(pool)
+async fn raw_row_count(db: &TestDb) -> i64 {
+    db.scalar_i64("SELECT COUNT(*) FROM query_log", args![])
         .await
-        .unwrap()
 }
 
 /// Rows in `a` missing from `b`, both directions, as a single count.
-async fn symmetric_difference(pool: &sqlx::SqlitePool, a: &str, b: &str) -> i64 {
-    sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
-        "SELECT (SELECT COUNT(*) FROM (SELECT * FROM {a} EXCEPT SELECT * FROM {b}))
-              + (SELECT COUNT(*) FROM (SELECT * FROM {b} EXCEPT SELECT * FROM {a}))"
-    )))
-    .fetch_one(pool)
+async fn symmetric_difference(db: &TestDb, a: &str, b: &str) -> i64 {
+    db.scalar_i64(
+        &format!(
+            "SELECT (SELECT COUNT(*) FROM (SELECT * FROM {a} EXCEPT SELECT * FROM {b}) ab)
+                  + (SELECT COUNT(*) FROM (SELECT * FROM {b} EXCEPT SELECT * FROM {a}) ba)"
+        ),
+        args![],
+    )
     .await
-    .unwrap()
 }
 
-#[tokio::test]
-async fn writer_rollups_equal_backfill_over_raw_rows() {
-    let pool = db::migrated_pool().await;
+backend_tests! {
+    async fn writer_rollups_equal_backfill_over_raw_rows(db: TestDb) {
+        let cfg = DatabaseConfig {
+            query_log_max_batch_size: 97,
+            query_log_flush_interval_ms: 5,
+            ..DatabaseConfig::default()
+        };
+        let repo = db.stores_with(&cfg).query_log;
 
-    let cfg = DatabaseConfig {
-        query_log_max_batch_size: 97,
-        query_log_flush_interval_ms: 5,
-        ..DatabaseConfig::default()
-    };
-    let repo = SqliteQueryLogRepository::new(
-        pool.clone(),
-        pool.clone(),
-        pool.clone(),
-        &cfg,
-        Default::default(),
-    );
-
-    // Several waves, each awaited, so buckets receive repeated upserts and the
-    // ON CONFLICT accumulation path is exercised, not just first inserts.
-    let mut rng = fastrand::Rng::with_seed(0x5eed_2026);
-    let mut sent = 0i64;
-    for _ in 0..8 {
-        for _ in 0..250 {
-            repo.log_query(&random_query(&mut rng)).await.unwrap();
-            sent += 1;
-        }
-        for _ in 0..200 {
-            if raw_row_count(&pool).await == sent {
-                break;
+        // Several waves, each awaited, so buckets receive repeated upserts and the
+        // ON CONFLICT accumulation path is exercised, not just first inserts.
+        let mut rng = fastrand::Rng::with_seed(0x5eed_2026);
+        let mut sent = 0i64;
+        for _ in 0..8 {
+            for _ in 0..250 {
+                repo.log_query(&random_query(&mut rng)).await.unwrap();
+                sent += 1;
             }
-            tokio::time::sleep(Duration::from_millis(10)).await;
+            for _ in 0..200 {
+                if raw_row_count(&db).await == sent {
+                    break;
+                }
+                tokio::time::sleep(Duration::from_millis(10)).await;
+            }
+            assert_eq!(
+                raw_row_count(&db).await,
+                sent,
+                "writer did not flush in time"
+            );
         }
-        assert_eq!(
-            raw_row_count(&pool).await,
-            sent,
-            "writer did not flush in time"
-        );
-    }
 
-    for table in ROLLUP_TABLES {
-        sqlx::raw_sql(sqlx::AssertSqlSafe(format!(
-            "CREATE TABLE writer_{table} AS SELECT * FROM {table}; DELETE FROM {table};"
-        )))
-        .execute(&pool)
-        .await
-        .unwrap();
-    }
-    sqlx::raw_sql(concat!(
-        include_str!("../../../migrations/20260923000002_backfill_query_log_rollups.sql"),
-        include_str!("../../../migrations/20261126000001_upstream_time_counts_answers_only.sql"),
-    ))
-    .execute(&pool)
-    .await
-    .unwrap();
+        for table in ROLLUP_TABLES {
+            db.exec(
+                &format!("CREATE TABLE writer_{table} AS SELECT * FROM {table}"),
+                args![],
+            )
+            .await;
+        }
+        // The backend's reference SQL, replayed over the raw rows the writer wrote.
+        db.rebuild_rollups().await;
 
-    for table in ROLLUP_TABLES {
-        let rows: i64 =
-            sqlx::query_scalar(sqlx::AssertSqlSafe(format!("SELECT COUNT(*) FROM {table}")))
-                .fetch_one(&pool)
-                .await
-                .unwrap();
-        assert!(rows > 0, "{table}: seeded data must populate every rollup");
-        assert_eq!(
-            symmetric_difference(&pool, table, &format!("writer_{table}")).await,
-            0,
-            "{table}: writer and backfill disagree"
-        );
+        for table in ROLLUP_TABLES {
+            let rows = db
+                .scalar_i64(&format!("SELECT COUNT(*) FROM {table}"), args![])
+                .await;
+            assert!(rows > 0, "{table}: seeded data must populate every rollup");
+            assert_eq!(
+                symmetric_difference(&db, table, &format!("writer_{table}")).await,
+                0,
+                "{table}: writer and backfill disagree"
+            );
+        }
     }
 }

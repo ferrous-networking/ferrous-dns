@@ -8,8 +8,10 @@ use std::sync::Arc;
 use ferrous_dns_application::ports::{MfaRepository, TotpService};
 use ferrous_dns_application::use_cases::{ConfirmTotpUseCase, VerifyMfaUseCase};
 use ferrous_dns_domain::{AuthConfig, DomainError};
-use ferrous_dns_infrastructure::auth::{Argon2PasswordHasher, SqliteMfaRepository, TotpRsService};
-use ferrous_dns_infrastructure::repositories::SqliteSessionRepository;
+use ferrous_dns_infrastructure::auth::{Argon2PasswordHasher, TotpRsService};
+use ferrous_dns_infrastructure::persistence::sqlite::{
+    SqliteMfaRepository, SqliteSessionRepository,
+};
 use totp_rs::{Algorithm, Secret, TOTP};
 
 #[path = "support/auth.rs"]

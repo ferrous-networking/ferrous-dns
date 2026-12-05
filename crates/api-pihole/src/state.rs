@@ -1,9 +1,9 @@
 use ferrous_dns_application::ports::{BlockFilterEnginePort, DnsCachePort};
 use ferrous_dns_application::use_cases::{
     AppPasswordLoginUseCase, GetActiveSessionsUseCase, GetClientActivityUseCase,
-    GetMfaStatusUseCase, GetQueryLogStorageUseCase, GetTopAllowedDomainsUseCase,
-    GetTopBlockedClientsUseCase, LoginUseCase, LogoutUseCase, RevokeSessionUseCase,
-    ValidateSessionUseCase, VerifyMfaUseCase,
+    GetDatabaseLocationUseCase, GetMfaStatusUseCase, GetQueryLogStorageUseCase,
+    GetTopAllowedDomainsUseCase, GetTopBlockedClientsUseCase, LoginUseCase, LogoutUseCase,
+    RevokeSessionUseCase, ValidateSessionUseCase, VerifyMfaUseCase,
 };
 use ferrous_dns_application::use_cases::{
     BulkCreateManagedDomainsUseCase, CleanupOldQueryLogsUseCase, CreateBlocklistSourceUseCase,
@@ -76,6 +76,8 @@ pub struct PiholeQueryState {
     pub get_top_blocked_clients: Arc<GetTopBlockedClientsUseCase>,
     pub get_client_activity: Arc<GetClientActivityUseCase>,
     pub get_query_log_storage: Arc<GetQueryLogStorageUseCase>,
+    /// The database file FTL's `/info/database` stats, or the server's size.
+    pub get_database_location: Arc<GetDatabaseLocationUseCase>,
     pub get_recent_queries: Arc<GetRecentQueriesUseCase>,
     /// FTL's query `frequency`.
     pub get_query_rate: Arc<GetQueryRateUseCase>,

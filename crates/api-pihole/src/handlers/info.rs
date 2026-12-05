@@ -1,10 +1,10 @@
 use std::net::{Ipv4Addr, SocketAddr};
-use std::path::PathBuf;
 
 use axum::extract::{ConnectInfo, Path, State};
 use axum::http::{HeaderMap, Method, Version};
 use axum::response::Response;
 use axum::{Extension, Json};
+use ferrous_dns_application::ports::DatabaseLocation;
 use ferrous_dns_domain::{Config, DomainAction, DomainError};
 
 use crate::{
@@ -394,10 +394,14 @@ pub async fn get_host_info() -> Result<Json<HostInfoResponse>, PiholeApiError> {
 pub async fn get_database_info(
     State(state): State<PiholeAppState>,
 ) -> Result<Json<DatabaseInfoResponse>, PiholeApiError> {
-    let path = PathBuf::from(&state.system.config.read().await.database.path);
-    let file = tokio::task::spawn_blocking(move || host::read_database_file(&path))
-        .await
-        .map_err(|e| DomainError::IoError(e.to_string()))?;
+    let file = match state.query.get_database_location.execute().await? {
+        DatabaseLocation::File(path) => {
+            tokio::task::spawn_blocking(move || host::read_database_file(&path))
+                .await
+                .map_err(|e| DomainError::IoError(e.to_string()))?
+        }
+        DatabaseLocation::Server { size_bytes } => host::database_server(size_bytes),
+    };
     let storage = state
         .query
         .get_query_log_storage
@@ -416,6 +420,6 @@ pub async fn get_database_info(
         earliest_timestamp: storage.recent_earliest,
         queries_disk: storage.stored_queries,
         earliest_timestamp_disk: storage.stored_earliest,
-        sqlite_version: storage.sqlite_version,
+        sqlite_version: storage.engine_version,
     }))
 }

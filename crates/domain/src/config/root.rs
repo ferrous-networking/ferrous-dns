@@ -73,6 +73,7 @@ impl Config {
 
         self.validate_non_zero()?;
         self.validate_derived_durations()?;
+        self.database.validate_backend()?;
         malware_detection::validate(&self.dns)?;
 
         let cookies = &self.dns.dns_cookies;

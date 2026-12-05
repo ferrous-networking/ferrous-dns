@@ -26,16 +26,16 @@ use ferrous_dns_infrastructure::dns::{
     DnsCacheConfig, EvictionStrategy, GroupMalwareExemptions, PoolManager, UpstreamHealthAdapter,
     UpstreamReloadAdapter,
 };
-use ferrous_dns_infrastructure::repositories::blocklist_source_repository::SqliteBlocklistSourceRepository;
-use ferrous_dns_infrastructure::repositories::client_repository::SqliteClientRepository;
-use ferrous_dns_infrastructure::repositories::client_subnet_repository::SqliteClientSubnetRepository;
-use ferrous_dns_infrastructure::repositories::doh_id_repository::SqliteDohIdRepository;
-use ferrous_dns_infrastructure::repositories::group_repository::SqliteGroupRepository;
-use ferrous_dns_infrastructure::repositories::managed_domain_repository::SqliteManagedDomainRepository;
-use ferrous_dns_infrastructure::repositories::query_log_repository::SqliteQueryLogRepository;
-use ferrous_dns_infrastructure::repositories::regex_filter_repository::SqliteRegexFilterRepository;
-use ferrous_dns_infrastructure::repositories::sqlite_safe_search_config_repository::SqliteSafeSearchConfigRepository;
-use ferrous_dns_infrastructure::repositories::whitelist_source_repository::SqliteWhitelistSourceRepository;
+use ferrous_dns_infrastructure::persistence::sqlite::blocklist_source_repository::SqliteBlocklistSourceRepository;
+use ferrous_dns_infrastructure::persistence::sqlite::client_repository::SqliteClientRepository;
+use ferrous_dns_infrastructure::persistence::sqlite::client_subnet_repository::SqliteClientSubnetRepository;
+use ferrous_dns_infrastructure::persistence::sqlite::doh_id_repository::SqliteDohIdRepository;
+use ferrous_dns_infrastructure::persistence::sqlite::group_repository::SqliteGroupRepository;
+use ferrous_dns_infrastructure::persistence::sqlite::managed_domain_repository::SqliteManagedDomainRepository;
+use ferrous_dns_infrastructure::persistence::sqlite::query_log_repository::SqliteQueryLogRepository;
+use ferrous_dns_infrastructure::persistence::sqlite::regex_filter_repository::SqliteRegexFilterRepository;
+use ferrous_dns_infrastructure::persistence::sqlite::safe_search_config_repository::SqliteSafeSearchConfigRepository;
+use ferrous_dns_infrastructure::persistence::sqlite::whitelist_source_repository::SqliteWhitelistSourceRepository;
 use ferrous_dns_infrastructure::repositories::TomlConfigFilePersistence;
 use sqlx::sqlite::SqlitePoolOptions;
 use sqlx::SqlitePool;
@@ -49,7 +49,10 @@ pub async fn create_test_db() -> SqlitePool {
         .connect("sqlite::memory:")
         .await
         .unwrap();
-    sqlx::migrate!("../../migrations").run(&pool).await.unwrap();
+    sqlx::migrate!("../../migrations/sqlite")
+        .run(&pool)
+        .await
+        .unwrap();
     pool
 }
 

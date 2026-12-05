@@ -1,6 +1,6 @@
 ---
 name: disabled-group-falls-back-to-default
-description: Issue #382, fixed by PR #388 (a19d5836, 2026-11-12) — a disabled group's clients (IP, subnet, DoH ID) resolve to the default group in the client-group loader's SQL; a migration re-enabled old disabled groups; the backup carries the flag. Pi-hole "unfiltered" and fall-through rejected
+description: Issue #382, fixed by PR #388 (a19d5836, 2026-11-12) — a disabled group's clients (IP, subnet, DoH ID) resolve to the default group in the client-group loader (SQL until 2026-12-04, then the engine's `effective_group`); a migration re-enabled old disabled groups; the backup carries the flag. Pi-hole "unfiltered" and fall-through rejected
 type: project
 scope: clients/groups, block-filter, backup
 impact: functional
@@ -8,7 +8,7 @@ paths:
   - crates/infrastructure/src/dns/block_filter/engine.rs
   - crates/application/src/use_cases/groups/update_group.rs
   - crates/application/src/use_cases/backup/import.rs
-  - migrations/20261112000001_reenable_disabled_groups.sql
+  - migrations/sqlite/20261112000001_reenable_disabled_groups.sql
 ---
 
 **Decision:** on 2026-11-12 Viudes chose what a group's **Enabled** switch means. Until then the DNS path never read it.
@@ -17,7 +17,7 @@ paths:
 - The default group can never be disabled. The use case refuses it (`ProtectedGroupCannotBeDisabled`, 400), and so does the backup import.
 
 **How it is built:**
-- `load_client_groups_inner` (`engine.rs`) `LEFT JOIN`s `groups` in its three queries and selects `CASE WHEN g.enabled = 0 THEN <default> ELSE group_id END`. The hot path (`resolve_group*`, the L0 cache) is untouched, so no bench moved.
+- `load_client_groups_inner` (`engine.rs`) reads each match with its group's `enabled` through the `ClientGroupAssignments` port, and `effective_group` maps a disabled group to the default one. Until the PostgreSQL work (2026-12-04, [[database-backends]]) the three queries did it in SQL (`CASE WHEN g.enabled = 0 THEN <default> …`); the rule moved to Rust so both backends share it. The hot path (`resolve_group*`, the L0 cache) is untouched, so no bench moved.
 - `UpdateGroupUseCase` calls `load_client_groups()` only when `enabled` actually changes.
 - The backup import calls it once if any group's flag changed.
 

@@ -32,11 +32,11 @@ path = "/tmp/<workdir>/ferrous.db"
 enabled = true
 ```
 
-Run it from a directory containing a `migrations` symlink to the repo's `migrations/`. The app resolves `./migrations` relative to the working directory, not the config path.
+No `migrations` symlink is needed. The migrator is embedded at build time (`sqlx::migrate!("../../migrations/sqlite")`, `crates/infrastructure/src/persistence/sqlite/database/mod.rs`; PostgreSQL's in `persistence/postgres/pools.rs`), and nothing under `crates/*/src` looks the directory up at run time (grep, 2026-12-02). This recipe asked for a symlink until then.
 
 **Stop that instance before running `make ci`, or pick another DNS port** (25353 worked on 2026-10-16). `crates/infrastructure/tests/helpers/dns_server_mock.rs:104` binds port **15353**, the same port as the config above. A verification instance still running there makes `test_mock_server_starts` fail with a bare `assertion failed: result.is_ok()`, which looks nothing like a port conflict.
 
-**Main × branch side by side:** before the first edit, build `main` and copy `target/debug/ferrous-dns` to the scratchpad. Later on, build it from a detached `git worktree` with its own target dir ([[shared-target-dir-across-checkouts]]); a debug build of the binary alone took 3 m 39 s at half the cores on 2026-11-15. Run main and the branch on different web and DNS ports, each in its own directory with its own `migrations` symlink, and diff the same curl script's output.
+**Main × branch side by side:** before the first edit, build `main` and copy `target/debug/ferrous-dns` to the scratchpad. Later on, build it from a detached `git worktree` with its own target dir ([[shared-target-dir-across-checkouts]]); a debug build of the binary alone took 3 m 39 s at half the cores on 2026-11-15. Run main and the branch on different web and DNS ports, each in its own directory, and diff the same curl script's output.
 
 **Stopping instances:** a plain `pkill -f` pattern also matches the shell running it. So does `kill $(pgrep -f ...)`, which on 2026-10-16 killed the calling shell with exit 144. Bracket one character instead: `pkill -f "[f]errous-dns-fix --config"`. The bracket does not help when the same Bash call also starts the binary: the unbracketed `…/ferrous-dns-main --config` text further down that command line still matches, and the shell dies with exit 144. Start instances from a script file, and stop them in a separate call.
 
