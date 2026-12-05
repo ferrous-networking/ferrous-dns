@@ -1,12 +1,14 @@
 //! Hourly aggregates of client queries, for the top lists. A background job fills them
-//! from the raw log one closed hour at a time (`roll_up_hours`); reads take the hours
-//! they hold and the raw rows around them (`split_hours`). The coverage rules are in
-//! `shared::query_log::coverage`. Schema in the `*_query_log_hour_rollups` migration,
+//! from the raw log one closed hour at a time (`shared::query_log::hour_rollup`); reads
+//! take the hours they hold and the raw rows around them (`split_hours`). The coverage
+//! rules are in `shared::query_log::coverage`. Schema in the `*_query_log_hour_rollups` migration,
 //! SQL reference in `tests/support/hour_rollups.sql`.
 
 use super::rollup::bucket_ts;
+use super::SqliteQueryLogRepository;
 use crate::persistence::shared::query_log::buckets::HOUR_SECS;
 use crate::persistence::shared::query_log::coverage::{first_open_hour, Coverage};
+use crate::persistence::shared::query_log::hour_rollup::HourRollupStore;
 use crate::persistence::shared::sql_ts;
 use chrono::{DateTime, Utc};
 use sqlx::{AssertSqlSafe, Executor, Sqlite, SqliteConnection, SqlitePool};
@@ -88,75 +90,55 @@ where
     })
 }
 
-/// Aggregates up to `max_hours` closed hours the rollups do not hold yet: the hours
-/// after the last one held first, then the history before the first one, newest
-/// first. Returns how many it stored.
-///
-/// Each hour is aggregated on the read pool, so the write lock is held only to store
-/// it. A retention run that moved the coverage in between turns the store into a
-/// no-op, since retention may be deleting that hour's rows.
-pub(super) async fn roll_up_hours(
-    read_pool: &SqlitePool,
-    write_pool: &SqlitePool,
-    max_hours: u32,
-) -> Result<u32, sqlx::Error> {
-    let mut stored = 0;
-    for _ in 0..max_hours {
-        let coverage = read_coverage(read_pool).await?;
-        let open = first_open_hour_now();
-        if coverage.holds_open_hours(open) {
-            give_back_open_hours(write_pool, coverage, open).await?;
-            continue;
-        }
-        let Some(hour) = next_hour(read_pool, coverage, open).await? else {
-            break;
-        };
-        let domains = aggregate(read_pool, "domain", hour).await?;
-        let clients = aggregate(read_pool, "COALESCE(doh_client_id, client_ip)", hour).await?;
-        if store(write_pool, coverage, hour, &domains, &clients).await? {
-            stored += 1;
-        }
+impl HourRollupStore for SqliteQueryLogRepository {
+    async fn read_coverage(&self) -> Result<Coverage, sqlx::Error> {
+        read_coverage(&self.read_pool).await
     }
-    Ok(stored)
-}
 
-async fn next_hour(
-    pool: &SqlitePool,
-    coverage: Coverage,
-    first_open: i64,
-) -> Result<Option<i64>, sqlx::Error> {
-    if let Some(hour) = coverage.next_hour_ahead(first_open) {
-        return Ok(Some(hour));
+    async fn oldest_client_row_secs(&self) -> Result<Option<i64>, sqlx::Error> {
+        sqlx::query_scalar(
+            "SELECT CAST(strftime('%s', MIN(created_at)) AS INTEGER)
+             FROM query_log WHERE query_source = 'client'",
+        )
+        .fetch_one(&self.read_pool)
+        .await
     }
-    let oldest: Option<i64> = sqlx::query_scalar(
-        "SELECT CAST(strftime('%s', MIN(created_at)) AS INTEGER)
-         FROM query_log WHERE query_source = 'client'",
-    )
-    .fetch_one(pool)
-    .await?;
-    Ok(coverage.previous_hour(oldest))
-}
 
-/// Drops the hours held from `first_open` on, which a clock running ahead closed too
-/// early, unless the coverage changed since it was read.
-async fn give_back_open_hours(
-    pool: &SqlitePool,
-    read_as: Coverage,
-    first_open: i64,
-) -> Result<(), sqlx::Error> {
-    let mut tx = pool.begin().await?;
-    if !replace_coverage(&mut tx, read_as, read_as.without_hours_from(first_open)).await? {
-        return Ok(());
+    async fn give_back_hours(
+        &self,
+        current: Coverage,
+        next: Coverage,
+        first_open: i64,
+    ) -> Result<bool, sqlx::Error> {
+        let mut tx = self.write_pool.begin().await?;
+        if !replace_coverage(&mut tx, current, next).await? {
+            return Ok(false);
+        }
+        for table in ["query_log_hour_domain", "query_log_hour_client"] {
+            sqlx::query(AssertSqlSafe(format!(
+                "DELETE FROM {table} WHERE bucket >= ?"
+            )))
+            .bind(first_open)
+            .execute(&mut *tx)
+            .await?;
+        }
+        tx.commit().await?;
+        Ok(true)
     }
-    for table in ["query_log_hour_domain", "query_log_hour_client"] {
-        sqlx::query(AssertSqlSafe(format!(
-            "DELETE FROM {table} WHERE bucket >= ?"
-        )))
-        .bind(first_open)
-        .execute(&mut *tx)
-        .await?;
+
+    /// Aggregates the hour on the read pool, so the write lock is held only to store
+    /// it.
+    async fn store_hour(
+        &self,
+        current: Coverage,
+        next: Coverage,
+        hour: i64,
+    ) -> Result<bool, sqlx::Error> {
+        let domains = aggregate(&self.read_pool, "domain", hour).await?;
+        let clients =
+            aggregate(&self.read_pool, "COALESCE(doh_client_id, client_ip)", hour).await?;
+        store(&self.write_pool, current, next, hour, &domains, &clients).await
     }
-    tx.commit().await
 }
 
 type HourCounts = Vec<(String, i64, i64)>;
@@ -177,17 +159,17 @@ async fn aggregate(
     .await
 }
 
-/// Stores one hour and extends the coverage over it, unless the coverage is no
-/// longer the one the hour was picked from.
+/// Stores one hour with the `next` coverage, if the coverage is still `current`.
 async fn store(
     pool: &SqlitePool,
-    picked_from: Coverage,
+    current: Coverage,
+    next: Coverage,
     hour: i64,
     domains: &HourCounts,
     clients: &HourCounts,
 ) -> Result<bool, sqlx::Error> {
     let mut tx = pool.begin().await?;
-    if !replace_coverage(&mut tx, picked_from, picked_from.with_hour(hour)).await? {
+    if !replace_coverage(&mut tx, current, next).await? {
         return Ok(false);
     }
     for (table, key_column, counts) in [

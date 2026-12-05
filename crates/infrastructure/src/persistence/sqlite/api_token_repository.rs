@@ -1,13 +1,14 @@
-use std::sync::Arc;
-
+use crate::persistence::sqlite::sql_now;
 use async_trait::async_trait;
-use sqlx::SqlitePool;
+use sqlx::{AssertSqlSafe, SqlitePool};
 use tracing::{info, instrument};
 
 use ferrous_dns_application::ports::{ApiKeyMaterial, ApiTokenRepository};
 use ferrous_dns_domain::{ApiToken, DomainError};
 
-use crate::persistence::shared::{db_err, is_unique_violation, sql_now};
+use crate::persistence::shared::db_err;
+use crate::persistence::shared::mappers::{self, row_to_token, TOKEN_COLUMNS};
+use crate::persistence::shared::write_errors;
 
 pub struct SqliteApiTokenRepository {
     pool: SqlitePool,
@@ -19,15 +20,7 @@ impl SqliteApiTokenRepository {
     }
 }
 
-#[derive(sqlx::FromRow)]
-struct TokenRow {
-    id: i64,
-    name: String,
-    key_prefix: String,
-    key_hash: String,
-    created_at: String,
-    last_used_at: Option<String>,
-}
+type TokenRow = mappers::TokenRow<String>;
 
 #[async_trait]
 impl ApiTokenRepository for SqliteApiTokenRepository {
@@ -40,24 +33,18 @@ impl ApiTokenRepository for SqliteApiTokenRepository {
     ) -> Result<ApiToken, DomainError> {
         let now = sql_now();
 
-        let row: TokenRow = sqlx::query_as(
+        let row: TokenRow = sqlx::query_as(AssertSqlSafe(format!(
             "INSERT INTO api_tokens (name, key_prefix, key_hash, created_at)
              VALUES (?, ?, ?, ?)
-             RETURNING id, name, key_prefix, key_hash, created_at, last_used_at",
-        )
+             RETURNING {TOKEN_COLUMNS}"
+        )))
         .bind(name)
         .bind(key_prefix)
         .bind(key_hash)
         .bind(&now)
         .fetch_one(&self.pool)
         .await
-        .map_err(|e| {
-            if is_unique_violation(&e) {
-                DomainError::DuplicateApiTokenName(name.to_string())
-            } else {
-                db_err("Failed to create API token")(e)
-            }
-        })?;
+        .map_err(write_errors::api_token("Failed to create API token", name))?;
 
         info!(name = name, "API token created");
         Ok(row_to_token(row))
@@ -65,10 +52,10 @@ impl ApiTokenRepository for SqliteApiTokenRepository {
 
     #[instrument(skip(self))]
     async fn get_all(&self) -> Result<Vec<ApiToken>, DomainError> {
-        let rows: Vec<TokenRow> = sqlx::query_as(
-            "SELECT id, name, key_prefix, key_hash, created_at, last_used_at
-             FROM api_tokens ORDER BY id",
-        )
+        let rows: Vec<TokenRow> = sqlx::query_as(AssertSqlSafe(format!(
+            "SELECT {TOKEN_COLUMNS}
+             FROM api_tokens ORDER BY id"
+        )))
         .fetch_all(&self.pool)
         .await
         .map_err(db_err("Failed to get all API tokens"))?;
@@ -78,10 +65,10 @@ impl ApiTokenRepository for SqliteApiTokenRepository {
 
     #[instrument(skip(self))]
     async fn get_by_id(&self, id: i64) -> Result<Option<ApiToken>, DomainError> {
-        let row: Option<TokenRow> = sqlx::query_as(
-            "SELECT id, name, key_prefix, key_hash, created_at, last_used_at
-             FROM api_tokens WHERE id = ?",
-        )
+        let row: Option<TokenRow> = sqlx::query_as(AssertSqlSafe(format!(
+            "SELECT {TOKEN_COLUMNS}
+             FROM api_tokens WHERE id = ?"
+        )))
         .bind(id)
         .fetch_optional(&self.pool)
         .await
@@ -92,10 +79,10 @@ impl ApiTokenRepository for SqliteApiTokenRepository {
 
     #[instrument(skip(self))]
     async fn get_by_name(&self, name: &str) -> Result<Option<ApiToken>, DomainError> {
-        let row: Option<TokenRow> = sqlx::query_as(
-            "SELECT id, name, key_prefix, key_hash, created_at, last_used_at
-             FROM api_tokens WHERE name = ?",
-        )
+        let row: Option<TokenRow> = sqlx::query_as(AssertSqlSafe(format!(
+            "SELECT {TOKEN_COLUMNS}
+             FROM api_tokens WHERE name = ?"
+        )))
         .bind(name)
         .fetch_optional(&self.pool)
         .await
@@ -113,11 +100,11 @@ impl ApiTokenRepository for SqliteApiTokenRepository {
     ) -> Result<ApiToken, DomainError> {
         let row: Option<TokenRow> = match new_key {
             Some(key) => {
-                sqlx::query_as(
+                sqlx::query_as(AssertSqlSafe(format!(
                     "UPDATE api_tokens SET name = ?, key_prefix = ?, key_hash = ?
                  WHERE id = ?
-                 RETURNING id, name, key_prefix, key_hash, created_at, last_used_at",
-                )
+                 RETURNING {TOKEN_COLUMNS}"
+                )))
                 .bind(name)
                 .bind(key.prefix)
                 .bind(key.hash)
@@ -126,24 +113,18 @@ impl ApiTokenRepository for SqliteApiTokenRepository {
                 .await
             }
             None => {
-                sqlx::query_as(
+                sqlx::query_as(AssertSqlSafe(format!(
                     "UPDATE api_tokens SET name = ?
                  WHERE id = ?
-                 RETURNING id, name, key_prefix, key_hash, created_at, last_used_at",
-                )
+                 RETURNING {TOKEN_COLUMNS}"
+                )))
                 .bind(name)
                 .bind(id)
                 .fetch_optional(&self.pool)
                 .await
             }
         }
-        .map_err(|e| {
-            if is_unique_violation(&e) {
-                DomainError::DuplicateApiTokenName(name.to_string())
-            } else {
-                db_err("Failed to update API token")(e)
-            }
-        })?;
+        .map_err(write_errors::api_token("Failed to update API token", name))?;
 
         row.map(row_to_token)
             .ok_or(DomainError::ApiTokenNotFound(id))
@@ -185,16 +166,5 @@ impl ApiTokenRepository for SqliteApiTokenRepository {
             .map_err(db_err("Failed to get API token by hash"))?;
 
         Ok(row.map(|(id,)| id))
-    }
-}
-
-fn row_to_token(row: TokenRow) -> ApiToken {
-    ApiToken {
-        id: Some(row.id),
-        name: Arc::from(row.name.as_str()),
-        key_prefix: Arc::from(row.key_prefix.as_str()),
-        key_hash: Arc::from(row.key_hash.as_str()),
-        created_at: Some(row.created_at),
-        last_used_at: row.last_used_at,
     }
 }

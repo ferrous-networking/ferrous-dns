@@ -2,10 +2,12 @@
 //! one flush. Schema and the SQL reference definitions live in the
 //! `*_query_log_rollups` migrations; `*_upstream_time_counts_answers_only` narrows the
 //! reference's upstream response time. The upserts are portable SQL with `?`
-//! placeholders.
+//! placeholders; PostgreSQL needs the table name on a column `excluded` also has.
 
 use super::entry::QueryLogEntry;
+use crate::persistence::shared::Bind;
 use ferrous_dns_domain::{BlockSource, DnssecStatus, QuerySource, RecordType};
+use std::borrow::Cow;
 use std::sync::Arc;
 
 // One list drives the struct, the column list, the upsert's SET clause and the
@@ -27,8 +29,8 @@ macro_rules! minute_counters {
             stringify!($first), $(", ", stringify!($rest),)*
             ") VALUES (?, ?, ?", $(minute_counters!(@placeholder $rest),)*
             ") ON CONFLICT (bucket, query_source) DO UPDATE SET ",
-            stringify!($first), " = ", stringify!($first), " + excluded.", stringify!($first),
-            $(", ", stringify!($rest), " = ", stringify!($rest), " + excluded.", stringify!($rest),)*
+            stringify!($first), " = query_log_minute.", stringify!($first), " + excluded.", stringify!($first),
+            $(", ", stringify!($rest), " = query_log_minute.", stringify!($rest), " + excluded.", stringify!($rest),)*
         );
 
         impl MinuteCounters {
@@ -67,15 +69,15 @@ minute_counters!(
 
 pub(crate) const UPSERT_RECORD_TYPE: &str = "INSERT INTO query_log_minute_record_type \
     (bucket, record_type, count) VALUES (?, ?, ?) \
-    ON CONFLICT (bucket, record_type) DO UPDATE SET count = count + excluded.count";
+    ON CONFLICT (bucket, record_type) DO UPDATE SET count = query_log_minute_record_type.count + excluded.count";
 
 pub(crate) const UPSERT_BLOCK_SOURCE: &str = "INSERT INTO query_log_minute_block_source \
     (bucket, block_source, count) VALUES (?, ?, ?) \
-    ON CONFLICT (bucket, block_source) DO UPDATE SET count = count + excluded.count";
+    ON CONFLICT (bucket, block_source) DO UPDATE SET count = query_log_minute_block_source.count + excluded.count";
 
 pub(crate) const UPSERT_UPSTREAM: &str = "INSERT INTO query_log_minute_upstream \
     (bucket, upstream_pool, upstream_server, count) VALUES (?, ?, ?, ?) \
-    ON CONFLICT (bucket, upstream_pool, upstream_server) DO UPDATE SET count = count + excluded.count";
+    ON CONFLICT (bucket, upstream_pool, upstream_server) DO UPDATE SET count = query_log_minute_upstream.count + excluded.count";
 
 /// Not answered locally: not served from cache, not blocked, not a local record.
 fn is_upstream(e: &QueryLogEntry) -> bool {
@@ -141,6 +143,11 @@ pub(crate) struct MinuteRollup {
     pub(crate) upstreams: Vec<(UpstreamKey, i64)>,
 }
 
+/// A logged pool or server name; one the log does not name is stored as `''`.
+fn named(name: &Option<Arc<str>>) -> Bind<'_> {
+    Bind::Text(Cow::Borrowed(name.as_deref().unwrap_or("")))
+}
+
 fn bump<K: PartialEq>(counts: &mut Vec<(K, i64)>, key: K) {
     match counts.iter_mut().find(|(k, _)| *k == key) {
         Some((_, n)) => *n += 1,
@@ -179,5 +186,51 @@ impl MinuteRollup {
                 (e.upstream_pool.clone(), e.upstream_server.clone()),
             );
         }
+    }
+
+    /// The upserts that add this rollup to `bucket`, each with its binds.
+    pub(crate) fn upserts(
+        &self,
+        bucket: i64,
+    ) -> impl Iterator<Item = (&'static str, Vec<Bind<'_>>)> + '_ {
+        let text = |s: &'static str| Bind::Text(Cow::Borrowed(s));
+        let minutes = self.by_source.iter().map(move |(source, counters)| {
+            let mut binds = Vec::with_capacity(2 + MinuteCounters::COUNT);
+            binds.push(Bind::Int(bucket));
+            binds.push(text(source.as_str()));
+            binds.extend(counters.values().map(Bind::Int));
+            (UPSERT_MINUTE, binds)
+        });
+        let record_types = self.record_types.iter().map(move |(record_type, count)| {
+            (
+                UPSERT_RECORD_TYPE,
+                vec![
+                    Bind::Int(bucket),
+                    text(record_type.as_str()),
+                    Bind::Int(*count),
+                ],
+            )
+        });
+        let block_sources = self.block_sources.iter().map(move |(source, count)| {
+            (
+                UPSERT_BLOCK_SOURCE,
+                vec![Bind::Int(bucket), text(source.to_str()), Bind::Int(*count)],
+            )
+        });
+        let upstreams = self.upstreams.iter().map(move |((pool, server), count)| {
+            (
+                UPSERT_UPSTREAM,
+                vec![
+                    Bind::Int(bucket),
+                    named(pool),
+                    named(server),
+                    Bind::Int(*count),
+                ],
+            )
+        });
+        minutes
+            .chain(record_types)
+            .chain(block_sources)
+            .chain(upstreams)
     }
 }

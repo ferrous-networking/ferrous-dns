@@ -1,0 +1,115 @@
+//! Managed-domain rules both stores share: the stored expiry and the bulk import.
+
+use super::{db_err, parse_db_action, write_errors};
+use chrono::{DateTime, Utc};
+use ferrous_dns_application::ports::{BulkManagedDomain, CreateManyOutcome, NewManagedDomain};
+use ferrous_dns_domain::{DomainError, ManagedDomain};
+use std::collections::{hash_map::Entry, HashMap, HashSet};
+use std::time::Duration;
+
+/// The stored expiry `expires_in` from now, to the second.
+pub(crate) fn expiry_after(expires_in: Duration) -> Result<DateTime<Utc>, DomainError> {
+    chrono::Duration::from_std(expires_in)
+        .ok()
+        .and_then(|d| Utc::now().checked_add_signed(d))
+        .and_then(|at| DateTime::from_timestamp(at.timestamp(), 0))
+        .ok_or_else(|| DomainError::InvalidManagedDomain("Expiry is out of range".to_string()))
+}
+
+/// A permanent rule as `create_many` compares it: lowercased domain, action
+/// and enabled state.
+type HeldRule = (String, &'static str, bool);
+
+/// The reads and writes of a bulk import, in a store's SQL, inside one transaction
+/// that keeps other writers out until it commits.
+pub(crate) trait BulkCreateStore {
+    /// `(domain, action, enabled)` of the permanent rules written for `group_id` by
+    /// hand. A temporary rule does not stand in for a permanent one, and a blocked
+    /// service's rule goes away when the service is unblocked.
+    async fn held_rules(
+        &mut self,
+        group_id: i64,
+    ) -> Result<Vec<(String, String, bool)>, sqlx::Error>;
+
+    /// Inserts `rule` under `name`, or returns `None` when the group already has a
+    /// rule by that name.
+    async fn insert_unless_named(
+        &mut self,
+        rule: &NewManagedDomain,
+        name: &str,
+        expires_at: Option<DateTime<Utc>>,
+    ) -> Result<Option<ManagedDomain>, sqlx::Error>;
+}
+
+/// Adds every entry its group does not already hold as a permanent rule, under its
+/// name or, when that is taken, its fallback name.
+pub(crate) async fn create_many(
+    store: &mut impl BulkCreateStore,
+    entries: &[BulkManagedDomain],
+) -> Result<Vec<CreateManyOutcome>, DomainError> {
+    let mut held: HashMap<i64, HashSet<HeldRule>> = HashMap::new();
+    let mut outcomes = Vec::with_capacity(entries.len());
+    for BulkManagedDomain {
+        rule,
+        fallback_name,
+    } in entries
+    {
+        let rules = match held.entry(rule.group_id) {
+            Entry::Occupied(rules) => rules.into_mut(),
+            Entry::Vacant(slot) => slot.insert(
+                store
+                    .held_rules(rule.group_id)
+                    .await
+                    .map_err(db_err("Failed to read managed domains for bulk create"))?
+                    .into_iter()
+                    .map(|(domain, action, enabled)| {
+                        (
+                            domain.to_ascii_lowercase(),
+                            parse_db_action(&action).to_str(),
+                            enabled,
+                        )
+                    })
+                    .collect(),
+            ),
+        };
+        let key = (
+            rule.domain.to_ascii_lowercase(),
+            rule.action.to_str(),
+            rule.enabled,
+        );
+        if rules.contains(&key) {
+            outcomes.push(CreateManyOutcome::AlreadyPresent);
+            continue;
+        }
+
+        let expires_at = rule.expires_in.map(expiry_after).transpose()?;
+        let names: Vec<&str> = std::iter::once(rule.name.as_str())
+            .chain(fallback_name.as_deref())
+            .collect();
+        let mut created = None;
+        for name in &names {
+            created = store
+                .insert_unless_named(rule, name, expires_at)
+                .await
+                .map_err(write_errors::group_member(
+                    "Failed to bulk create managed domain",
+                    rule.group_id,
+                ))?;
+            if created.is_some() {
+                break;
+            }
+        }
+        match created {
+            Some(domain) => {
+                if expires_at.is_none() {
+                    rules.insert(key);
+                }
+                outcomes.push(CreateManyOutcome::Created(domain));
+            }
+            None => outcomes.push(CreateManyOutcome::NameTaken(
+                names.into_iter().map(String::from).collect(),
+            )),
+        }
+    }
+    Ok(outcomes)
+}

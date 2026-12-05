@@ -1,15 +1,17 @@
-use std::sync::Arc;
+use crate::persistence::shared::mappers::{
+    self, row_to_challenge, row_to_credential, row_to_recovery_code, row_to_user_mfa,
+    CHALLENGE_COLUMNS, CREDENTIAL_COLUMNS, RECOVERY_CODE_COLUMNS, USER_MFA_COLUMNS,
+};
+use crate::persistence::sqlite::sql_now;
 
 use async_trait::async_trait;
-use sqlx::SqlitePool;
+use sqlx::{AssertSqlSafe, SqlitePool};
 use tracing::{instrument, warn};
 
 use ferrous_dns_application::ports::{MfaRepository, PendingChallengeCounter};
-use ferrous_dns_domain::{
-    DomainError, MfaChallenge, MfaMethod, RecoveryCode, UserMfa, WebauthnCredential,
-};
+use ferrous_dns_domain::{DomainError, MfaChallenge, RecoveryCode, UserMfa, WebauthnCredential};
 
-use crate::persistence::shared::{db_err, sql_now};
+use crate::persistence::shared::db_err;
 
 /// SQLite-backed multi-factor store (TOTP, recovery codes, login challenges,
 /// WebAuthn credentials), all keyed by username.
@@ -23,88 +25,25 @@ impl SqliteMfaRepository {
     }
 }
 
-type MfaRow = (String, String, bool, String, Option<String>);
-type RecoveryRow = (i64, String, String, Option<String>);
-type ChallengeRow = (String, String, bool, String, Option<String>, String);
-type CredentialRow = (
-    i64,
-    String,
-    String,
-    Option<String>,
-    String,
-    i64,
-    String,
-    Option<String>,
-);
-
-macro_rules! credential_select {
-    ($tail:literal) => {
-        concat!(
-            "SELECT id, username, credential_id, label, passkey, sign_count, created_at, last_used_at
-             FROM webauthn_credentials",
-            $tail
-        )
-    };
-}
-
-fn row_to_credential(
-    (id, username, credential_id, label, passkey, sign_count, created_at, last_used_at): CredentialRow,
-) -> WebauthnCredential {
-    WebauthnCredential {
-        id: Some(id),
-        username: Arc::from(username.as_str()),
-        credential_id: Arc::from(credential_id.as_str()),
-        label: label.map(|l| Arc::from(l.as_str())),
-        passkey,
-        sign_count,
-        created_at: Some(created_at),
-        last_used_at,
-    }
-}
-
-/// A challenge whose kind is unreadable is unusable; dropping it fails the login closed.
-fn row_to_challenge(
-    (token, username, remember_me, kind, state, expires_at): ChallengeRow,
-) -> Option<MfaChallenge> {
-    let kind = match kind.parse::<MfaMethod>() {
-        Ok(kind) => kind,
-        Err(e) => {
-            warn!(error = %e, "Invalid MFA challenge kind in DB, ignoring challenge");
-            return None;
-        }
-    };
-    Some(MfaChallenge {
-        token: Arc::from(token.as_str()),
-        username: Arc::from(username.as_str()),
-        remember_me,
-        kind,
-        state,
-        expires_at,
-    })
-}
+type MfaRow = mappers::UserMfaRow<String>;
+type RecoveryRow = mappers::RecoveryCodeRow<String>;
+type ChallengeRow = mappers::ChallengeRow<String>;
+type CredentialRow = mappers::CredentialRow<String>;
 
 #[async_trait]
 impl MfaRepository for SqliteMfaRepository {
     #[instrument(skip(self))]
     async fn get(&self, username: &str) -> Result<Option<UserMfa>, DomainError> {
-        let row: Option<MfaRow> = sqlx::query_as(
-            "SELECT username, totp_secret, totp_enabled, created_at, confirmed_at
-             FROM user_mfa WHERE username = ?",
-        )
+        let row: Option<MfaRow> = sqlx::query_as(AssertSqlSafe(format!(
+            "SELECT {USER_MFA_COLUMNS}
+             FROM user_mfa WHERE username = ?"
+        )))
         .bind(username)
         .fetch_optional(&self.pool)
         .await
         .map_err(db_err("get user_mfa"))?;
 
-        Ok(row.map(
-            |(username, totp_secret, totp_enabled, created_at, confirmed_at)| UserMfa {
-                username: Arc::from(username.as_str()),
-                totp_secret: Arc::from(totp_secret.as_str()),
-                totp_enabled,
-                created_at: Some(created_at),
-                confirmed_at,
-            },
-        ))
+        Ok(row.map(row_to_user_mfa))
     }
 
     #[instrument(skip(self, secret))]
@@ -211,24 +150,16 @@ impl MfaRepository for SqliteMfaRepository {
         &self,
         username: &str,
     ) -> Result<Vec<RecoveryCode>, DomainError> {
-        let rows: Vec<RecoveryRow> = sqlx::query_as(
-            "SELECT id, username, code_hash, used_at
-             FROM mfa_recovery_codes WHERE username = ? AND used_at IS NULL",
-        )
+        let rows: Vec<RecoveryRow> = sqlx::query_as(AssertSqlSafe(format!(
+            "SELECT {RECOVERY_CODE_COLUMNS}
+             FROM mfa_recovery_codes WHERE username = ? AND used_at IS NULL"
+        )))
         .bind(username)
         .fetch_all(&self.pool)
         .await
         .map_err(db_err("list recovery codes"))?;
 
-        Ok(rows
-            .into_iter()
-            .map(|(id, username, code_hash, used_at)| RecoveryCode {
-                id,
-                username: Arc::from(username.as_str()),
-                code_hash: Arc::from(code_hash.as_str()),
-                used_at,
-            })
-            .collect())
+        Ok(rows.into_iter().map(row_to_recovery_code).collect())
     }
 
     /// Conditional on `used_at IS NULL` so two concurrent logins cannot spend the same code.
@@ -268,10 +199,10 @@ impl MfaRepository for SqliteMfaRepository {
 
     #[instrument(skip(self))]
     async fn get_challenge(&self, token: &str) -> Result<Option<MfaChallenge>, DomainError> {
-        let row: Option<ChallengeRow> = sqlx::query_as(
-            "SELECT token, username, remember_me, kind, state, expires_at
-             FROM mfa_challenges WHERE token = ?",
-        )
+        let row: Option<ChallengeRow> = sqlx::query_as(AssertSqlSafe(format!(
+            "SELECT {CHALLENGE_COLUMNS}
+             FROM mfa_challenges WHERE token = ?"
+        )))
         .bind(token)
         .fetch_optional(&self.pool)
         .await
@@ -327,12 +258,13 @@ impl MfaRepository for SqliteMfaRepository {
         &self,
         username: &str,
     ) -> Result<Vec<WebauthnCredential>, DomainError> {
-        let rows: Vec<CredentialRow> =
-            sqlx::query_as(credential_select!(" WHERE username = ? ORDER BY id"))
-                .bind(username)
-                .fetch_all(&self.pool)
-                .await
-                .map_err(db_err("list webauthn credentials"))?;
+        let rows: Vec<CredentialRow> = sqlx::query_as(AssertSqlSafe(format!(
+            "SELECT {CREDENTIAL_COLUMNS} FROM webauthn_credentials WHERE username = ? ORDER BY id"
+        )))
+        .bind(username)
+        .fetch_all(&self.pool)
+        .await
+        .map_err(db_err("list webauthn credentials"))?;
 
         Ok(rows.into_iter().map(row_to_credential).collect())
     }
@@ -342,12 +274,13 @@ impl MfaRepository for SqliteMfaRepository {
         &self,
         credential_id: &str,
     ) -> Result<Option<WebauthnCredential>, DomainError> {
-        let row: Option<CredentialRow> =
-            sqlx::query_as(credential_select!(" WHERE credential_id = ?"))
-                .bind(credential_id)
-                .fetch_optional(&self.pool)
-                .await
-                .map_err(db_err("find webauthn credential by id"))?;
+        let row: Option<CredentialRow> = sqlx::query_as(AssertSqlSafe(format!(
+            "SELECT {CREDENTIAL_COLUMNS} FROM webauthn_credentials WHERE credential_id = ?"
+        )))
+        .bind(credential_id)
+        .fetch_optional(&self.pool)
+        .await
+        .map_err(db_err("find webauthn credential by id"))?;
 
         Ok(row.map(row_to_credential))
     }

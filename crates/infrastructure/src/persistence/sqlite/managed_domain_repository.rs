@@ -1,40 +1,19 @@
-use crate::persistence::shared::{
-    contains_pattern, db_err, is_fk_violation, is_unique_violation, parse_db_action, sql_now,
-    sql_ts,
-};
+use crate::persistence::shared::managed_domains::{self, expiry_after, BulkCreateStore};
+use crate::persistence::shared::mappers::{self, row_to_managed_domain, MANAGED_DOMAIN_COLUMNS};
+use crate::persistence::shared::write_errors;
+use crate::persistence::shared::{contains_pattern, db_err, sql_ts};
+use crate::persistence::sqlite::sql_now;
 use async_trait::async_trait;
-use chrono::Utc;
+use chrono::{DateTime, Utc};
 use ferrous_dns_application::ports::{
     BulkManagedDomain, CreateManyOutcome, ManagedDomainRepository, ManagedDomainUpdate,
     NewManagedDomain,
 };
 use ferrous_dns_domain::{DomainError, ManagedDomain};
 use sqlx::{AssertSqlSafe, Sqlite, SqlitePool, Transaction};
-use std::collections::{hash_map::Entry, HashMap, HashSet};
-use std::sync::Arc;
-use std::time::Duration;
 use tracing::instrument;
 
-type ManagedDomainRow = (
-    i64,
-    String,
-    String,
-    String,
-    i64,
-    Option<String>,
-    bool,
-    Option<String>,
-    String,
-    String,
-    Option<String>,
-);
-
-const COLUMNS: &str =
-    "id, name, domain, action, group_id, comment, enabled, service_id, created_at, updated_at, expires_at";
-
-/// A permanent rule as `create_many` compares it: lowercased domain, action
-/// and enabled state.
-type HeldRule = (String, &'static str, bool);
+type ManagedDomainRow = mappers::ManagedDomainRow<String>;
 
 pub struct SqliteManagedDomainRepository {
     pool: SqlitePool,
@@ -44,106 +23,53 @@ impl SqliteManagedDomainRepository {
     pub fn new(pool: SqlitePool) -> Self {
         Self { pool }
     }
+}
 
-    fn row_to_domain(row: ManagedDomainRow) -> ManagedDomain {
-        let (
-            id,
-            name,
-            domain,
-            action,
-            group_id,
-            comment,
-            enabled,
-            service_id,
-            created_at,
-            updated_at,
-            expires_at,
-        ) = row;
-        ManagedDomain {
-            id: Some(id),
-            name: Arc::from(name.as_str()),
-            domain: Arc::from(domain.as_str()),
-            action: parse_db_action(&action),
-            group_id,
-            comment: comment.map(|s| Arc::from(s.as_str())),
-            enabled,
-            service_id: service_id.map(|s| Arc::from(s.as_str())),
-            created_at: Some(created_at),
-            updated_at: Some(updated_at),
-            expires_at,
-        }
+/// A bulk import's reads and writes, inside its transaction.
+struct BulkCreate<'t> {
+    tx: &'t mut Transaction<'static, Sqlite>,
+    now: String,
+}
+
+impl BulkCreateStore for BulkCreate<'_> {
+    async fn held_rules(
+        &mut self,
+        group_id: i64,
+    ) -> Result<Vec<(String, String, bool)>, sqlx::Error> {
+        sqlx::query_as(
+            "SELECT domain, action, enabled FROM managed_domains
+             WHERE group_id = ? AND expires_at IS NULL AND service_id IS NULL",
+        )
+        .bind(group_id)
+        .fetch_all(&mut **self.tx)
+        .await
     }
-}
 
-/// The stored expiry `expires_in` from now.
-fn expiry_after(expires_in: Duration) -> Result<String, DomainError> {
-    chrono::Duration::from_std(expires_in)
-        .ok()
-        .and_then(|d| Utc::now().checked_add_signed(d))
-        .map(sql_ts)
-        .ok_or_else(|| DomainError::InvalidManagedDomain("Expiry is out of range".to_string()))
-}
-
-/// The permanent rules written for `group_id` by hand. A temporary rule does
-/// not stand in for a permanent one, and a blocked service's rule goes away
-/// when the service is unblocked.
-async fn held_rules(
-    tx: &mut Transaction<'_, Sqlite>,
-    group_id: i64,
-) -> Result<HashSet<HeldRule>, DomainError> {
-    let rows: Vec<(String, String, bool)> = sqlx::query_as(
-        "SELECT domain, action, enabled FROM managed_domains
-         WHERE group_id = ? AND expires_at IS NULL AND service_id IS NULL",
-    )
-    .bind(group_id)
-    .fetch_all(&mut **tx)
-    .await
-    .map_err(db_err("Failed to read managed domains for bulk create"))?;
-    Ok(rows
-        .into_iter()
-        .map(|(domain, action, enabled)| {
-            (
-                domain.to_ascii_lowercase(),
-                parse_db_action(&action).to_str(),
-                enabled,
-            )
-        })
-        .collect())
-}
-
-/// Inserts `rule` under `name`, or returns `None` when the group already has
-/// a rule by that name.
-async fn insert_unless_named(
-    tx: &mut Transaction<'_, Sqlite>,
-    rule: &NewManagedDomain,
-    name: &str,
-    now: &str,
-    expires_at: Option<&str>,
-) -> Result<Option<ManagedDomainRow>, DomainError> {
-    sqlx::query_as::<_, ManagedDomainRow>(AssertSqlSafe(format!(
-        "INSERT INTO managed_domains (name, domain, action, group_id, comment, enabled, created_at, updated_at, expires_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-         ON CONFLICT (name, group_id) DO NOTHING
-         RETURNING {COLUMNS}"
-    )))
-    .bind(name)
-    .bind(&rule.domain)
-    .bind(rule.action.to_str())
-    .bind(rule.group_id)
-    .bind(&rule.comment)
-    .bind(rule.enabled)
-    .bind(now)
-    .bind(now)
-    .bind(expires_at)
-    .fetch_optional(&mut **tx)
-    .await
-    .map_err(|e| {
-        if is_fk_violation(&e) {
-            DomainError::GroupNotFound(rule.group_id)
-        } else {
-            db_err("Failed to bulk create managed domain")(e)
-        }
-    })
+    async fn insert_unless_named(
+        &mut self,
+        rule: &NewManagedDomain,
+        name: &str,
+        expires_at: Option<DateTime<Utc>>,
+    ) -> Result<Option<ManagedDomain>, sqlx::Error> {
+        sqlx::query_as::<_, ManagedDomainRow>(AssertSqlSafe(format!(
+            "INSERT INTO managed_domains (name, domain, action, group_id, comment, enabled, created_at, updated_at, expires_at)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+             ON CONFLICT (name, group_id) DO NOTHING
+             RETURNING {MANAGED_DOMAIN_COLUMNS}"
+        )))
+        .bind(name)
+        .bind(&rule.domain)
+        .bind(rule.action.to_str())
+        .bind(rule.group_id)
+        .bind(&rule.comment)
+        .bind(rule.enabled)
+        .bind(&self.now)
+        .bind(&self.now)
+        .bind(expires_at.map(sql_ts))
+        .fetch_optional(&mut **self.tx)
+        .await
+        .map(|row| row.map(row_to_managed_domain))
+    }
 }
 
 #[async_trait]
@@ -160,12 +86,12 @@ impl ManagedDomainRepository for SqliteManagedDomainRepository {
             expires_in,
         } = new;
         let now = sql_now();
-        let expires_at = expires_in.map(expiry_after).transpose()?;
+        let expires_at = expires_in.map(expiry_after).transpose()?.map(sql_ts);
 
         let row = sqlx::query_as::<_, ManagedDomainRow>(AssertSqlSafe(format!(
             "INSERT INTO managed_domains (name, domain, action, group_id, comment, enabled, created_at, updated_at, expires_at)
              VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-             RETURNING {COLUMNS}"
+             RETURNING {MANAGED_DOMAIN_COLUMNS}"
         )))
         .bind(&name)
         .bind(&domain)
@@ -178,19 +104,9 @@ impl ManagedDomainRepository for SqliteManagedDomainRepository {
         .bind(&expires_at)
         .fetch_one(&self.pool)
         .await
-        .map_err(|e| {
-            if is_unique_violation(&e) {
-                DomainError::AlreadyExists(format!(
-                    "Managed domain '{name}' already exists in group {group_id}"
-                ))
-            } else if is_fk_violation(&e) {
-                DomainError::GroupNotFound(group_id)
-            } else {
-                db_err("Failed to create managed domain")(e)
-            }
-        })?;
+        .map_err(write_errors::new_managed_domain("Failed to create managed domain", &name, group_id))?;
 
-        Ok(Self::row_to_domain(row))
+        Ok(row_to_managed_domain(row))
     }
 
     #[instrument(skip(self, entries), fields(count = entries.len()))]
@@ -198,7 +114,6 @@ impl ManagedDomainRepository for SqliteManagedDomainRepository {
         &self,
         entries: Vec<BulkManagedDomain>,
     ) -> Result<Vec<CreateManyOutcome>, DomainError> {
-        let now = sql_now();
         // IMMEDIATE takes the write lock up front, waiting out the busy
         // timeout: a deferred transaction that reads first cannot wait for it
         // when its first write upgrades the lock.
@@ -208,51 +123,14 @@ impl ManagedDomainRepository for SqliteManagedDomainRepository {
             .await
             .map_err(db_err("Failed to begin transaction for bulk create"))?;
 
-        let mut held: HashMap<i64, HashSet<HeldRule>> = HashMap::new();
-        let mut outcomes = Vec::with_capacity(entries.len());
-        for BulkManagedDomain {
-            rule,
-            fallback_name,
-        } in &entries
-        {
-            let rules = match held.entry(rule.group_id) {
-                Entry::Occupied(rules) => rules.into_mut(),
-                Entry::Vacant(slot) => slot.insert(held_rules(&mut tx, rule.group_id).await?),
-            };
-            let key = (
-                rule.domain.to_ascii_lowercase(),
-                rule.action.to_str(),
-                rule.enabled,
-            );
-            if rules.contains(&key) {
-                outcomes.push(CreateManyOutcome::AlreadyPresent);
-                continue;
-            }
-
-            let expires_at = rule.expires_in.map(expiry_after).transpose()?;
-            let names: Vec<&str> = std::iter::once(rule.name.as_str())
-                .chain(fallback_name.as_deref())
-                .collect();
-            let mut created = None;
-            for name in &names {
-                created =
-                    insert_unless_named(&mut tx, rule, name, &now, expires_at.as_deref()).await?;
-                if created.is_some() {
-                    break;
-                }
-            }
-            match created {
-                Some(row) => {
-                    if expires_at.is_none() {
-                        rules.insert(key);
-                    }
-                    outcomes.push(CreateManyOutcome::Created(Self::row_to_domain(row)));
-                }
-                None => outcomes.push(CreateManyOutcome::NameTaken(
-                    names.into_iter().map(String::from).collect(),
-                )),
-            }
-        }
+        let outcomes = managed_domains::create_many(
+            &mut BulkCreate {
+                tx: &mut tx,
+                now: sql_now(),
+            },
+            &entries,
+        )
+        .await?;
 
         tx.commit()
             .await
@@ -264,26 +142,26 @@ impl ManagedDomainRepository for SqliteManagedDomainRepository {
     #[instrument(skip(self))]
     async fn get_by_id(&self, id: i64) -> Result<Option<ManagedDomain>, DomainError> {
         let row = sqlx::query_as::<_, ManagedDomainRow>(AssertSqlSafe(format!(
-            "SELECT {COLUMNS} FROM managed_domains WHERE id = ?"
+            "SELECT {MANAGED_DOMAIN_COLUMNS} FROM managed_domains WHERE id = ?"
         )))
         .bind(id)
         .fetch_optional(&self.pool)
         .await
         .map_err(db_err("Failed to query managed domain by id"))?;
 
-        Ok(row.map(Self::row_to_domain))
+        Ok(row.map(row_to_managed_domain))
     }
 
     #[instrument(skip(self))]
     async fn get_all(&self) -> Result<Vec<ManagedDomain>, DomainError> {
         let rows = sqlx::query_as::<_, ManagedDomainRow>(AssertSqlSafe(format!(
-            "SELECT {COLUMNS} FROM managed_domains ORDER BY name ASC"
+            "SELECT {MANAGED_DOMAIN_COLUMNS} FROM managed_domains ORDER BY name ASC"
         )))
         .fetch_all(&self.pool)
         .await
         .map_err(db_err("Failed to query all managed domains"))?;
 
-        Ok(rows.into_iter().map(Self::row_to_domain).collect())
+        Ok(rows.into_iter().map(row_to_managed_domain).collect())
     }
 
     #[instrument(skip(self))]
@@ -315,7 +193,7 @@ impl ManagedDomainRepository for SqliteManagedDomainRepository {
         // A name is unique only within its group, so the group breaks ties and
         // every page boundary falls in the same place on every request.
         let page_sql = format!(
-            "SELECT {COLUMNS}
+            "SELECT {MANAGED_DOMAIN_COLUMNS}
              FROM managed_domains{where_clause} ORDER BY name ASC, group_id ASC LIMIT ? OFFSET ?"
         );
         let mut page_query = sqlx::query_as::<_, ManagedDomainRow>(AssertSqlSafe(page_sql));
@@ -329,7 +207,7 @@ impl ManagedDomainRepository for SqliteManagedDomainRepository {
             .await
             .map_err(db_err("Failed to query managed domains paged"))?;
 
-        Ok((rows.into_iter().map(Self::row_to_domain).collect(), total))
+        Ok((rows.into_iter().map(row_to_managed_domain).collect(), total))
     }
 
     #[instrument(skip(self))]
@@ -358,7 +236,7 @@ impl ManagedDomainRepository for SqliteManagedDomainRepository {
                  enabled = COALESCE(?, enabled),
                  updated_at = ?
              WHERE id = ?
-             RETURNING {COLUMNS}"
+             RETURNING {MANAGED_DOMAIN_COLUMNS}"
         )))
         .bind(&name)
         .bind(&domain)
@@ -371,20 +249,13 @@ impl ManagedDomainRepository for SqliteManagedDomainRepository {
         .bind(id)
         .fetch_optional(&self.pool)
         .await
-        .map_err(|e| {
-            if is_unique_violation(&e) {
-                DomainError::AlreadyExists(format!(
-                    "Managed domain '{}' already exists in the target group",
-                    name.as_deref().unwrap_or_default()
-                ))
-            } else if let Some(gid) = group_id.filter(|_| is_fk_violation(&e)) {
-                DomainError::GroupNotFound(gid)
-            } else {
-                db_err("Failed to update managed domain")(e)
-            }
-        })?;
+        .map_err(write_errors::managed_domain_update(
+            "Failed to update managed domain",
+            name.as_deref(),
+            group_id,
+        ))?;
 
-        row.map(Self::row_to_domain)
+        row.map(row_to_managed_domain)
             .ok_or(DomainError::ManagedDomainNotFound(id))
     }
 

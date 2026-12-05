@@ -1,14 +1,15 @@
-use std::sync::Arc;
+use crate::persistence::shared::mappers::{self, row_to_session, SESSION_COLUMNS};
+use crate::persistence::sqlite::sql_now;
 
 use async_trait::async_trait;
-use sqlx::SqlitePool;
-use tracing::{error, info, instrument};
+use sqlx::{AssertSqlSafe, SqlitePool};
+use tracing::{info, instrument};
 
 use ferrous_dns_application::ports::SessionRepository;
 use ferrous_dns_application::use_cases::session_handle;
-use ferrous_dns_domain::{AuthSession, DomainError, UserRole};
+use ferrous_dns_domain::{AuthSession, DomainError};
 
-use crate::persistence::shared::{db_err, sql_now};
+use crate::persistence::shared::db_err;
 
 pub struct SqliteSessionRepository {
     pool: SqlitePool,
@@ -23,24 +24,15 @@ impl SqliteSessionRepository {
     }
 }
 
-type SessionRow = (
-    String,
-    String,
-    String,
-    String,
-    String,
-    bool,
-    String,
-    String,
-    String,
-);
+type SessionRow = mappers::SessionRow<String>;
 
 #[async_trait]
 impl SessionRepository for SqliteSessionRepository {
     #[instrument(skip(self, session))]
     async fn create(&self, session: &AuthSession) -> Result<(), DomainError> {
         sqlx::query(
-            "INSERT INTO auth_sessions (id, username, role, ip_address, user_agent, remember_me, created_at, last_seen_at, expires_at)
+            "INSERT INTO auth_sessions (id, username, role, ip_address, user_agent,
+                                        remember_me, created_at, last_seen_at, expires_at)
              VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
         )
         .bind(session.id.as_ref())
@@ -61,10 +53,10 @@ impl SessionRepository for SqliteSessionRepository {
 
     #[instrument(skip(self))]
     async fn get_by_id(&self, id: &str) -> Result<Option<AuthSession>, DomainError> {
-        let row: Option<SessionRow> = sqlx::query_as(
-            "SELECT id, username, role, ip_address, user_agent, remember_me, created_at, last_seen_at, expires_at
-             FROM auth_sessions WHERE id = ?",
-        )
+        let row: Option<SessionRow> = sqlx::query_as(AssertSqlSafe(format!(
+            "SELECT {SESSION_COLUMNS}
+             FROM auth_sessions WHERE id = ?"
+        )))
         .bind(id)
         .fetch_optional(&self.read_pool)
         .await
@@ -126,46 +118,16 @@ impl SessionRepository for SqliteSessionRepository {
 
     #[instrument(skip(self))]
     async fn get_all_active(&self) -> Result<Vec<AuthSession>, DomainError> {
-        let rows: Vec<SessionRow> = sqlx::query_as(
-            "SELECT id, username, role, ip_address, user_agent, remember_me, created_at, last_seen_at, expires_at
-             FROM auth_sessions WHERE expires_at >= ? ORDER BY last_seen_at DESC",
-        )
+        let rows: Vec<SessionRow> = sqlx::query_as(AssertSqlSafe(format!(
+            "SELECT {SESSION_COLUMNS}
+             FROM auth_sessions WHERE expires_at >= ? ORDER BY last_seen_at DESC"
+        )))
         .bind(sql_now())
         .fetch_all(&self.read_pool)
         .await
         .map_err(db_err("Failed to get active sessions"))?;
 
         Ok(rows.into_iter().map(row_to_session).collect())
-    }
-}
-
-fn row_to_session(
-    (
-        id,
-        username,
-        role,
-        ip_address,
-        user_agent,
-        remember_me,
-        created_at,
-        last_seen_at,
-        expires_at,
-    ): SessionRow,
-) -> AuthSession {
-    let role = role.parse::<UserRole>().unwrap_or_else(|e| {
-        error!(error = %e, "Invalid session role in database, defaulting to Viewer");
-        UserRole::Viewer
-    });
-    AuthSession {
-        id: Arc::from(id.as_str()),
-        username: Arc::from(username.as_str()),
-        role,
-        ip_address: Arc::from(ip_address.as_str()),
-        user_agent: Arc::from(user_agent.as_str()),
-        remember_me,
-        created_at,
-        last_seen_at,
-        expires_at,
     }
 }
 

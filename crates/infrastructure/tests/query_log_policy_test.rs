@@ -7,9 +7,10 @@ use ferrous_dns_infrastructure::persistence::shared::query_log::coverage::{
     first_open_hour, Coverage, HourSpan, CLOSE_LAG_SECS,
 };
 use ferrous_dns_infrastructure::persistence::shared::query_log::filter::{
-    build_filters, FilterBind, MALWARE_FILTER,
+    build_filters, SqlDialect, MALWARE_FILTER,
 };
 use ferrous_dns_infrastructure::persistence::shared::query_log::retention::retention_pause;
+use ferrous_dns_infrastructure::persistence::shared::Bind;
 use std::borrow::Cow;
 use std::collections::BTreeSet;
 use std::time::Duration;
@@ -159,7 +160,7 @@ fn test_with_hour_extends_the_side_it_was_picked_from() {
 #[test]
 fn test_filter_builder_is_empty_without_filters() {
     let filter = QueryLogFilter::default();
-    let sql = build_filters(&filter);
+    let sql = build_filters(&filter, SqlDialect::Sqlite);
     assert_eq!(sql.clauses, "");
     assert!(sql.binds.is_empty());
 }
@@ -177,7 +178,7 @@ fn test_filter_builder_keeps_fragment_and_bind_order() {
         min_response_time_us: Some(1500),
         ..QueryLogFilter::default()
     };
-    let sql = build_filters(&filter);
+    let sql = build_filters(&filter, SqlDialect::Sqlite);
     assert_eq!(
         sql.clauses,
         concat!(
@@ -191,7 +192,7 @@ fn test_filter_builder_keeps_fragment_and_bind_order() {
             " AND q.response_time_ms >= ?",
         )
     );
-    let text = |s: &str| FilterBind::Text(Cow::Owned(s.to_string()));
+    let text = |s: &str| Bind::Text(Cow::Owned(s.to_string()));
     assert_eq!(
         sql.binds,
         vec![
@@ -203,7 +204,7 @@ fn test_filter_builder_keeps_fragment_and_bind_order() {
             text("AAAA"),
             text("Secure"),
             text("PTR"),
-            FilterBind::Int(1500),
+            Bind::Int(1500),
         ]
     );
 }

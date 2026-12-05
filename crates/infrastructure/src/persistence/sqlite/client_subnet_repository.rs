@@ -1,14 +1,16 @@
-use crate::persistence::shared::{db_err, is_fk_violation, is_unique_violation, sql_now};
+use crate::persistence::shared::db_err;
+use crate::persistence::shared::mappers::{self, row_to_client_subnet, CLIENT_SUBNET_COLUMNS};
+use crate::persistence::shared::write_errors;
+use crate::persistence::sqlite::sql_now;
 use async_trait::async_trait;
 use ferrous_dns_application::ports::ClientSubnetRepository;
 use ferrous_dns_domain::{ClientSubnet, DomainError};
 use ipnetwork::IpNetwork;
-use sqlx::SqlitePool;
+use sqlx::{AssertSqlSafe, SqlitePool};
 use std::collections::HashMap;
-use std::sync::Arc;
 use tracing::{instrument, warn};
 
-type SubnetRow = (i64, String, i64, Option<String>, String, String);
+type SubnetRow = mappers::ClientSubnetRow<String>;
 
 pub struct SqliteClientSubnetRepository {
     pool: SqlitePool,
@@ -17,19 +19,6 @@ pub struct SqliteClientSubnetRepository {
 impl SqliteClientSubnetRepository {
     pub fn new(pool: SqlitePool) -> Self {
         Self { pool }
-    }
-
-    fn row_to_subnet(row: SubnetRow) -> ClientSubnet {
-        let (id, subnet_cidr, group_id, comment, created_at, updated_at) = row;
-
-        ClientSubnet {
-            id: Some(id),
-            subnet_cidr: Arc::from(subnet_cidr.as_str()),
-            group_id,
-            comment: comment.map(|s| Arc::from(s.as_str())),
-            created_at: Some(created_at),
-            updated_at: Some(updated_at),
-        }
     }
 }
 
@@ -45,11 +34,11 @@ impl ClientSubnetRepository for SqliteClientSubnetRepository {
         let now = sql_now();
         let subnet_cidr = network.to_string();
 
-        let row = sqlx::query_as::<_, SubnetRow>(
+        let row = sqlx::query_as::<_, SubnetRow>(AssertSqlSafe(format!(
             "INSERT INTO client_subnets (subnet_cidr, group_id, comment, created_at, updated_at)
              VALUES (?, ?, ?, ?, ?)
-             RETURNING id, subnet_cidr, group_id, comment, created_at, updated_at",
-        )
+             RETURNING {CLIENT_SUBNET_COLUMNS}"
+        )))
         .bind(&subnet_cidr)
         .bind(group_id)
         .bind(&comment)
@@ -57,45 +46,41 @@ impl ClientSubnetRepository for SqliteClientSubnetRepository {
         .bind(&now)
         .fetch_one(&self.pool)
         .await
-        .map_err(|e| {
-            if is_unique_violation(&e) {
-                DomainError::SubnetConflict(format!("Subnet '{subnet_cidr}' already exists"))
-            } else if is_fk_violation(&e) {
-                DomainError::GroupNotFound(group_id)
-            } else {
-                db_err("Failed to create client subnet")(e)
-            }
-        })?;
+        .map_err(write_errors::client_subnet(
+            "Failed to create client subnet",
+            Some(&subnet_cidr),
+            Some(group_id),
+        ))?;
 
-        Ok(Self::row_to_subnet(row))
+        Ok(row_to_client_subnet(row))
     }
 
     #[instrument(skip(self))]
     async fn get_by_id(&self, id: i64) -> Result<Option<ClientSubnet>, DomainError> {
-        let row = sqlx::query_as::<_, SubnetRow>(
-            "SELECT id, subnet_cidr, group_id, comment, created_at, updated_at
-             FROM client_subnets WHERE id = ?",
-        )
+        let row = sqlx::query_as::<_, SubnetRow>(AssertSqlSafe(format!(
+            "SELECT {CLIENT_SUBNET_COLUMNS}
+             FROM client_subnets WHERE id = ?"
+        )))
         .bind(id)
         .fetch_optional(&self.pool)
         .await
         .map_err(db_err("Failed to query subnet by id"))?;
 
-        Ok(row.map(Self::row_to_subnet))
+        Ok(row.map(row_to_client_subnet))
     }
 
     #[instrument(skip(self))]
     async fn get_all(&self) -> Result<Vec<ClientSubnet>, DomainError> {
-        let rows = sqlx::query_as::<_, SubnetRow>(
-            "SELECT id, subnet_cidr, group_id, comment, created_at, updated_at
+        let rows = sqlx::query_as::<_, SubnetRow>(AssertSqlSafe(format!(
+            "SELECT {CLIENT_SUBNET_COLUMNS}
              FROM client_subnets
-             ORDER BY created_at DESC",
-        )
+             ORDER BY created_at DESC"
+        )))
         .fetch_all(&self.pool)
         .await
         .map_err(db_err("Failed to query all subnets"))?;
 
-        Ok(rows.into_iter().map(Self::row_to_subnet).collect())
+        Ok(rows.into_iter().map(row_to_client_subnet).collect())
     }
 
     #[instrument(skip(self))]
@@ -105,26 +90,24 @@ impl ClientSubnetRepository for SqliteClientSubnetRepository {
         group_id: i64,
         comment: Option<String>,
     ) -> Result<ClientSubnet, DomainError> {
-        let row = sqlx::query_as::<_, SubnetRow>(
+        let row = sqlx::query_as::<_, SubnetRow>(AssertSqlSafe(format!(
             "UPDATE client_subnets SET group_id = ?, comment = ?, updated_at = ?
              WHERE id = ?
-             RETURNING id, subnet_cidr, group_id, comment, created_at, updated_at",
-        )
+             RETURNING {CLIENT_SUBNET_COLUMNS}"
+        )))
         .bind(group_id)
         .bind(&comment)
         .bind(sql_now())
         .bind(id)
         .fetch_optional(&self.pool)
         .await
-        .map_err(|e| {
-            if is_fk_violation(&e) {
-                DomainError::GroupNotFound(group_id)
-            } else {
-                db_err("Failed to update client subnet")(e)
-            }
-        })?;
+        .map_err(write_errors::client_subnet(
+            "Failed to update client subnet",
+            None,
+            Some(group_id),
+        ))?;
 
-        row.map(Self::row_to_subnet)
+        row.map(row_to_client_subnet)
             .ok_or_else(|| DomainError::SubnetNotFound(format!("Subnet {id} not found")))
     }
 

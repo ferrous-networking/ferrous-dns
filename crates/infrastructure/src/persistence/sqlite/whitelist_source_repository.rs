@@ -1,4 +1,5 @@
-use super::list_source_sql::{SourceRecord, SourceStore, WHITELIST};
+use super::list_source_sql::SourceStore;
+use crate::persistence::shared::list_sources::WHITELIST;
 use async_trait::async_trait;
 use ferrous_dns_application::ports::WhitelistSourceRepository;
 use ferrous_dns_domain::{DomainError, WhitelistSource};
@@ -12,23 +13,6 @@ impl SqliteWhitelistSourceRepository {
     pub fn new(pool: SqlitePool) -> Self {
         Self {
             store: SourceStore::new(pool, &WHITELIST),
-        }
-    }
-}
-
-impl From<SourceRecord> for WhitelistSource {
-    fn from(r: SourceRecord) -> Self {
-        Self {
-            id: Some(r.id),
-            name: r.name,
-            url: r.url,
-            group_ids: r.group_ids,
-            comment: r.comment,
-            enabled: r.enabled,
-            created_at: r.created_at,
-            updated_at: r.updated_at,
-            last_synced_at: r.last_synced_at,
-            last_status: r.last_status,
         }
     }
 }

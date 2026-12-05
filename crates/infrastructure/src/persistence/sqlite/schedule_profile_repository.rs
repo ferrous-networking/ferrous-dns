@@ -1,15 +1,17 @@
-use crate::persistence::shared::{db_err, is_fk_violation, is_unique_violation};
+use crate::persistence::shared::db_err;
+use crate::persistence::shared::mappers::{
+    self, row_to_schedule_profile, row_to_time_slot, SCHEDULE_PROFILE_COLUMNS, TIME_SLOT_COLUMNS,
+};
+use crate::persistence::shared::write_errors;
 use async_trait::async_trait;
 use chrono::NaiveTime;
 use chrono_tz::Tz;
 use ferrous_dns_application::ports::ScheduleProfileRepository;
 use ferrous_dns_domain::{DomainError, ScheduleAction, ScheduleProfile, TimeSlot};
-use sqlx::SqlitePool;
-use std::sync::Arc;
-use tracing::warn;
+use sqlx::{AssertSqlSafe, SqlitePool};
 
-type ProfileRow = (i64, String, String, Option<String>, String, String);
-type SlotRow = (i64, i64, i64, String, String, String, String);
+type ProfileRow = mappers::ScheduleProfileRow<String>;
+type SlotRow = mappers::TimeSlotRow<String>;
 
 pub struct SqliteScheduleProfileRepository {
     pool: SqlitePool,
@@ -18,50 +20,6 @@ pub struct SqliteScheduleProfileRepository {
 impl SqliteScheduleProfileRepository {
     pub fn new(pool: SqlitePool) -> Self {
         Self { pool }
-    }
-
-    fn row_to_profile(row: ProfileRow) -> ScheduleProfile {
-        let (id, name, timezone, comment, created_at, updated_at) = row;
-        // An unparsable stored name falls back to UTC so the profile stays readable and enforced.
-        let timezone = ScheduleProfile::parse_timezone(&timezone).unwrap_or_else(|e| {
-            warn!(profile_id = id, error = %e, "Invalid schedule profile timezone in database, using UTC");
-            chrono_tz::UTC
-        });
-        ScheduleProfile {
-            id: Some(id),
-            name: Arc::from(name.as_str()),
-            timezone,
-            comment: comment.as_deref().map(Arc::from),
-            created_at: Some(Arc::from(created_at.as_str())),
-            updated_at: Some(Arc::from(updated_at.as_str())),
-        }
-    }
-
-    fn row_to_slot(row: SlotRow) -> Option<TimeSlot> {
-        let (id, profile_id, days, start_time, end_time, action_str, created_at) = row;
-        let action = action_str
-            .parse::<ScheduleAction>()
-            .map_err(|_| {
-                warn!(action = %action_str, slot_id = id, "Unknown schedule action in database, skipping slot");
-            })
-            .ok()?;
-        let parse_time = |time: &str| {
-            TimeSlot::parse_time(time)
-                .map_err(|e| {
-                    warn!(slot_id = id, error = %e, "Invalid time slot time in database, skipping slot");
-                })
-                .ok()
-        };
-        Some(TimeSlot {
-            id: Some(id),
-            profile_id,
-            // The column's CHECK constraint keeps days within 1..=127.
-            days: days as u8,
-            start_time: parse_time(&start_time)?,
-            end_time: parse_time(&end_time)?,
-            action,
-            created_at: Some(Arc::from(created_at.as_str())),
-        })
     }
 }
 
@@ -75,11 +33,11 @@ impl ScheduleProfileRepository for SqliteScheduleProfileRepository {
     ) -> Result<ScheduleProfile, DomainError> {
         let now = chrono::Utc::now().to_rfc3339();
 
-        let row = sqlx::query_as::<_, ProfileRow>(
+        let row = sqlx::query_as::<_, ProfileRow>(AssertSqlSafe(format!(
             "INSERT INTO schedule_profiles (name, timezone, comment, created_at, updated_at)
              VALUES (?, ?, ?, ?, ?)
-             RETURNING id, name, timezone, comment, created_at, updated_at",
-        )
+             RETURNING {SCHEDULE_PROFILE_COLUMNS}"
+        )))
         .bind(&name)
         .bind(timezone.name())
         .bind(&comment)
@@ -87,40 +45,37 @@ impl ScheduleProfileRepository for SqliteScheduleProfileRepository {
         .bind(&now)
         .fetch_one(&self.pool)
         .await
-        .map_err(|e| {
-            if is_unique_violation(&e) {
-                DomainError::DuplicateScheduleProfileName(name.clone())
-            } else {
-                db_err("Failed to create schedule profile")(e)
-            }
-        })?;
+        .map_err(write_errors::schedule_profile(
+            "Failed to create schedule profile",
+            Some(&name),
+        ))?;
 
-        Ok(Self::row_to_profile(row))
+        Ok(row_to_schedule_profile(row))
     }
 
     async fn get_by_id(&self, id: i64) -> Result<Option<ScheduleProfile>, DomainError> {
-        let row = sqlx::query_as::<_, ProfileRow>(
-            "SELECT id, name, timezone, comment, created_at, updated_at
-             FROM schedule_profiles WHERE id = ?",
-        )
+        let row = sqlx::query_as::<_, ProfileRow>(AssertSqlSafe(format!(
+            "SELECT {SCHEDULE_PROFILE_COLUMNS}
+             FROM schedule_profiles WHERE id = ?"
+        )))
         .bind(id)
         .fetch_optional(&self.pool)
         .await
         .map_err(db_err("Failed to query schedule profile by id"))?;
 
-        Ok(row.map(Self::row_to_profile))
+        Ok(row.map(row_to_schedule_profile))
     }
 
     async fn get_all(&self) -> Result<Vec<ScheduleProfile>, DomainError> {
-        let rows = sqlx::query_as::<_, ProfileRow>(
-            "SELECT id, name, timezone, comment, created_at, updated_at
-             FROM schedule_profiles ORDER BY name",
-        )
+        let rows = sqlx::query_as::<_, ProfileRow>(AssertSqlSafe(format!(
+            "SELECT {SCHEDULE_PROFILE_COLUMNS}
+             FROM schedule_profiles ORDER BY name"
+        )))
         .fetch_all(&self.pool)
         .await
         .map_err(db_err("Failed to query all schedule profiles"))?;
 
-        Ok(rows.into_iter().map(Self::row_to_profile).collect())
+        Ok(rows.into_iter().map(row_to_schedule_profile).collect())
     }
 
     async fn update(
@@ -132,15 +87,15 @@ impl ScheduleProfileRepository for SqliteScheduleProfileRepository {
     ) -> Result<ScheduleProfile, DomainError> {
         let now = chrono::Utc::now().to_rfc3339();
 
-        let row = sqlx::query_as::<_, ProfileRow>(
+        let row = sqlx::query_as::<_, ProfileRow>(AssertSqlSafe(format!(
             "UPDATE schedule_profiles
              SET name       = COALESCE(?, name),
                  timezone   = COALESCE(?, timezone),
                  comment    = COALESCE(?, comment),
                  updated_at = ?
              WHERE id = ?
-             RETURNING id, name, timezone, comment, created_at, updated_at",
-        )
+             RETURNING {SCHEDULE_PROFILE_COLUMNS}"
+        )))
         .bind(&name)
         .bind(timezone.map(Tz::name))
         .bind(&comment)
@@ -148,16 +103,13 @@ impl ScheduleProfileRepository for SqliteScheduleProfileRepository {
         .bind(id)
         .fetch_optional(&self.pool)
         .await
-        .map_err(|e| {
-            if is_unique_violation(&e) {
-                DomainError::DuplicateScheduleProfileName(name.clone().unwrap_or_default())
-            } else {
-                db_err("Failed to update schedule profile")(e)
-            }
-        })?
+        .map_err(write_errors::schedule_profile(
+            "Failed to update schedule profile",
+            name.as_deref(),
+        ))?
         .ok_or(DomainError::ScheduleProfileNotFound(id))?;
 
-        Ok(Self::row_to_profile(row))
+        Ok(row_to_schedule_profile(row))
     }
 
     async fn delete(&self, id: i64) -> Result<(), DomainError> {
@@ -174,18 +126,18 @@ impl ScheduleProfileRepository for SqliteScheduleProfileRepository {
     }
 
     async fn get_slots(&self, profile_id: i64) -> Result<Vec<TimeSlot>, DomainError> {
-        let rows = sqlx::query_as::<_, SlotRow>(
-            "SELECT id, profile_id, days, start_time, end_time, action, created_at
+        let rows = sqlx::query_as::<_, SlotRow>(AssertSqlSafe(format!(
+            "SELECT {TIME_SLOT_COLUMNS}
              FROM time_slots
              WHERE profile_id = ?
-             ORDER BY days, start_time",
-        )
+             ORDER BY days, start_time"
+        )))
         .bind(profile_id)
         .fetch_all(&self.pool)
         .await
         .map_err(db_err("Failed to query time slots"))?;
 
-        Ok(rows.into_iter().filter_map(Self::row_to_slot).collect())
+        Ok(rows.into_iter().filter_map(row_to_time_slot).collect())
     }
 
     async fn add_slot(
@@ -198,11 +150,11 @@ impl ScheduleProfileRepository for SqliteScheduleProfileRepository {
     ) -> Result<TimeSlot, DomainError> {
         let now = chrono::Utc::now().to_rfc3339();
 
-        let row = sqlx::query_as::<_, SlotRow>(
+        let row = sqlx::query_as::<_, SlotRow>(AssertSqlSafe(format!(
             "INSERT INTO time_slots (profile_id, days, start_time, end_time, action, created_at)
              VALUES (?, ?, ?, ?, ?, ?)
-             RETURNING id, profile_id, days, start_time, end_time, action, created_at",
-        )
+             RETURNING {TIME_SLOT_COLUMNS}"
+        )))
         .bind(profile_id)
         .bind(i64::from(days))
         .bind(start_time.format(TimeSlot::TIME_FORMAT).to_string())
@@ -211,15 +163,12 @@ impl ScheduleProfileRepository for SqliteScheduleProfileRepository {
         .bind(&now)
         .fetch_one(&self.pool)
         .await
-        .map_err(|e| {
-            if is_fk_violation(&e) {
-                DomainError::ScheduleProfileNotFound(profile_id)
-            } else {
-                db_err("Failed to add time slot")(e)
-            }
-        })?;
+        .map_err(write_errors::time_slot(
+            "Failed to add time slot",
+            profile_id,
+        ))?;
 
-        Self::row_to_slot(row)
+        row_to_time_slot(row)
             .ok_or_else(|| DomainError::DatabaseError("Invalid time slot row".into()))
     }
 

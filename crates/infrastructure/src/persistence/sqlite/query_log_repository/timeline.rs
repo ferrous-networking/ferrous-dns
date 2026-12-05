@@ -1,25 +1,11 @@
-use crate::persistence::shared::query_log::buckets::window_start_bucket;
-use crate::persistence::shared::{db_err, sql_ts};
-use chrono::DateTime;
+use crate::persistence::shared::db_err;
+use crate::persistence::shared::query_log::buckets::{
+    bucket_width_secs, format_bucket, window_start_bucket,
+};
 use ferrous_dns_application::ports::{TimeGranularity, TimelineBucket};
 use ferrous_dns_domain::DomainError;
 use sqlx::{Row, SqlitePool};
 use tracing::{debug, instrument};
-
-/// Every width divides a UTC day, so epoch-aligned buckets match wall-clock ones.
-fn bucket_width_secs(granularity: TimeGranularity) -> i64 {
-    match granularity {
-        TimeGranularity::Minute => 60,
-        TimeGranularity::TenMinutes => 600,
-        TimeGranularity::QuarterHour => 900,
-        TimeGranularity::Hour => 3_600,
-        TimeGranularity::Day => 86_400,
-    }
-}
-
-fn format_bucket(unix_secs: i64) -> String {
-    sql_ts(DateTime::from_timestamp(unix_secs, 0).unwrap_or_default())
-}
 
 #[instrument(skip(pool))]
 pub(super) async fn get_timeline(

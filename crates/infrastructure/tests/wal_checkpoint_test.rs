@@ -1,5 +1,7 @@
 use ferrous_dns_application::ports::{WalCheckpointOutcome, WalCheckpointer};
+use ferrous_dns_domain::config::DatabaseConfig;
 use ferrous_dns_infrastructure::persistence::sqlite::SqliteWalCheckpointer;
+use ferrous_dns_infrastructure::persistence::Persistence;
 use sqlx::sqlite::{SqliteConnectOptions, SqliteJournalMode, SqlitePoolOptions};
 use sqlx::{Connection, SqliteConnection, SqlitePool};
 use std::path::PathBuf;
@@ -31,6 +33,29 @@ impl Drop for TempDb {
             let _ = std::fs::remove_file(path);
         }
     }
+}
+
+/// The server checkpoints SQLite's WAL itself, so an opened SQLite database hands it
+/// a checkpointer over its write pool.
+#[tokio::test]
+async fn test_sqlite_persistence_opens_with_a_wal_checkpointer() {
+    let db = TempDb::new("persistence");
+    let cfg = DatabaseConfig {
+        path: db.0.to_str().unwrap().to_string(),
+        ..Default::default()
+    };
+    let persistence = Persistence::open(&cfg, None, Default::default())
+        .await
+        .unwrap();
+
+    let checkpointer = persistence
+        .wal_checkpointer
+        .as_ref()
+        .expect("a SQLite database comes with a WAL checkpointer");
+    // The page-cache warm-up may still hold a read snapshot, so any outcome will do.
+    checkpointer.checkpoint().await.unwrap();
+
+    persistence.close().await;
 }
 
 #[tokio::test]

@@ -1,13 +1,15 @@
-use std::sync::Arc;
+use crate::persistence::shared::mappers::{self, row_to_user, USER_COLUMNS};
+use crate::persistence::sqlite::sql_now;
 
 use async_trait::async_trait;
-use sqlx::SqlitePool;
-use tracing::{error, info, instrument};
+use sqlx::{AssertSqlSafe, SqlitePool};
+use tracing::{info, instrument};
 
 use ferrous_dns_application::ports::UserRepository;
-use ferrous_dns_domain::{DomainError, User, UserRole, UserSource};
+use ferrous_dns_domain::{DomainError, User, UserRole};
 
-use crate::persistence::shared::{db_err, is_unique_violation, sql_now};
+use crate::persistence::shared::db_err;
+use crate::persistence::shared::write_errors;
 
 pub struct SqliteUserRepository {
     pool: SqlitePool,
@@ -19,16 +21,7 @@ impl SqliteUserRepository {
     }
 }
 
-type UserRow = (
-    i64,
-    String,
-    Option<String>,
-    String,
-    String,
-    bool,
-    String,
-    String,
-);
+type UserRow = mappers::UserRow<String>;
 
 #[async_trait]
 impl UserRepository for SqliteUserRepository {
@@ -43,9 +36,9 @@ impl UserRepository for SqliteUserRepository {
         let now = sql_now();
 
         let row: UserRow = sqlx::query_as(
-            "INSERT INTO users (username, display_name, password_hash, role, enabled, created_at, updated_at)
+            AssertSqlSafe(format!("INSERT INTO users (username, display_name, password_hash, role, enabled, created_at, updated_at)
              VALUES (?, ?, ?, ?, 1, ?, ?)
-             RETURNING id, username, display_name, password_hash, role, enabled, created_at, updated_at",
+             RETURNING {USER_COLUMNS}")),
         )
         .bind(username)
         .bind(display_name)
@@ -55,13 +48,7 @@ impl UserRepository for SqliteUserRepository {
         .bind(&now)
         .fetch_one(&self.pool)
         .await
-        .map_err(|e| {
-            if is_unique_violation(&e) {
-                DomainError::DuplicateUsername(username.to_string())
-            } else {
-                db_err("Failed to create user")(e)
-            }
-        })?;
+        .map_err(write_errors::user("Failed to create user", username))?;
 
         info!(username = username, "User created in database");
         Ok(row_to_user(row))
@@ -69,10 +56,10 @@ impl UserRepository for SqliteUserRepository {
 
     #[instrument(skip(self))]
     async fn get_by_username(&self, username: &str) -> Result<Option<User>, DomainError> {
-        let row: Option<UserRow> = sqlx::query_as(
-            "SELECT id, username, display_name, password_hash, role, enabled, created_at, updated_at
-             FROM users WHERE username = ?",
-        )
+        let row: Option<UserRow> = sqlx::query_as(AssertSqlSafe(format!(
+            "SELECT {USER_COLUMNS}
+             FROM users WHERE username = ?"
+        )))
         .bind(username)
         .fetch_optional(&self.pool)
         .await
@@ -83,10 +70,10 @@ impl UserRepository for SqliteUserRepository {
 
     #[instrument(skip(self))]
     async fn get_by_id(&self, id: i64) -> Result<Option<User>, DomainError> {
-        let row: Option<UserRow> = sqlx::query_as(
-            "SELECT id, username, display_name, password_hash, role, enabled, created_at, updated_at
-             FROM users WHERE id = ?",
-        )
+        let row: Option<UserRow> = sqlx::query_as(AssertSqlSafe(format!(
+            "SELECT {USER_COLUMNS}
+             FROM users WHERE id = ?"
+        )))
         .bind(id)
         .fetch_optional(&self.pool)
         .await
@@ -97,10 +84,10 @@ impl UserRepository for SqliteUserRepository {
 
     #[instrument(skip(self))]
     async fn get_all(&self) -> Result<Vec<User>, DomainError> {
-        let rows: Vec<UserRow> = sqlx::query_as(
-            "SELECT id, username, display_name, password_hash, role, enabled, created_at, updated_at
-             FROM users ORDER BY id",
-        )
+        let rows: Vec<UserRow> = sqlx::query_as(AssertSqlSafe(format!(
+            "SELECT {USER_COLUMNS}
+             FROM users ORDER BY id"
+        )))
         .fetch_all(&self.pool)
         .await
         .map_err(db_err("Failed to get all users"))?;
@@ -164,25 +151,5 @@ impl UserRepository for SqliteUserRepository {
             .map_err(db_err("Failed to commit user delete"))?;
 
         Ok(())
-    }
-}
-
-fn row_to_user(
-    (id, username, display_name, password_hash, role, enabled, created_at, updated_at): UserRow,
-) -> User {
-    let role = role.parse::<UserRole>().unwrap_or_else(|e| {
-        error!(error = %e, "Invalid user role in database, defaulting to Viewer");
-        UserRole::Viewer
-    });
-    User {
-        id: Some(id),
-        username: Arc::from(username.as_str()),
-        display_name: display_name.map(|s| Arc::from(s.as_str())),
-        password_hash: Arc::from(password_hash.as_str()),
-        role,
-        source: UserSource::Database,
-        enabled,
-        created_at: Some(created_at),
-        updated_at: Some(updated_at),
     }
 }

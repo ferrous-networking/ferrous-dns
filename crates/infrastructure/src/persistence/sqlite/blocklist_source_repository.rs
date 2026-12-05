@@ -1,4 +1,5 @@
-use super::list_source_sql::{SourceRecord, SourceStore, BLOCKLIST};
+use super::list_source_sql::SourceStore;
+use crate::persistence::shared::list_sources::BLOCKLIST;
 use async_trait::async_trait;
 use ferrous_dns_application::ports::BlocklistSourceRepository;
 use ferrous_dns_domain::{BlocklistSource, DomainError};
@@ -12,23 +13,6 @@ impl SqliteBlocklistSourceRepository {
     pub fn new(pool: SqlitePool) -> Self {
         Self {
             store: SourceStore::new(pool, &BLOCKLIST),
-        }
-    }
-}
-
-impl From<SourceRecord> for BlocklistSource {
-    fn from(r: SourceRecord) -> Self {
-        Self {
-            id: Some(r.id),
-            name: r.name,
-            url: r.url,
-            group_ids: r.group_ids,
-            comment: r.comment,
-            enabled: r.enabled,
-            created_at: r.created_at,
-            updated_at: r.updated_at,
-            last_synced_at: r.last_synced_at,
-            last_status: r.last_status,
         }
     }
 }

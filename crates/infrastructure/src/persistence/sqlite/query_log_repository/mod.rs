@@ -1,11 +1,13 @@
-mod helpers;
 mod hour_rollup;
 mod reader;
+mod retention;
 mod rollup;
 mod timeline;
 mod writer;
 
+use crate::persistence::shared::query_log::hour_rollup::roll_up_hours;
 use crate::persistence::shared::query_log::intake::QueryLogIntake;
+use crate::persistence::shared::query_log::retention as shared_retention;
 use crate::persistence::shared::query_log::stats::DomainVerdict;
 use async_trait::async_trait;
 use ferrous_dns_application::drop_counter::DropCounter;
@@ -142,7 +144,7 @@ impl QueryLogRepository for SqliteQueryLogRepository {
     }
 
     async fn delete_older_than(&self, days: u32) -> Result<u64, DomainError> {
-        reader::delete_older_than(&self.write_pool, days).await
+        shared_retention::delete_older_than(self, days).await
     }
 }
 
@@ -179,7 +181,7 @@ impl QueryLogStorageRepository for SqliteQueryLogRepository {
 #[async_trait]
 impl QueryLogRollupRepository for SqliteQueryLogRepository {
     async fn roll_up_hours(&self, max_hours: u32) -> Result<u32, DomainError> {
-        hour_rollup::roll_up_hours(&self.read_pool, &self.write_pool, max_hours)
+        roll_up_hours(self, max_hours)
             .await
             .map_err(crate::persistence::shared::db_err(
                 "Failed to roll up query log hours",

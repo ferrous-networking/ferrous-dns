@@ -1,11 +1,14 @@
-use crate::persistence::shared::{db_err, is_fk_violation};
+use crate::persistence::shared::db_err;
+use crate::persistence::shared::mappers::{
+    self, row_to_safe_search_config, SAFE_SEARCH_CONFIG_COLUMNS,
+};
+use crate::persistence::shared::write_errors;
 use async_trait::async_trait;
 use ferrous_dns_application::ports::SafeSearchConfigRepository;
 use ferrous_dns_domain::{DomainError, SafeSearchConfig, SafeSearchEngine, YouTubeMode};
-use sqlx::SqlitePool;
-use tracing::warn;
+use sqlx::{AssertSqlSafe, SqlitePool};
 
-type ConfigRow = (i64, i64, String, bool, String, String, String);
+type ConfigRow = mappers::SafeSearchConfigRow<String>;
 
 pub struct SqliteSafeSearchConfigRepository {
     pool: SqlitePool,
@@ -15,62 +18,42 @@ impl SqliteSafeSearchConfigRepository {
     pub fn new(pool: SqlitePool) -> Self {
         Self { pool }
     }
-
-    fn row_to_config(row: ConfigRow) -> Option<SafeSearchConfig> {
-        let (id, group_id, engine_str, enabled, youtube_mode_str, created_at, updated_at) = row;
-        let engine = engine_str
-            .parse::<SafeSearchEngine>()
-            .map_err(|_| {
-                warn!(engine = %engine_str, "Unrecognised Safe Search engine in database, skipping row");
-            })
-            .ok()?;
-        let youtube_mode = youtube_mode_str.parse::<YouTubeMode>().unwrap_or_else(|_| {
-            warn!(
-                youtube_mode = %youtube_mode_str,
-                "Unrecognised youtube_mode in database, defaulting to strict"
-            );
-            YouTubeMode::default()
-        });
-        Some(SafeSearchConfig {
-            id: Some(id),
-            group_id,
-            engine,
-            enabled,
-            youtube_mode,
-            created_at: Some(created_at),
-            updated_at: Some(updated_at),
-        })
-    }
 }
 
 #[async_trait]
 impl SafeSearchConfigRepository for SqliteSafeSearchConfigRepository {
     async fn get_all(&self) -> Result<Vec<SafeSearchConfig>, DomainError> {
-        let rows = sqlx::query_as::<_, ConfigRow>(
-            "SELECT id, group_id, engine, enabled, youtube_mode, created_at, updated_at
+        let rows = sqlx::query_as::<_, ConfigRow>(AssertSqlSafe(format!(
+            "SELECT {SAFE_SEARCH_CONFIG_COLUMNS}
              FROM safe_search_configs
-             ORDER BY group_id, engine",
-        )
+             ORDER BY group_id, engine"
+        )))
         .fetch_all(&self.pool)
         .await
         .map_err(db_err("Failed to query all safe search configs"))?;
 
-        Ok(rows.into_iter().filter_map(Self::row_to_config).collect())
+        Ok(rows
+            .into_iter()
+            .filter_map(row_to_safe_search_config)
+            .collect())
     }
 
     async fn get_by_group(&self, group_id: i64) -> Result<Vec<SafeSearchConfig>, DomainError> {
-        let rows = sqlx::query_as::<_, ConfigRow>(
-            "SELECT id, group_id, engine, enabled, youtube_mode, created_at, updated_at
+        let rows = sqlx::query_as::<_, ConfigRow>(AssertSqlSafe(format!(
+            "SELECT {SAFE_SEARCH_CONFIG_COLUMNS}
              FROM safe_search_configs
              WHERE group_id = ?
-             ORDER BY engine",
-        )
+             ORDER BY engine"
+        )))
         .bind(group_id)
         .fetch_all(&self.pool)
         .await
         .map_err(db_err("Failed to query safe search configs by group"))?;
 
-        Ok(rows.into_iter().filter_map(Self::row_to_config).collect())
+        Ok(rows
+            .into_iter()
+            .filter_map(row_to_safe_search_config)
+            .collect())
     }
 
     async fn upsert(
@@ -83,13 +66,13 @@ impl SafeSearchConfigRepository for SqliteSafeSearchConfigRepository {
         let now = chrono::Utc::now().to_rfc3339();
 
         let row = sqlx::query_as::<_, ConfigRow>(
-            "INSERT INTO safe_search_configs (group_id, engine, enabled, youtube_mode, created_at, updated_at)
+            AssertSqlSafe(format!("INSERT INTO safe_search_configs (group_id, engine, enabled, youtube_mode, created_at, updated_at)
              VALUES (?, ?, ?, ?, ?, ?)
              ON CONFLICT(group_id, engine) DO UPDATE SET
                enabled      = excluded.enabled,
                youtube_mode = excluded.youtube_mode,
                updated_at   = excluded.updated_at
-             RETURNING id, group_id, engine, enabled, youtube_mode, created_at, updated_at",
+             RETURNING {SAFE_SEARCH_CONFIG_COLUMNS}")),
         )
         .bind(group_id)
         .bind(engine.to_str())
@@ -99,15 +82,9 @@ impl SafeSearchConfigRepository for SqliteSafeSearchConfigRepository {
         .bind(&now)
         .fetch_one(&self.pool)
         .await
-        .map_err(|e| {
-            if is_fk_violation(&e) {
-                DomainError::GroupNotFound(group_id)
-            } else {
-                db_err("Failed to upsert safe search config")(e)
-            }
-        })?;
+        .map_err(write_errors::group_member("Failed to upsert safe search config", group_id))?;
 
-        Self::row_to_config(row)
+        row_to_safe_search_config(row)
             .ok_or_else(|| DomainError::DatabaseError("Invalid safe search config row".into()))
     }
 

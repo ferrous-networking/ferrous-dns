@@ -1,54 +1,28 @@
-use super::helpers::row_to_query_log;
+use super::super::bind_all;
 use super::hour_rollup;
 use super::rollup;
 use crate::persistence::shared::query_log::buckets::window_start_bucket;
-use crate::persistence::shared::query_log::filter::{build_filters, check_page, FilterBind};
-use crate::persistence::shared::query_log::retention::retention_pause;
-use crate::persistence::shared::query_log::stats::{cache_hit_rate, mean_ms, DomainVerdict};
-use crate::persistence::shared::{db_err, hours_ago, hours_ago_cutoff, seconds_ago_cutoff, sql_ts};
-use chrono::{DateTime, TimeDelta, Utc};
-use ferrous_dns_application::ports::{ClientActivity, PageAt, PagedQueryResult, QueryLogStorage};
-use ferrous_dns_domain::entities::query_log::{
-    DnssecStats, QueryLogFilter, QueryLogOrder, QueryLogSort,
+use crate::persistence::shared::query_log::filter::SqlDialect;
+use crate::persistence::shared::query_log::page::{
+    assemble_page, page_sql, select_rows, PageSql, QueryLogRow,
 };
+use crate::persistence::shared::query_log::retention::retention_pause;
+use crate::persistence::shared::query_log::stats::{
+    cache_stats, query_stats, DomainVerdict, MinuteTotals,
+};
+use crate::persistence::shared::{db_err, hours_ago, sql_ts};
+use crate::persistence::sqlite::{hours_ago_cutoff, seconds_ago_cutoff};
+use chrono::{DateTime, Utc};
+use ferrous_dns_application::ports::{ClientActivity, PageAt, PagedQueryResult, QueryLogStorage};
+use ferrous_dns_domain::entities::query_log::{DnssecStats, QueryLogFilter};
 use ferrous_dns_domain::{DomainError, QueryLog, QueryStats};
-use sqlx::query::Query;
-use sqlx::sqlite::{Sqlite, SqliteArguments, SqliteRow};
-use sqlx::{AssertSqlSafe, Row, SqlitePool};
+use sqlx::sqlite::SqliteRow;
+use sqlx::{AssertSqlSafe, FromRow, Row, SqlitePool};
 use std::time::Instant;
-use tracing::{debug, info, instrument};
+use tracing::{debug, instrument};
 
-/// Binds the `?` of a `FilterSql`, in order.
-fn bind_filter<'q>(
-    mut query: Query<'q, Sqlite, SqliteArguments>,
-    binds: &'q [FilterBind<'q>],
-) -> Query<'q, Sqlite, SqliteArguments> {
-    for bind in binds {
-        query = match bind {
-            FilterBind::Text(text) => query.bind(text.as_ref()),
-            FilterBind::Int(n) => query.bind(*n),
-            FilterBind::Time(t) => query.bind(sql_ts(*t)),
-        };
-    }
-    query
-}
-
-/// Every column `row_to_query_log` reads, joined to the client hostname / DoH ID name, followed by `$tail`.
-macro_rules! select_query_log {
-    ($tail:literal) => {
-        concat!(
-            "SELECT q.id, q.domain, q.record_type, q.client_ip, q.blocked, q.response_time_ms,
-                    q.cache_hit, q.cache_refresh, q.dnssec_status, q.dns64_synthesized, q.answers, q.upstream_server,
-                    q.upstream_pool, q.response_status, q.query_source, q.protocol, q.group_id, q.block_source, q.coalesced, q.cookie,
-                    q.doh_client_id, datetime(q.created_at) AS created_at,
-                    COALESCE(d.name, q.doh_client_id, c.hostname) AS hostname
-             FROM query_log q
-             LEFT JOIN clients c ON q.client_ip = c.ip_address
-             LEFT JOIN doh_ids d ON q.doh_client_id = d.client_id",
-            $tail
-        )
-    };
-}
+/// A Query Log row as this store decodes it.
+type LogRow = QueryLogRow<String>;
 
 /// Client rows logged since `start`: raw rows up to the first complete minute,
 /// then the minute rollups, read in one transaction so a retention run cannot move
@@ -111,19 +85,23 @@ pub(super) async fn get_recent(
         period_hours, "Fetching recent queries with time filter"
     );
 
-    let rows = sqlx::query(select_query_log!(
-        " WHERE q.created_at >= ?
+    let rows = sqlx::query_as::<_, LogRow>(AssertSqlSafe(format!(
+        "{} WHERE q.created_at >= ?
             AND q.query_source = 'client'
           ORDER BY q.created_at DESC, q.id DESC
-          LIMIT ?"
-    ))
+          LIMIT ?",
+        select_rows(SqlDialect::Sqlite)
+    )))
     .bind(hours_ago_cutoff(period_hours))
     .bind(limit as i64)
     .fetch_all(pool)
     .await
     .map_err(db_err("Failed to fetch recent queries"))?;
 
-    let entries: Vec<QueryLog> = rows.into_iter().filter_map(row_to_query_log).collect();
+    let entries: Vec<QueryLog> = rows
+        .into_iter()
+        .filter_map(LogRow::into_query_log)
+        .collect();
     debug!(count = entries.len(), "Recent queries fetched successfully");
     Ok(entries)
 }
@@ -144,181 +122,35 @@ pub(super) async fn get_recent_paged(
         "Fetching paginated queries"
     );
 
-    check_page(filter, page)?;
-
-    let fetch_limit = limit as i64 + 1;
     let window_start = hours_ago(period_hours);
-    let cutoff = sql_ts(window_start);
-    let filter_sql = build_filters(filter);
-    let filters = filter_sql.clauses.as_str();
-    // A snapshot page counts its matches within the snapshot too.
-    let newest_id = match page {
-        PageAt::Snapshot { newest_id, .. } => Some(newest_id),
-        PageAt::Offset(_) | PageAt::Cursor(_) => None,
-    };
-    let snapshot_clause = if newest_id.is_some() {
-        " AND q.id <= ?"
-    } else {
-        ""
-    };
-    // With nothing to filter on, the filtered count is the total.
-    let is_unfiltered = filters.is_empty() && newest_id.is_none();
+    let PageSql {
+        rows: (rows_sql, rows_binds),
+        filtered_count,
+    } = page_sql(filter, page, limit, window_start, SqlDialect::Sqlite)?;
 
-    // SQLite orders NULL last in DESC indexes, so `response_time_ms DESC` puts
-    // missing timings last without an expression prefix. When `min_response_time_us`
-    // is set, `response_time_ms >= ?` already excludes NULL rows so ASC can reverse-scan
-    // the DESC index directly; unfiltered ASC uses the IS NULL expression index.
-    let order_clause = match (
-        filter.sort,
-        filter.order,
-        filter.min_response_time_us.is_some(),
-    ) {
-        (QueryLogSort::Time, _, _) => " ORDER BY q.created_at DESC, q.id DESC",
-        (QueryLogSort::ResponseTime, QueryLogOrder::Desc, _) => {
-            " ORDER BY q.response_time_ms DESC, q.id DESC"
-        }
-        (QueryLogSort::ResponseTime, QueryLogOrder::Asc, true) => {
-            " ORDER BY q.response_time_ms ASC, q.id ASC"
-        }
-        (QueryLogSort::ResponseTime, QueryLogOrder::Asc, false) => {
-            " ORDER BY q.response_time_ms IS NULL ASC, q.response_time_ms ASC, q.id ASC"
-        }
-    };
-    // Disqualify `created_at` from index lookup when sorting by response time so
-    // SQLite walks the response-time index (filtering `created_at` from its
-    // trailing column) instead of scanning `idx_query_log_window` and sorting in
-    // a temp B-tree.
-    let created_at_predicate = if filter.sort == QueryLogSort::ResponseTime {
-        "+q.created_at >= ?"
-    } else {
-        "q.created_at >= ?"
-    };
-
-    let (rows_result, filtered_count_result, total_count_result) = tokio::join!(
+    let (rows, filtered, total) = tokio::join!(
+        bind_all(sqlx::query(AssertSqlSafe(rows_sql)), &rows_binds)
+            .try_map(|row| LogRow::from_row(&row))
+            .fetch_all(pool),
         async {
-            // Time-sorted pages order by `(created_at, id)`: `id` breaks the ties
-            // of a flush, which stamps its whole batch alike. A cursor page
-            // continues after the cursor row's key, not its id alone, since a
-            // backwards clock step gives newer rows (higher ids) older timestamps.
-            // A cursor row deleted by retention has no key left, so the page
-            // continues below its id, which is monotonic.
-            match page {
-                PageAt::Cursor(cursor_id) => {
-                    let sql = format!(
-                        select_query_log!(
-                            " WHERE CASE WHEN EXISTS (SELECT 1 FROM query_log c WHERE c.id = ?)
-                                    THEN (q.created_at, q.id) <
-                                         (SELECT c.created_at, c.id FROM query_log c WHERE c.id = ?)
-                                    ELSE q.id < ? END
-                                AND q.query_source = 'client'
-                                AND q.created_at >= ?{filters}
-                              ORDER BY q.created_at DESC, q.id DESC
-                              LIMIT ?"
-                        ),
-                        filters = filters
-                    );
-                    let q = sqlx::query(AssertSqlSafe(sql))
-                        .bind(cursor_id)
-                        .bind(cursor_id)
-                        .bind(cursor_id)
-                        .bind(&cutoff);
-                    bind_filter(q, &filter_sql.binds)
-                        .bind(fetch_limit)
-                        .fetch_all(pool)
-                        .await
-                }
-                PageAt::Offset(offset) => {
-                    let sql = format!(
-                        select_query_log!(
-                            " WHERE {created_at_predicate}
-                                AND q.query_source = 'client'{filters}{order_clause}
-                              LIMIT ? OFFSET ?"
-                        ),
-                        created_at_predicate = created_at_predicate,
-                        filters = filters,
-                        order_clause = order_clause,
-                    );
-                    let q = sqlx::query(AssertSqlSafe(sql)).bind(&cutoff);
-                    bind_filter(q, &filter_sql.binds)
-                        .bind(fetch_limit)
-                        .bind(i64::from(offset))
-                        .fetch_all(pool)
-                        .await
-                }
-                PageAt::Snapshot { newest_id, offset } => {
-                    let sql = format!(
-                        select_query_log!(
-                            " WHERE {created_at_predicate}
-                                AND q.query_source = 'client'
-                                AND q.id <= ?{filters}{order_clause}
-                              LIMIT ? OFFSET ?"
-                        ),
-                        created_at_predicate = created_at_predicate,
-                        filters = filters,
-                        order_clause = order_clause,
-                    );
-                    let q = sqlx::query(AssertSqlSafe(sql))
-                        .bind(&cutoff)
-                        .bind(newest_id);
-                    bind_filter(q, &filter_sql.binds)
-                        .bind(fetch_limit)
-                        .bind(i64::from(offset))
-                        .fetch_all(pool)
-                        .await
-                }
-            }
-        },
-        async {
-            if is_unfiltered {
+            let Some((sql, binds)) = &filtered_count else {
                 return Ok(None);
-            }
-            let count_sql = format!(
-                "SELECT COUNT(*) as cnt FROM query_log q
-                 LEFT JOIN clients c ON q.client_ip = c.ip_address
-                 LEFT JOIN doh_ids d ON q.doh_client_id = d.client_id
-                 WHERE q.query_source = 'client' AND q.created_at >= ?{snapshot_clause}{filters}"
-            );
-            let mut q = sqlx::query(AssertSqlSafe(count_sql)).bind(&cutoff);
-            if let Some(newest_id) = newest_id {
-                q = q.bind(newest_id);
-            }
-            bind_filter(q, &filter_sql.binds)
+            };
+            bind_all(sqlx::query(AssertSqlSafe(sql.as_str())), binds)
                 .fetch_one(pool)
                 .await
-                .map(|row| Some(row.get::<i64, _>("cnt")))
+                .map(|row| Some(row.get::<i64, _>(0)))
         },
         count_client_rows_since(pool, window_start)
     );
 
-    let mut rows = rows_result.map_err(db_err("Failed to fetch paginated queries"))?;
-    let records_total = total_count_result.map_err(db_err("Failed to count total queries"))? as u64;
-    let records_filtered = filtered_count_result
-        .map_err(db_err("Failed to count filtered queries"))?
-        .map_or(records_total, |n| n as u64);
-
-    let has_more = rows.len() as u32 > limit;
-    if has_more {
-        rows.truncate(limit as usize);
-    }
-    let next_cursor =
-        if has_more && filter.sort == QueryLogSort::Time && filter.order == QueryLogOrder::Desc {
-            rows.last().map(|r| r.get::<i64, _>("id"))
-        } else {
-            None
-        };
-
-    let entries: Vec<QueryLog> = rows.into_iter().filter_map(row_to_query_log).collect();
-
-    debug!(
-        count = entries.len(),
-        records_total, records_filtered, next_cursor, "Paginated queries fetched"
-    );
-    Ok(PagedQueryResult {
-        queries: entries,
-        records_total,
-        records_filtered,
-        next_cursor,
-    })
+    Ok(assemble_page(
+        rows.map_err(db_err("Failed to fetch paginated queries"))?,
+        limit,
+        filter,
+        total.map_err(db_err("Failed to count total queries"))?,
+        filtered.map_err(db_err("Failed to count filtered queries"))?,
+    ))
 }
 
 #[instrument(skip(pool))]
@@ -329,8 +161,8 @@ pub(super) async fn get_stats(
 ) -> Result<QueryStats, DomainError> {
     let since = window_start_bucket(period_hours);
 
-    let (totals, type_rows, block_source_rows, upstream_rows) = tokio::join!(
-        sqlx::query(
+    let (totals, record_types, block_sources, upstreams) = tokio::join!(
+        sqlx::query_as::<_, MinuteTotals>(
             "SELECT COALESCE(SUM(total), 0) AS total,
                     COALESCE(SUM(blocked), 0) AS blocked,
                     COALESCE(SUM(rate_limited), 0) AS rate_limited,
@@ -351,7 +183,7 @@ pub(super) async fn get_stats(
         )
         .bind(since)
         .fetch_one(pool),
-        sqlx::query(
+        sqlx::query_as::<_, (String, i64)>(
             "SELECT record_type, SUM(count) AS count
              FROM query_log_minute_record_type
              WHERE bucket >= ?
@@ -359,7 +191,7 @@ pub(super) async fn get_stats(
         )
         .bind(since)
         .fetch_all(pool),
-        sqlx::query(
+        sqlx::query_as::<_, (String, i64)>(
             "SELECT block_source, SUM(count) AS count
              FROM query_log_minute_block_source
              WHERE bucket >= ?
@@ -367,7 +199,7 @@ pub(super) async fn get_stats(
         )
         .bind(since)
         .fetch_all(pool),
-        sqlx::query(
+        sqlx::query_as::<_, (String, String, i64)>(
             "SELECT upstream_pool, upstream_server, SUM(count) AS count
              FROM query_log_minute_upstream
              WHERE bucket >= ?
@@ -377,74 +209,13 @@ pub(super) async fn get_stats(
         .fetch_all(pool),
     );
 
-    let row = totals.map_err(db_err("Failed to fetch statistics"))?;
-    let type_rows = type_rows.map_err(db_err("Failed to fetch type distribution"))?;
-    let block_source_rows =
-        block_source_rows.map_err(db_err("Failed to fetch block source statistics"))?;
-    let upstream_rows = upstream_rows.map_err(db_err("Failed to fetch upstream statistics"))?;
-
-    let col = |name: &str| row.get::<i64, _>(name);
-    let total = col("total") as u64;
-    let cache_hits = col("cache_hits") as u64;
-    let cache_hit_rate = cache_hit_rate(cache_hits, col("cache_misses") as u64);
-
-    let mut queries_by_type = std::collections::HashMap::new();
-    for type_row in type_rows {
-        let type_str: String = type_row.get("record_type");
-        if let Ok(record_type) = type_str.parse::<ferrous_dns_domain::RecordType>() {
-            queries_by_type.insert(record_type, type_row.get::<i64, _>("count") as u64);
-        }
-    }
-
-    let mut source_stats = std::collections::HashMap::new();
-    source_stats.insert("cache".to_string(), cache_hits);
-    source_stats.insert("local_dns".to_string(), col("local_dns") as u64);
-    for upstream_row in upstream_rows {
-        let count = upstream_row.get::<i64, _>("count") as u64;
-        if count == 0 {
-            continue;
-        }
-        // '' is the rollup's encoding of an unrecorded pool/server.
-        let name = |column: &str| {
-            let value: String = upstream_row.get(column);
-            if value.is_empty() {
-                "unknown".to_string()
-            } else {
-                value
-            }
-        };
-        source_stats.insert(
-            format!("{}:{}", name("upstream_pool"), name("upstream_server")),
-            count,
-        );
-    }
-    for block_row in block_source_rows {
-        let count = block_row.get::<i64, _>("count") as u64;
-        if count > 0 {
-            source_stats.insert(block_row.get("block_source"), count);
-        }
-    }
-
-    let stats = QueryStats {
-        queries_total: total,
-        queries_blocked: col("blocked") as u64,
-        queries_rate_limited: col("rate_limited") as u64,
-        queries_malware_detected: col("malware") as u64,
-        queries_dnssec_bogus: col("dnssec_bogus") as u64,
-        queries_dns64_synthesized: col("dns64_synthesized") as u64,
-        unique_clients: 0,
-        uptime_seconds: started_at.elapsed().as_secs(),
-        cache_hit_rate,
-        avg_query_time_ms: mean_ms(col("response_us_sum"), col("timed")),
-        avg_cache_time_ms: mean_ms(col("cache_response_us_sum"), col("cache_timed")),
-        avg_upstream_time_ms: mean_ms(col("upstream_response_us_sum"), col("upstream_timed")),
-        source_stats,
-        queries_by_type: std::collections::HashMap::new(),
-        most_queried_type: None,
-        record_type_distribution: Vec::new(),
-    }
-    .with_analytics(queries_by_type);
-
+    let stats = query_stats(
+        totals.map_err(db_err("Failed to fetch statistics"))?,
+        record_types.map_err(db_err("Failed to fetch type distribution"))?,
+        block_sources.map_err(db_err("Failed to fetch block source statistics"))?,
+        upstreams.map_err(db_err("Failed to fetch upstream statistics"))?,
+        started_at.elapsed().as_secs(),
+    );
     debug!(
         queries_total = stats.queries_total,
         queries_blocked = stats.queries_blocked,
@@ -510,7 +281,7 @@ pub(super) async fn get_cache_stats(
     period_hours: f32,
 ) -> Result<ferrous_dns_application::ports::CacheStats, DomainError> {
     // Refreshes are internal lookups, so only they are counted across sources.
-    let row = sqlx::query(
+    let (hits, refreshes, misses) = sqlx::query_as::<_, (i64, i64, i64)>(
         "SELECT COALESCE(SUM(CASE WHEN query_source = 'client' THEN cache_hits END), 0) AS hits,
                 COALESCE(SUM(cache_refreshes), 0) AS refreshes,
                 COALESCE(SUM(CASE WHEN query_source = 'client' THEN cache_misses END), 0) AS misses
@@ -522,24 +293,7 @@ pub(super) async fn get_cache_stats(
     .await
     .map_err(db_err("Failed to fetch cache statistics"))?;
 
-    let total_hits = row.get::<i64, _>("hits") as u64;
-    let total_misses = row.get::<i64, _>("misses") as u64;
-    let total_refreshes = row.get::<i64, _>("refreshes") as u64;
-    let hit_rate = cache_hit_rate(total_hits, total_misses);
-
-    let refresh_rate = if total_hits > 0 {
-        (total_refreshes as f64 / total_hits as f64) * 100.0
-    } else {
-        0.0
-    };
-
-    Ok(ferrous_dns_application::ports::CacheStats {
-        total_hits,
-        total_misses,
-        total_refreshes,
-        hit_rate,
-        refresh_rate,
-    })
+    Ok(cache_stats(hits, misses, refreshes))
 }
 
 /// Counts per `$key` over a window split by `split_hours`: the raw lead, the hourly
@@ -795,45 +549,6 @@ pub(super) async fn get_storage(
         newest_id: row.get("newest_id"),
         engine_version: row.get("engine_version"),
     })
-}
-
-pub(super) async fn delete_older_than(pool: &SqlitePool, days: u32) -> Result<u64, DomainError> {
-    // A retention reaching past the calendar's start means no row is old enough.
-    let Some(cutoff_at) = Utc::now().checked_sub_signed(TimeDelta::days(i64::from(days))) else {
-        return Ok(0);
-    };
-    let cutoff = sql_ts(cutoff_at);
-    let mut total_deleted: u64 = 0;
-
-    // Rollups first: from here on, reads take everything before the cutoff from the
-    // raw rows, so they stay exact while the batches below delete them. A bucket
-    // straddling the cutoff goes whole, so `days = 0` clears everything.
-    rollup::prune_before(pool, cutoff_at.timestamp())
-        .await
-        .map_err(db_err("Failed to prune query log rollups"))?;
-
-    loop {
-        let batch_started = Instant::now();
-        let deleted = sqlx::query(
-            "DELETE FROM query_log WHERE rowid IN (SELECT rowid FROM query_log WHERE created_at < ? LIMIT 1000)",
-        )
-        .bind(&cutoff)
-        .execute(pool)
-        .await
-        .map_err(db_err("Failed to delete old query logs"))?
-        .rows_affected();
-        if deleted == 0 {
-            break;
-        }
-        total_deleted += deleted;
-        tokio::time::sleep(retention_pause(batch_started.elapsed())).await;
-    }
-
-    info!(
-        deleted = total_deleted,
-        days, "Old query logs deleted (batched)"
-    );
-    Ok(total_deleted)
 }
 
 /// `PRAGMA auto_vacuum` value of a database that can give pages back step by step.

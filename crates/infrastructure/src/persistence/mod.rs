@@ -1,3 +1,4 @@
+pub mod postgres;
 pub mod shared;
 pub mod sqlite;
 
@@ -12,7 +13,7 @@ use ferrous_dns_application::ports::{
     SafeSearchConfigRepository, ScheduleProfileRepository, SessionRepository, UserRepository,
     WalCheckpointer, WhitelistSourceRepository,
 };
-use ferrous_dns_domain::config::DatabaseConfig;
+use ferrous_dns_domain::config::{DatabaseBackend, DatabaseConfig};
 use ferrous_dns_domain::DomainError;
 use std::sync::Arc;
 
@@ -68,6 +69,7 @@ pub struct Stores {
 
 enum Backend {
     Sqlite(sqlite::SqlitePools),
+    Postgres(postgres::PostgresPools),
 }
 
 /// The open database: its stores, and what the server runs beside it.
@@ -80,27 +82,43 @@ pub struct Persistence {
 
 impl Persistence {
     /// Opens and migrates the configured database, and starts the query-log writer.
+    /// `password` is the PostgreSQL password, used when the URL carries none.
     pub async fn open(
         cfg: &DatabaseConfig,
+        password: Option<&str>,
         query_log_dropped: Arc<DropCounter>,
     ) -> Result<Self, DomainError> {
-        let pools = sqlite::SqlitePools::open(cfg)
-            .await
-            .map_err(|e| DomainError::DatabaseError(e.to_string()))?;
-        pools.warm_page_cache();
-        Ok(Self {
-            stores: sqlite::stores(&pools, cfg, query_log_dropped),
-            wal_checkpointer: Some(Arc::new(sqlite::SqliteWalCheckpointer::new(
-                pools.write.clone(),
-            ))),
-            backend: Backend::Sqlite(pools),
-        })
+        let db_err = |e: sqlx::Error| DomainError::DatabaseError(e.to_string());
+        match cfg.backend {
+            DatabaseBackend::Sqlite => {
+                let pools = sqlite::SqlitePools::open(cfg).await.map_err(db_err)?;
+                pools.warm_page_cache();
+                Ok(Self {
+                    stores: sqlite::stores(&pools, cfg, query_log_dropped),
+                    wal_checkpointer: Some(Arc::new(sqlite::SqliteWalCheckpointer::new(
+                        pools.write.clone(),
+                    ))),
+                    backend: Backend::Sqlite(pools),
+                })
+            }
+            DatabaseBackend::Postgres => {
+                let pools = postgres::PostgresPools::open(cfg, password)
+                    .await
+                    .map_err(db_err)?;
+                Ok(Self {
+                    stores: postgres::stores(&pools, cfg, query_log_dropped),
+                    wal_checkpointer: None,
+                    backend: Backend::Postgres(pools),
+                })
+            }
+        }
     }
 
     /// Closes every connection, waiting a bounded time for the ones in use.
     pub async fn close(&self) {
         match &self.backend {
             Backend::Sqlite(pools) => pools.close().await,
+            Backend::Postgres(pools) => pools.close().await,
         }
     }
 }

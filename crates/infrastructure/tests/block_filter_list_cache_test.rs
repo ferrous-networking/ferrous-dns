@@ -11,8 +11,8 @@ use ferrous_dns_application::ports::{
 };
 use ferrous_dns_infrastructure::dns::{BlockFilterEngine, ListCache, StartupBuild};
 use ferrous_dns_infrastructure::persistence::sqlite::block_filter_stores;
-use ferrous_dns_infrastructure::persistence::sqlite::blocklist_source_repository::SqliteBlocklistSourceRepository;
-use ferrous_dns_infrastructure::persistence::sqlite::whitelist_source_repository::SqliteWhitelistSourceRepository;
+use ferrous_dns_infrastructure::persistence::sqlite::SqliteBlocklistSourceRepository;
+use ferrous_dns_infrastructure::persistence::sqlite::SqliteWhitelistSourceRepository;
 use ferrous_dns_infrastructure::schedule::ScheduleStateStore;
 use list_host::ListHost;
 use sha2::{Digest, Sha256};

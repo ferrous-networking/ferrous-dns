@@ -1,25 +1,16 @@
-use super::client_row_mapper::{row_to_client, ClientRow, CLIENT_SELECT_BY_GROUP};
-use crate::persistence::shared::{db_err, is_unique_violation, sql_now};
+use super::client_sql::{ClientRow, CLIENT_SELECT_BY_GROUP};
+use crate::persistence::shared::db_err;
+use crate::persistence::shared::mappers::{self, row_to_client, row_to_group, GROUP_COLUMNS};
+use crate::persistence::shared::write_errors;
+use crate::persistence::sqlite::sql_now;
 use async_trait::async_trait;
 use ferrous_dns_application::ports::GroupRepository;
 use ferrous_dns_domain::{Client, DomainError, Group};
 use sqlx::{AssertSqlSafe, SqlitePool};
-use std::sync::Arc;
 use tracing::instrument;
 
-type GroupRow = (
-    i64,
-    String,
-    bool,
-    Option<String>,
-    bool,
-    bool,
-    String,
-    String,
-);
-
-const GROUP_COLUMNS: &str =
-    "id, name, enabled, comment, is_default, malware_detection_enabled, created_at, updated_at";
+type GroupWithClientsRow = mappers::GroupWithClientsRow<String>;
+type GroupRow = mappers::GroupRow<String>;
 
 pub struct SqliteGroupRepository {
     pool: SqlitePool,
@@ -28,30 +19,6 @@ pub struct SqliteGroupRepository {
 impl SqliteGroupRepository {
     pub fn new(pool: SqlitePool) -> Self {
         Self { pool }
-    }
-
-    fn row_to_group(row: GroupRow) -> Group {
-        let (
-            id,
-            name,
-            enabled,
-            comment,
-            is_default,
-            malware_detection_enabled,
-            created_at,
-            updated_at,
-        ) = row;
-
-        Group {
-            id: Some(id),
-            name: Arc::from(name.as_str()),
-            enabled,
-            comment: comment.map(|s| Arc::from(s.as_str())),
-            is_default,
-            malware_detection_enabled,
-            created_at: Some(created_at),
-            updated_at: Some(updated_at),
-        }
     }
 }
 
@@ -81,15 +48,9 @@ impl GroupRepository for SqliteGroupRepository {
         .bind(&now)
         .fetch_one(&self.pool)
         .await
-        .map_err(|e| {
-            if is_unique_violation(&e) {
-                DomainError::AlreadyExists(format!("Group '{name}' already exists"))
-            } else {
-                db_err("Failed to create group")(e)
-            }
-        })?;
+        .map_err(write_errors::group("Failed to create group", &name))?;
 
-        Ok(Self::row_to_group(row))
+        Ok(row_to_group(row))
     }
 
     #[instrument(skip(self))]
@@ -102,7 +63,7 @@ impl GroupRepository for SqliteGroupRepository {
         .await
         .map_err(db_err("Failed to query group by id"))?;
 
-        Ok(row.map(Self::row_to_group))
+        Ok(row.map(row_to_group))
     }
 
     #[instrument(skip(self))]
@@ -115,7 +76,7 @@ impl GroupRepository for SqliteGroupRepository {
         .await
         .map_err(db_err("Failed to query group by name"))?;
 
-        Ok(row.map(Self::row_to_group))
+        Ok(row.map(row_to_group))
     }
 
     #[instrument(skip(self))]
@@ -127,25 +88,12 @@ impl GroupRepository for SqliteGroupRepository {
         .await
         .map_err(db_err("Failed to query all groups"))?;
 
-        Ok(rows.into_iter().map(Self::row_to_group).collect())
+        Ok(rows.into_iter().map(row_to_group).collect())
     }
 
     #[instrument(skip(self))]
     async fn get_all_with_client_counts(&self) -> Result<Vec<(Group, u64)>, DomainError> {
-        let rows = sqlx::query_as::<
-            _,
-            (
-                i64,
-                String,
-                bool,
-                Option<String>,
-                bool,
-                bool,
-                String,
-                String,
-                i64,
-            ),
-        >(
+        let rows = sqlx::query_as::<_, GroupWithClientsRow>(
             "SELECT g.id, g.name, g.enabled, g.comment, g.is_default, g.malware_detection_enabled,
                     g.created_at, g.updated_at, COUNT(c.id) as client_count
              FROM groups g
@@ -159,31 +107,7 @@ impl GroupRepository for SqliteGroupRepository {
 
         Ok(rows
             .into_iter()
-            .map(
-                |(
-                    id,
-                    name,
-                    enabled,
-                    comment,
-                    is_default,
-                    malware_detection_enabled,
-                    created_at,
-                    updated_at,
-                    count,
-                )| {
-                    let group = Self::row_to_group((
-                        id,
-                        name,
-                        enabled,
-                        comment,
-                        is_default,
-                        malware_detection_enabled,
-                        created_at,
-                        updated_at,
-                    ));
-                    (group, count as u64)
-                },
-            )
+            .map(|row| (row_to_group(row.group), row.client_count as u64))
             .collect())
     }
 
@@ -214,19 +138,12 @@ impl GroupRepository for SqliteGroupRepository {
         .bind(id)
         .fetch_optional(&self.pool)
         .await
-        .map_err(|e| {
-            if is_unique_violation(&e) {
-                DomainError::AlreadyExists(format!(
-                    "Group '{}' already exists",
-                    name.as_deref().unwrap_or_default()
-                ))
-            } else {
-                db_err("Failed to update group")(e)
-            }
-        })?;
+        .map_err(write_errors::group(
+            "Failed to update group",
+            name.as_deref().unwrap_or_default(),
+        ))?;
 
-        row.map(Self::row_to_group)
-            .ok_or(DomainError::GroupNotFound(id))
+        row.map(row_to_group).ok_or(DomainError::GroupNotFound(id))
     }
 
     #[instrument(skip(self))]

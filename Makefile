@@ -5,7 +5,7 @@
 # Usage: make [target]
 # ============================================================================
 
-.PHONY: help build test clean install run dev docker release fuzz fuzz-short fuzz-seeds disk prune
+.PHONY: help build test test-postgres clean install run dev docker release fuzz fuzz-short fuzz-seeds disk prune
 
 # Default target
 .DEFAULT_GOAL := help
@@ -74,6 +74,25 @@ test: ## Run all tests
 	@echo "$(BLUE)Running tests...$(NC)"
 	$(CARGO) test --all-features --workspace
 	@echo "$(GREEN)✓ Tests passed$(NC)"
+
+# The database tests' PostgreSQL: a throwaway container, removed when the run ends.
+PG_VERSION ?= 18
+PG_PORT ?= 55432
+PG_TEST_PASSWORD := ferrous-test-pw
+PG_CONTAINER := ferrous-test-postgres-$(PG_VERSION)
+PG_TEST_URL := postgres://ferrous:$(PG_TEST_PASSWORD)@127.0.0.1:$(PG_PORT)/ferrous
+
+test-postgres: ## Run the database tests on SQLite and PostgreSQL (PG_VERSION=15|18; needs Docker)
+	@echo "$(BLUE)Running the database tests on PostgreSQL $(PG_VERSION)...$(NC)"
+	@$(DOCKER) rm -f $(PG_CONTAINER) >/dev/null 2>&1 || true
+	@$(DOCKER) run -d --rm --name $(PG_CONTAINER) -e POSTGRES_USER=ferrous \
+		-e POSTGRES_PASSWORD=$(PG_TEST_PASSWORD) -e POSTGRES_DB=ferrous \
+		-p 127.0.0.1:$(PG_PORT):5432 postgres:$(PG_VERSION)-alpine >/dev/null
+	@until $(DOCKER) exec $(PG_CONTAINER) pg_isready -q -U ferrous -h 127.0.0.1; do sleep 1; done
+	@FERROUS_TEST_POSTGRES_URL=$(PG_TEST_URL) FERROUS_TEST_POSTGRES_REQUIRED=1 \
+		$(CARGO) test --all-features -p ferrous-dns-infrastructure; \
+		status=$$?; $(DOCKER) rm -f $(PG_CONTAINER) >/dev/null; exit $$status
+	@echo "$(GREEN)✓ Database tests passed on PostgreSQL $(PG_VERSION)$(NC)"
 
 test-unit: ## Run unit tests only
 	@echo "$(BLUE)Running unit tests...$(NC)"

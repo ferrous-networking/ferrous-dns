@@ -1,25 +1,15 @@
-use crate::persistence::shared::{
-    db_err, is_fk_violation, is_unique_violation, parse_db_action, sql_now,
-};
+use crate::persistence::shared::db_err;
+use crate::persistence::shared::mappers::{self, row_to_regex_filter, REGEX_FILTER_COLUMNS};
+use crate::persistence::shared::write_errors;
+use crate::persistence::sqlite::sql_now;
 use async_trait::async_trait;
 use fancy_regex::Regex;
 use ferrous_dns_application::ports::{RegexFilterRepository, RegexFilterUpdate};
 use ferrous_dns_domain::{DomainAction, DomainError, RegexFilter};
-use sqlx::SqlitePool;
-use std::sync::Arc;
+use sqlx::{AssertSqlSafe, SqlitePool};
 use tracing::instrument;
 
-type RegexFilterRow = (
-    i64,
-    String,
-    String,
-    String,
-    i64,
-    Option<String>,
-    bool,
-    String,
-    String,
-);
+type RegexFilterRow = mappers::RegexFilterRow<String>;
 
 pub struct SqliteRegexFilterRepository {
     pool: SqlitePool,
@@ -28,21 +18,6 @@ pub struct SqliteRegexFilterRepository {
 impl SqliteRegexFilterRepository {
     pub fn new(pool: SqlitePool) -> Self {
         Self { pool }
-    }
-
-    fn row_to_filter(row: RegexFilterRow) -> RegexFilter {
-        let (id, name, pattern, action, group_id, comment, enabled, created_at, updated_at) = row;
-        RegexFilter {
-            id: Some(id),
-            name: Arc::from(name.as_str()),
-            pattern: Arc::from(pattern.as_str()),
-            action: parse_db_action(&action),
-            group_id,
-            comment: comment.map(|s| Arc::from(s.as_str())),
-            enabled,
-            created_at: Some(created_at),
-            updated_at: Some(updated_at),
-        }
     }
 
     fn validate_regex_syntax(pattern: &str) -> Result<(), DomainError> {
@@ -69,9 +44,9 @@ impl RegexFilterRepository for SqliteRegexFilterRepository {
         let now = sql_now();
 
         let row = sqlx::query_as::<_, RegexFilterRow>(
-            "INSERT INTO regex_filters (name, pattern, action, group_id, comment, enabled, created_at, updated_at)
+            AssertSqlSafe(format!("INSERT INTO regex_filters (name, pattern, action, group_id, comment, enabled, created_at, updated_at)
              VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-             RETURNING id, name, pattern, action, group_id, comment, enabled, created_at, updated_at",
+             RETURNING {REGEX_FILTER_COLUMNS}")),
         )
         .bind(&name)
         .bind(&pattern)
@@ -83,44 +58,36 @@ impl RegexFilterRepository for SqliteRegexFilterRepository {
         .bind(&now)
         .fetch_one(&self.pool)
         .await
-        .map_err(|e| {
-            if is_unique_violation(&e) {
-                DomainError::AlreadyExists(format!("Regex filter '{name}' already exists"))
-            } else if is_fk_violation(&e) {
-                DomainError::GroupNotFound(group_id)
-            } else {
-                db_err("Failed to create regex filter")(e)
-            }
-        })?;
+        .map_err(write_errors::regex_filter("Failed to create regex filter", Some(&name), Some(group_id)))?;
 
-        Ok(Self::row_to_filter(row))
+        Ok(row_to_regex_filter(row))
     }
 
     #[instrument(skip(self))]
     async fn get_by_id(&self, id: i64) -> Result<Option<RegexFilter>, DomainError> {
-        let row = sqlx::query_as::<_, RegexFilterRow>(
-            "SELECT id, name, pattern, action, group_id, comment, enabled, created_at, updated_at
-             FROM regex_filters WHERE id = ?",
-        )
+        let row = sqlx::query_as::<_, RegexFilterRow>(AssertSqlSafe(format!(
+            "SELECT {REGEX_FILTER_COLUMNS}
+             FROM regex_filters WHERE id = ?"
+        )))
         .bind(id)
         .fetch_optional(&self.pool)
         .await
         .map_err(db_err("Failed to query regex filter by id"))?;
 
-        Ok(row.map(Self::row_to_filter))
+        Ok(row.map(row_to_regex_filter))
     }
 
     #[instrument(skip(self))]
     async fn get_all(&self) -> Result<Vec<RegexFilter>, DomainError> {
-        let rows = sqlx::query_as::<_, RegexFilterRow>(
-            "SELECT id, name, pattern, action, group_id, comment, enabled, created_at, updated_at
-             FROM regex_filters ORDER BY name ASC",
-        )
+        let rows = sqlx::query_as::<_, RegexFilterRow>(AssertSqlSafe(format!(
+            "SELECT {REGEX_FILTER_COLUMNS}
+             FROM regex_filters ORDER BY name ASC"
+        )))
         .fetch_all(&self.pool)
         .await
         .map_err(db_err("Failed to query all regex filters"))?;
 
-        Ok(rows.into_iter().map(Self::row_to_filter).collect())
+        Ok(rows.into_iter().map(row_to_regex_filter).collect())
     }
 
     #[instrument(skip(self))]
@@ -139,7 +106,7 @@ impl RegexFilterRepository for SqliteRegexFilterRepository {
             Self::validate_regex_syntax(p)?;
         }
 
-        let row = sqlx::query_as::<_, RegexFilterRow>(
+        let row = sqlx::query_as::<_, RegexFilterRow>(AssertSqlSafe(format!(
             "UPDATE regex_filters
              SET name = COALESCE(?, name),
                  pattern = COALESCE(?, pattern),
@@ -149,8 +116,8 @@ impl RegexFilterRepository for SqliteRegexFilterRepository {
                  enabled = COALESCE(?, enabled),
                  updated_at = ?
              WHERE id = ?
-             RETURNING id, name, pattern, action, group_id, comment, enabled, created_at, updated_at",
-        )
+             RETURNING {REGEX_FILTER_COLUMNS}"
+        )))
         .bind(&name)
         .bind(&pattern)
         .bind(action.map(|a| a.to_str()))
@@ -162,20 +129,13 @@ impl RegexFilterRepository for SqliteRegexFilterRepository {
         .bind(id)
         .fetch_optional(&self.pool)
         .await
-        .map_err(|e| {
-            if is_unique_violation(&e) {
-                DomainError::AlreadyExists(format!(
-                    "Regex filter '{}' already exists",
-                    name.as_deref().unwrap_or_default()
-                ))
-            } else if let Some(gid) = group_id.filter(|_| is_fk_violation(&e)) {
-                DomainError::GroupNotFound(gid)
-            } else {
-                db_err("Failed to update regex filter")(e)
-            }
-        })?;
+        .map_err(write_errors::regex_filter(
+            "Failed to update regex filter",
+            name.as_deref(),
+            group_id,
+        ))?;
 
-        row.map(Self::row_to_filter)
+        row.map(row_to_regex_filter)
             .ok_or(DomainError::RegexFilterNotFound(id))
     }
 
@@ -196,14 +156,14 @@ impl RegexFilterRepository for SqliteRegexFilterRepository {
 
     #[instrument(skip(self))]
     async fn get_enabled(&self) -> Result<Vec<RegexFilter>, DomainError> {
-        let rows = sqlx::query_as::<_, RegexFilterRow>(
-            "SELECT id, name, pattern, action, group_id, comment, enabled, created_at, updated_at
-             FROM regex_filters WHERE enabled = 1 ORDER BY name ASC",
-        )
+        let rows = sqlx::query_as::<_, RegexFilterRow>(AssertSqlSafe(format!(
+            "SELECT {REGEX_FILTER_COLUMNS}
+             FROM regex_filters WHERE enabled = 1 ORDER BY name ASC"
+        )))
         .fetch_all(&self.pool)
         .await
         .map_err(db_err("Failed to query enabled regex filters"))?;
 
-        Ok(rows.into_iter().map(Self::row_to_filter).collect())
+        Ok(rows.into_iter().map(row_to_regex_filter).collect())
     }
 }

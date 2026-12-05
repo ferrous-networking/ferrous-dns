@@ -7,7 +7,7 @@ pub mod logging;
 pub mod shutdown;
 
 pub use config::{config_overrides, load_config, resolve_config_path};
-pub use database::{backup_database, compact_database};
+pub use database::{backup_database, compact_database, database_password, require_sqlite};
 pub use healthcheck::check_health;
 pub use jobs::spawn_jobs;
 pub use listen::resolve_listen_config;

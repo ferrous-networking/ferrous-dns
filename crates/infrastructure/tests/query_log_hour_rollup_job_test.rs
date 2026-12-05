@@ -1,7 +1,7 @@
 //! The hourly rollup job against a live writer and a clock that steps backwards.
 
 use chrono::{Duration, Utc};
-use ferrous_dns_application::ports::{QueryLogRepository, QueryLogRollupRepository};
+use ferrous_dns_application::ports::QueryLogRollupRepository;
 use ferrous_dns_domain::config::DatabaseConfig;
 use ferrous_dns_infrastructure::persistence::sqlite::database::{
     create_query_log_pool, create_read_pool, create_write_pool,
@@ -9,12 +9,11 @@ use ferrous_dns_infrastructure::persistence::sqlite::database::{
 use ferrous_dns_infrastructure::persistence::sqlite::query_log_repository::SqliteQueryLogRepository;
 use sqlx::SqlitePool;
 
-#[path = "support/db.rs"]
-mod db;
-#[path = "support/rollups.rs"]
-mod rollups;
+#[path = "support/backend.rs"]
+#[macro_use]
+mod backend;
 
-use rollups::{repo, rollup_state as state, set_rollup_state as set_state};
+use backend::TestDb;
 
 const HOUR: i64 = 3_600;
 
@@ -35,8 +34,13 @@ async fn insert_client_row(pool: &SqlitePool, domain: &str, created_at: &str) {
     .unwrap();
 }
 
-fn sql_now() -> String {
-    Utc::now().format("%Y-%m-%d %H:%M:%S").to_string()
+async fn insert_row_now(db: &TestDb, domain: &str) {
+    db.exec(
+        "INSERT INTO query_log (domain, record_type, client_ip, blocked, query_source, created_at)
+         VALUES (?, 'A', '10.0.0.1', ?, 'client', ?)",
+        args![domain, false, Utc::now()],
+    )
+    .await;
 }
 
 #[tokio::test]
@@ -81,56 +85,54 @@ async fn test_roll_up_waits_for_the_query_log_writer_instead_of_failing_busy() {
 
 /// What the job leaves after running on a clock two hours fast: hours the real clock
 /// has not reached yet are held.
-async fn held_by_a_fast_clock(pool: &SqlitePool) {
-    set_state(pool, "hour_since", this_hour() - 2 * HOUR).await;
-    set_state(pool, "hour_until", this_hour() + 2 * HOUR).await;
+async fn held_by_a_fast_clock(db: &TestDb) {
+    db.set_rollup_state("hour_since", this_hour() - 2 * HOUR)
+        .await;
+    db.set_rollup_state("hour_until", this_hour() + 2 * HOUR)
+        .await;
     for hour in [this_hour(), this_hour() + HOUR] {
-        sqlx::query(
+        db.exec(
             "INSERT INTO query_log_hour_domain (bucket, domain, blocked, count)
-             VALUES (?, 'ahead.example', 0, 1)",
+             VALUES (?, 'ahead.example', ?, 1)",
+            args![hour, false],
         )
-        .bind(hour)
-        .execute(pool)
-        .await
-        .unwrap();
+        .await;
     }
 }
 
-#[tokio::test]
-async fn test_rows_logged_after_the_clock_steps_back_into_a_held_hour_are_counted() {
-    let pool = db::migrated_pool().await;
-    held_by_a_fast_clock(&pool).await;
+backend_tests! {
+    async fn test_rows_logged_after_the_clock_steps_back_into_a_held_hour_are_counted(db: TestDb) {
+        held_by_a_fast_clock(&db).await;
 
-    // The clock is corrected; the writer logs a query now.
-    insert_client_row(&pool, "late.example", &sql_now()).await;
+        // The clock is corrected; the writer logs a query now.
+        insert_row_now(&db, "late.example").await;
 
-    let repo = repo(&pool);
-    assert_eq!(
-        repo.get_top_allowed_domains(10, 24.0).await.unwrap(),
-        vec![("late.example".to_string(), 1)],
-        "top allowed domains"
-    );
-    assert_eq!(repo.count_distinct_domains(24.0).await.unwrap(), 1);
-    assert_eq!(repo.get_top_clients(10, 24.0).await.unwrap().len(), 1);
-}
+        let repo = db.stores().query_log;
+        assert_eq!(
+            repo.get_top_allowed_domains(10, 24.0).await.unwrap(),
+            vec![("late.example".to_string(), 1)],
+            "top allowed domains"
+        );
+        assert_eq!(repo.count_distinct_domains(24.0).await.unwrap(), 1);
+        assert_eq!(repo.get_top_clients(10, 24.0).await.unwrap().len(), 1);
+    }
 
-#[tokio::test]
-async fn test_roll_up_gives_back_the_hours_the_clock_has_not_closed() {
-    let pool = db::migrated_pool().await;
-    held_by_a_fast_clock(&pool).await;
+    async fn test_roll_up_gives_back_the_hours_the_clock_has_not_closed(db: TestDb) {
+        held_by_a_fast_clock(&db).await;
 
-    repo(&pool).roll_up_hours(1).await.unwrap();
+        db.stores().query_log.roll_up_hours(1).await.unwrap();
 
-    let until = state(&pool, "hour_until").await;
-    assert!(
-        until == this_hour() || until == this_hour() - HOUR,
-        "hour_until {until} still holds hours the clock has not closed"
-    );
-    let ahead: i64 =
-        sqlx::query_scalar("SELECT COUNT(*) FROM query_log_hour_domain WHERE bucket >= ?")
-            .bind(until)
-            .fetch_one(&pool)
-            .await
-            .unwrap();
-    assert_eq!(ahead, 0, "buckets past hour_until were left behind");
+        let until = db.rollup_state("hour_until").await;
+        assert!(
+            until == this_hour() || until == this_hour() - HOUR,
+            "hour_until {until} still holds hours the clock has not closed"
+        );
+        let ahead = db
+            .scalar_i64(
+                "SELECT COUNT(*) FROM query_log_hour_domain WHERE bucket >= ?",
+                args![until],
+            )
+            .await;
+        assert_eq!(ahead, 0, "buckets past hour_until were left behind");
+    }
 }

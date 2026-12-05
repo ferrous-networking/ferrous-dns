@@ -1,19 +1,13 @@
+use super::batch::{write_batch, BatchWriter};
 use super::entry::QueryLogEntry;
 use crate::dns::cache::coarse_clock::coarse_now_secs;
 use ferrous_dns_application::drop_counter::DropCounter;
 use ferrous_dns_domain::{config::DatabaseConfig, DomainError, QueryLog};
-use std::future::Future;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
 use tokio::sync::mpsc;
 use tracing::{error, info, warn};
-
-/// Stores one batch of the query log. Each adapter writes the rows and their minute
-/// rollup in one transaction.
-pub(crate) trait BatchWriter: Send + Sync + 'static {
-    fn write(&self, batch: &[QueryLogEntry]) -> impl Future<Output = ()> + Send;
-}
 
 /// The DNS path's side of the query log: sampling, then a bounded channel that a
 /// writer task drains in batches.
@@ -131,6 +125,6 @@ async fn flush<W: BatchWriter>(writer: &W, batch: &mut Vec<QueryLogEntry>) {
     if batch.is_empty() {
         return;
     }
-    writer.write(batch).await;
+    write_batch(writer, batch).await;
     batch.clear();
 }

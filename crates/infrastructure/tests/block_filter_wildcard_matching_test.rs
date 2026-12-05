@@ -13,12 +13,14 @@
 //! point the DNS query pipeline calls, and through the real compiler: list
 //! rules are served over HTTP exactly as an imported blocklist would be.
 
+#[path = "support/backend.rs"]
+#[macro_use]
+mod backend;
+
+use backend::TestDb;
 use ferrous_dns_application::ports::{BlockFilterEnginePort, FilterDecision};
-use ferrous_dns_domain::config::DatabaseConfig;
 use ferrous_dns_domain::BlockSource;
 use ferrous_dns_infrastructure::dns::BlockFilterEngine;
-use ferrous_dns_infrastructure::persistence::sqlite::block_filter_stores;
-use ferrous_dns_infrastructure::persistence::sqlite::database::create_write_pool;
 use ferrous_dns_infrastructure::schedule::ScheduleStateStore;
 use std::sync::Arc;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
@@ -105,49 +107,36 @@ async fn serve_list(body: &'static str) -> ListServer {
 /// Builds a real engine over a fresh migrated temp DB, optionally importing
 /// `source_url` as an enabled blocklist source assigned to the default group.
 ///
-/// The returned `TempDir` must be kept alive for the duration of the test.
 async fn build_engine(
+    db: &TestDb,
     source_url: Option<&str>,
     manual_domains: &[&str],
-) -> (Arc<BlockFilterEngine>, tempfile::TempDir) {
-    let dir = tempfile::tempdir().expect("tempdir");
-    let url = format!("sqlite:{}", dir.path().join("test.db").display());
-    let pool = create_write_pool(&url, &DatabaseConfig::default())
-        .await
-        .expect("create pool + run migrations");
-
+) -> Arc<BlockFilterEngine> {
     for domain in manual_domains {
-        sqlx::query("INSERT INTO blocklist (domain) VALUES (?)")
-            .bind(domain)
-            .execute(&pool)
-            .await
-            .expect("seed manual blocklist row");
+        db.exec("INSERT INTO blocklist (domain) VALUES (?)", args![domain])
+            .await;
     }
 
     if let Some(list_url) = source_url {
-        sqlx::query(
+        db.exec(
             "INSERT INTO blocklist_sources (name, url, enabled)
-             VALUES ('regression-fixture', ?, 1)",
+             VALUES ('regression-fixture', ?, TRUE)",
+            args![list_url],
         )
-        .bind(list_url)
-        .execute(&pool)
-        .await
-        .expect("seed blocklist source");
+        .await;
 
         // The group pivot is what grants the source's bit to the group mask;
         // without it every rule in the list compiles but matches no group.
-        sqlx::query(
+        db.exec(
             "INSERT INTO blocklist_source_groups (source_id, group_id)
              SELECT id, ? FROM blocklist_sources WHERE name = 'regression-fixture'",
+            args![DEFAULT_GROUP_ID],
         )
-        .bind(DEFAULT_GROUP_ID)
-        .execute(&pool)
-        .await
-        .expect("assign source to the default group");
+        .await;
     }
 
     let engine = BlockFilterEngine::new(
-        block_filter_stores(pool),
+        db.stores().block_filter,
         DEFAULT_GROUP_ID,
         Arc::new(ScheduleStateStore::new()),
         true,
@@ -159,7 +148,7 @@ async fn build_engine(
     // inline and awaits it, making the index deterministically ready here.
     engine.reload().await.expect("compile block index");
 
-    (engine, dir)
+    engine
 }
 
 #[track_caller]
@@ -180,190 +169,184 @@ fn assert_allowed(engine: &Arc<BlockFilterEngine>, domain: &str, why: &str) {
     );
 }
 
-#[tokio::test]
-async fn wildcard_rule_blocks_subdomains_but_not_the_apex() {
-    let server = serve_list(LIST).await;
-    let (engine, _dir) = build_engine(Some(&server.url), &[]).await;
+backend_tests! {
+    async fn wildcard_rule_blocks_subdomains_but_not_the_apex(db: TestDb) {
+        let server = serve_list(LIST).await;
+        let engine = build_engine(&db, Some(&server.url), &[]).await;
 
-    assert_blocked(
-        &engine,
-        "tracker.wildcard-example.test",
-        "a subdomain covered by `*.wildcard-example.test` must be blocked",
-    );
-    assert_blocked(
-        &engine,
-        "deep.nested.wildcard-example.test",
-        "`*.` covers every depth below the base, not just one label",
-    );
-    assert_allowed(
-        &engine,
-        "wildcard-example.test",
-        "`*.domain` is a proper-suffix rule and must not block the apex",
-    );
-}
+        assert_blocked(
+            &engine,
+            "tracker.wildcard-example.test",
+            "a subdomain covered by `*.wildcard-example.test` must be blocked",
+        );
+        assert_blocked(
+            &engine,
+            "deep.nested.wildcard-example.test",
+            "`*.` covers every depth below the base, not just one label",
+        );
+        assert_allowed(
+            &engine,
+            "wildcard-example.test",
+            "`*.domain` is a proper-suffix rule and must not block the apex",
+        );
+    }
 
-#[tokio::test]
-async fn adblock_rule_blocks_the_domain_and_its_subdomains() {
-    let server = serve_list(LIST).await;
-    let (engine, _dir) = build_engine(Some(&server.url), &[]).await;
+    async fn adblock_rule_blocks_the_domain_and_its_subdomains(db: TestDb) {
+        let server = serve_list(LIST).await;
+        let engine = build_engine(&db, Some(&server.url), &[]).await;
 
-    assert_blocked(
-        &engine,
-        "adblock-example.test",
-        "`||domain^` must block the domain itself",
-    );
-    assert_blocked(
-        &engine,
-        "www.adblock-example.test",
-        "`||domain^` must also block its subdomains",
-    );
-    assert_allowed(
+        assert_blocked(
+            &engine,
+            "adblock-example.test",
+            "`||domain^` must block the domain itself",
+        );
+        assert_blocked(
+            &engine,
+            "www.adblock-example.test",
+            "`||domain^` must also block its subdomains",
+        );
+        assert_allowed(
         &engine,
         "adblock-example.test.other.test",
         "`||domain^` must not block a name that merely contains the domain as a prefix label run",
     );
-}
+    }
 
-#[tokio::test]
-async fn substring_pattern_blocks_matching_domain() {
-    let server = serve_list(LIST).await;
-    let (engine, _dir) = build_engine(Some(&server.url), &[]).await;
+    async fn substring_pattern_blocks_matching_domain(db: TestDb) {
+        let server = serve_list(LIST).await;
+        let engine = build_engine(&db, Some(&server.url), &[]).await;
 
-    assert_blocked(
-        &engine,
-        "host-substring-marker-7.cdn.test",
-        "a domain containing the `/substring-marker/` pattern must be blocked",
-    );
-    assert_allowed(
-        &engine,
-        "host-substring-other.cdn.test",
-        "a domain that does not contain the pattern must be allowed",
-    );
-}
+        assert_blocked(
+            &engine,
+            "host-substring-marker-7.cdn.test",
+            "a domain containing the `/substring-marker/` pattern must be blocked",
+        );
+        assert_allowed(
+            &engine,
+            "host-substring-other.cdn.test",
+            "a domain that does not contain the pattern must be allowed",
+        );
+    }
 
-#[tokio::test]
-async fn exact_rules_keep_working_alongside_the_other_shapes() {
-    let server = serve_list(LIST).await;
-    let (engine, _dir) = build_engine(Some(&server.url), &[]).await;
+    async fn exact_rules_keep_working_alongside_the_other_shapes(db: TestDb) {
+        let server = serve_list(LIST).await;
+        let engine = build_engine(&db, Some(&server.url), &[]).await;
 
-    assert_blocked(
-        &engine,
-        "exact-example.test",
-        "a plain domain line must still be blocked",
-    );
-    assert_allowed(
-        &engine,
-        "sub.exact-example.test",
-        "a plain domain line is exact — it must not start covering subdomains",
-    );
-    assert_allowed(
-        &engine,
-        "unrelated.example.test",
-        "a domain with no matching rule must be allowed",
-    );
-}
+        assert_blocked(
+            &engine,
+            "exact-example.test",
+            "a plain domain line must still be blocked",
+        );
+        assert_allowed(
+            &engine,
+            "sub.exact-example.test",
+            "a plain domain line is exact — it must not start covering subdomains",
+        );
+        assert_allowed(
+            &engine,
+            "unrelated.example.test",
+            "a domain with no matching rule must be allowed",
+        );
+    }
 
-#[tokio::test]
-async fn manual_wildcard_entry_blocks_subdomains() {
-    // No HTTP source here: a `*.` entry added by hand to the manual blocklist
-    // used to be stored as a literal name, which matched nothing.
-    let (engine, _dir) = build_engine(None, &["*.manual-example.test"]).await;
+    async fn manual_wildcard_entry_blocks_subdomains(db: TestDb) {
+        // No HTTP source here: a `*.` entry added by hand to the manual blocklist
+        // used to be stored as a literal name, which matched nothing.
+        let engine = build_engine(&db, None, &["*.manual-example.test"]).await;
 
-    assert_blocked(
-        &engine,
-        "ads.manual-example.test",
-        "a manual `*.domain` entry must block subdomains",
-    );
-    assert_allowed(
-        &engine,
-        "manual-example.test",
-        "a manual `*.domain` entry must not block the apex",
-    );
-    assert_allowed(
-        &engine,
-        "unrelated.example.test",
-        "a domain with no matching rule must be allowed",
-    );
-}
+        assert_blocked(
+            &engine,
+            "ads.manual-example.test",
+            "a manual `*.domain` entry must block subdomains",
+        );
+        assert_allowed(
+            &engine,
+            "manual-example.test",
+            "a manual `*.domain` entry must not block the apex",
+        );
+        assert_allowed(
+            &engine,
+            "unrelated.example.test",
+            "a domain with no matching rule must be allowed",
+        );
+    }
 
-#[tokio::test]
-async fn wildcard_only_list_reports_its_rules_in_the_compiled_count() {
-    let server = serve_list(WILDCARD_ONLY_LIST).await;
-    let (engine, _dir) = build_engine(Some(&server.url), &[]).await;
+    async fn wildcard_only_list_reports_its_rules_in_the_compiled_count(db: TestDb) {
+        let server = serve_list(WILDCARD_ONLY_LIST).await;
+        let engine = build_engine(&db, Some(&server.url), &[]).await;
 
-    // The count used to be the exact-entry total alone, so a list of this shape
-    // reported 0 domains loaded on the dashboard and in the Pi-hole stats even
-    // though every rule was live — which is what made a working sync look
-    // broken while diagnosing issue #216.
-    assert_eq!(
-        engine.compiled_domain_count(),
-        2,
-        "a wildcard-only list must report its rules, not zero"
-    );
-    assert_blocked(
-        &engine,
-        "ads.counted-a-example.test",
-        "the counted rules must also be the rules that block",
-    );
-}
+        // The count used to be the exact-entry total alone, so a list of this shape
+        // reported 0 domains loaded on the dashboard and in the Pi-hole stats even
+        // though every rule was live — which is what made a working sync look
+        // broken while diagnosing issue #216.
+        assert_eq!(
+            engine.compiled_domain_count(),
+            2,
+            "a wildcard-only list must report its rules, not zero"
+        );
+        assert_blocked(
+            &engine,
+            "ads.counted-a-example.test",
+            "the counted rules must also be the rules that block",
+        );
+    }
 
-#[tokio::test]
-async fn a_suffix_reached_from_two_sources_is_counted_once() {
-    let server = serve_list(DUPLICATE_SUFFIX_LIST).await;
-    let (engine, _dir) = build_engine(Some(&server.url), &["*.duplicated-example.test"]).await;
+    async fn a_suffix_reached_from_two_sources_is_counted_once(db: TestDb) {
+        let server = serve_list(DUPLICATE_SUFFIX_LIST).await;
+        let engine = build_engine(&db, Some(&server.url), &["*.duplicated-example.test"]).await;
 
-    // The manual entry and the imported list insert the same suffix under two
-    // different source bits. They share one trie terminal, so the rule count
-    // must move only the first time — the exact map deduplicates the same way.
-    assert_eq!(
-        engine.compiled_domain_count(),
-        1,
-        "one suffix carrying two source bits is one rule, not two"
-    );
-    assert_blocked(
-        &engine,
-        "ads.duplicated-example.test",
-        "a suffix claimed by two sources must still block",
-    );
-}
+        // The manual entry and the imported list insert the same suffix under two
+        // different source bits. They share one trie terminal, so the rule count
+        // must move only the first time — the exact map deduplicates the same way.
+        assert_eq!(
+            engine.compiled_domain_count(),
+            1,
+            "one suffix carrying two source bits is one rule, not two"
+        );
+        assert_blocked(
+            &engine,
+            "ads.duplicated-example.test",
+            "a suffix claimed by two sources must still block",
+        );
+    }
 
-#[tokio::test]
-async fn an_adblock_rule_counts_as_one_domain() {
-    let server = serve_list(ADBLOCK_ONLY_LIST).await;
-    let (engine, _dir) = build_engine(Some(&server.url), &[]).await;
+    async fn an_adblock_rule_counts_as_one_domain(db: TestDb) {
+        let server = serve_list(ADBLOCK_ONLY_LIST).await;
+        let engine = build_engine(&db, Some(&server.url), &[]).await;
 
-    // `||domain^` lands in both `exact` and the suffix trie, and the count used
-    // to add the two, so the dashboard and the Pi-hole gravity count showed
-    // every adblock-format list at twice its size.
-    assert_eq!(
-        engine.compiled_domain_count(),
-        2,
-        "two adblock rules are two domains, not four"
-    );
-    assert_blocked(
-        &engine,
-        "counted-once-a-example.test",
-        "the adblock rule must still block its apex",
-    );
-    assert_blocked(
-        &engine,
-        "ads.counted-once-a-example.test",
-        "the adblock rule must still block its subdomains",
-    );
-}
+        // `||domain^` lands in both `exact` and the suffix trie, and the count used
+        // to add the two, so the dashboard and the Pi-hole gravity count showed
+        // every adblock-format list at twice its size.
+        assert_eq!(
+            engine.compiled_domain_count(),
+            2,
+            "two adblock rules are two domains, not four"
+        );
+        assert_blocked(
+            &engine,
+            "counted-once-a-example.test",
+            "the adblock rule must still block its apex",
+        );
+        assert_blocked(
+            &engine,
+            "ads.counted-once-a-example.test",
+            "the adblock rule must still block its subdomains",
+        );
+    }
 
-#[tokio::test]
-async fn a_name_from_two_sources_and_rule_shapes_counts_once() {
-    let server = serve_list(SHARED_NAME_LIST).await;
-    let (engine, _dir) = build_engine(
-        Some(&server.url),
-        &["shared-example.test", "*.shared-example.test"],
-    )
-    .await;
+    async fn a_name_from_two_sources_and_rule_shapes_counts_once(db: TestDb) {
+        let server = serve_list(SHARED_NAME_LIST).await;
+        let engine = build_engine(
+            &db,
+            Some(&server.url),
+            &["shared-example.test", "*.shared-example.test"],
+        )
+        .await;
 
-    assert_eq!(
-        engine.compiled_domain_count(),
-        1,
-        "one name is one domain, whatever lists and rule shapes carry it"
-    );
+        assert_eq!(
+            engine.compiled_domain_count(),
+            1,
+            "one name is one domain, whatever lists and rule shapes carry it"
+        );
+    }
 }

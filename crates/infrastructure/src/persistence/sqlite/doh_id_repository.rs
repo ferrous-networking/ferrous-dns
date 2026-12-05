@@ -1,14 +1,14 @@
-use crate::persistence::shared::{db_err, is_fk_violation, is_unique_violation, sql_now};
+use crate::persistence::shared::db_err;
+use crate::persistence::shared::mappers::{self, row_to_doh_id, DOH_ID_COLUMNS};
+use crate::persistence::shared::write_errors;
+use crate::persistence::sqlite::sql_now;
 use async_trait::async_trait;
 use ferrous_dns_application::ports::DohIdRepository;
 use ferrous_dns_domain::{DohId, DomainError};
 use sqlx::{AssertSqlSafe, SqlitePool};
-use std::sync::Arc;
 use tracing::instrument;
 
-type DohIdRow = (i64, String, String, i64, Option<String>, String, String);
-
-const DOH_ID_COLUMNS: &str = "id, name, client_id, group_id, comment, created_at, updated_at";
+type DohIdRow = mappers::DohIdRow<String>;
 
 pub struct SqliteDohIdRepository {
     pool: SqlitePool,
@@ -18,33 +18,11 @@ impl SqliteDohIdRepository {
     pub fn new(pool: SqlitePool) -> Self {
         Self { pool }
     }
+}
 
-    fn row_to_doh_id(row: DohIdRow) -> DohId {
-        let (id, name, client_id, group_id, comment, created_at, updated_at) = row;
-
-        DohId {
-            id: Some(id),
-            name: Arc::from(name.as_str()),
-            client_id: Arc::from(client_id.as_str()),
-            group_id,
-            comment: comment.map(|s| Arc::from(s.as_str())),
-            created_at: Some(created_at),
-            updated_at: Some(updated_at),
-        }
-    }
-
-    fn conflict_error(e: &sqlx::Error, name: &str, client_id: Option<&str>) -> DomainError {
-        if matches!(e, sqlx::Error::Database(db) if db.message().contains("doh_ids.client_id")) {
-            match client_id {
-                Some(cid) => {
-                    DomainError::DohIdConflict(format!("DoH client ID '{cid}' already exists"))
-                }
-                None => DomainError::DohIdConflict("DoH client ID already exists".to_string()),
-            }
-        } else {
-            DomainError::DohIdConflict(format!("DoH ID name '{name}' already exists"))
-        }
-    }
+/// Whether a duplicate key is the client ID rather than the name.
+fn is_client_id_taken(e: &sqlx::Error) -> bool {
+    matches!(e, sqlx::Error::Database(db) if db.message().contains("doh_ids.client_id"))
 }
 
 #[async_trait]
@@ -72,17 +50,15 @@ impl DohIdRepository for SqliteDohIdRepository {
         .bind(&now)
         .fetch_one(&self.pool)
         .await
-        .map_err(|e| {
-            if is_unique_violation(&e) {
-                Self::conflict_error(&e, &name, Some(&client_id))
-            } else if is_fk_violation(&e) {
-                DomainError::GroupNotFound(group_id)
-            } else {
-                db_err("Failed to create DoH ID")(e)
-            }
-        })?;
+        .map_err(write_errors::doh_id(
+            "Failed to create DoH ID",
+            &name,
+            Some(&client_id),
+            Some(group_id),
+            is_client_id_taken,
+        ))?;
 
-        Ok(Self::row_to_doh_id(row))
+        Ok(row_to_doh_id(row))
     }
 
     #[instrument(skip(self))]
@@ -95,7 +71,7 @@ impl DohIdRepository for SqliteDohIdRepository {
         .await
         .map_err(db_err("Failed to query DoH ID by id"))?;
 
-        Ok(row.map(Self::row_to_doh_id))
+        Ok(row.map(row_to_doh_id))
     }
 
     #[instrument(skip(self))]
@@ -108,7 +84,7 @@ impl DohIdRepository for SqliteDohIdRepository {
         .await
         .map_err(db_err("Failed to query DoH ID by client_id"))?;
 
-        Ok(row.map(Self::row_to_doh_id))
+        Ok(row.map(row_to_doh_id))
     }
 
     #[instrument(skip(self))]
@@ -120,7 +96,7 @@ impl DohIdRepository for SqliteDohIdRepository {
         .await
         .map_err(db_err("Failed to query all DoH IDs"))?;
 
-        Ok(rows.into_iter().map(Self::row_to_doh_id).collect())
+        Ok(rows.into_iter().map(row_to_doh_id).collect())
     }
 
     #[instrument(skip(self))]
@@ -150,18 +126,15 @@ impl DohIdRepository for SqliteDohIdRepository {
         .bind(id)
         .fetch_optional(&self.pool)
         .await
-        .map_err(|e| {
-            if is_unique_violation(&e) {
-                Self::conflict_error(&e, &name, client_id.as_deref())
-            } else if is_fk_violation(&e) {
-                DomainError::GroupNotFound(group_id)
-            } else {
-                db_err("Failed to update DoH ID")(e)
-            }
-        })?;
+        .map_err(write_errors::doh_id(
+            "Failed to update DoH ID",
+            &name,
+            client_id.as_deref(),
+            Some(group_id),
+            is_client_id_taken,
+        ))?;
 
-        row.map(Self::row_to_doh_id)
-            .ok_or(DomainError::DohIdNotFound(id))
+        row.map(row_to_doh_id).ok_or(DomainError::DohIdNotFound(id))
     }
 
     #[instrument(skip(self))]

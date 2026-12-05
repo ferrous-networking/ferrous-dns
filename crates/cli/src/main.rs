@@ -57,11 +57,14 @@ async fn async_main() -> anyhow::Result<()> {
 
     bootstrap::apply_log_level(&log_level, &config);
 
+
     let database_url = sqlite::database_url(&config.database.path);
     if cli.compact_database {
+        bootstrap::require_sqlite(&config.database, "--compact-database")?;
         return bootstrap::compact_database(&database_url).await;
     }
     if let Some(target) = cli.backup_database.as_deref() {
+        bootstrap::require_sqlite(&config.database, "--backup-database")?;
         return bootstrap::backup_database(&database_url, target).await;
     }
 
@@ -70,7 +73,13 @@ async fn async_main() -> anyhow::Result<()> {
     ferrous_dns_infrastructure::dns::cache::coarse_clock::start_clock_ticker();
 
     let shed = ShedCounters::default();
-    let persistence = Persistence::open(&config.database, shed.query_log.clone()).await?;
+    let password = bootstrap::database_password();
+    let persistence = Persistence::open(
+        &config.database,
+        password.as_deref(),
+        shed.query_log.clone(),
+    )
+    .await?;
 
     let config_arc = Arc::new(RwLock::new(config.clone()));
 

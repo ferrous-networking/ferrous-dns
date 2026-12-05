@@ -451,6 +451,7 @@ mod tests {
 
         let persistence = ferrous_dns_infrastructure::persistence::Persistence::open(
             &config.database,
+            None,
             Default::default(),
         )
         .await

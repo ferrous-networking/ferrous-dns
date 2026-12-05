@@ -1,12 +1,15 @@
-use crate::persistence::shared::{db_err, is_fk_violation, is_unique_violation, sql_now};
+use crate::persistence::shared::db_err;
+use crate::persistence::shared::mappers::{self, row_to_blocked_service, BLOCKED_SERVICE_COLUMNS};
+use crate::persistence::shared::write_errors;
+use crate::persistence::sqlite::sql_now;
 use async_trait::async_trait;
 use ferrous_dns_application::ports::BlockedServiceRepository;
 use ferrous_dns_domain::{BlockedService, DomainError};
-use sqlx::SqlitePool;
+use sqlx::{AssertSqlSafe, SqlitePool};
 use std::sync::Arc;
 use tracing::instrument;
 
-type BlockedServiceRow = (i64, String, i64, String);
+type BlockedServiceRow = mappers::BlockedServiceRow<String>;
 
 pub struct SqliteBlockedServiceRepository {
     pool: SqlitePool,
@@ -15,16 +18,6 @@ pub struct SqliteBlockedServiceRepository {
 impl SqliteBlockedServiceRepository {
     pub fn new(pool: SqlitePool) -> Self {
         Self { pool }
-    }
-
-    fn row_to_entity(row: BlockedServiceRow) -> BlockedService {
-        let (id, service_id, group_id, created_at) = row;
-        BlockedService {
-            id: Some(id),
-            service_id: Arc::from(service_id.as_str()),
-            group_id,
-            created_at: Some(created_at),
-        }
     }
 }
 
@@ -46,17 +39,11 @@ impl BlockedServiceRepository for SqliteBlockedServiceRepository {
         .bind(&now)
         .execute(&self.pool)
         .await
-        .map_err(|e| {
-            if is_unique_violation(&e) {
-                DomainError::BlockedServiceAlreadyExists(format!(
-                    "{service_id} for group {group_id}"
-                ))
-            } else if is_fk_violation(&e) {
-                DomainError::GroupNotFound(group_id)
-            } else {
-                db_err("Failed to block service")(e)
-            }
-        })?;
+        .map_err(write_errors::blocked_service(
+            "Failed to block service",
+            service_id,
+            group_id,
+        ))?;
 
         let id = result.last_insert_rowid();
 
@@ -92,29 +79,29 @@ impl BlockedServiceRepository for SqliteBlockedServiceRepository {
         &self,
         group_id: i64,
     ) -> Result<Vec<BlockedService>, DomainError> {
-        let rows = sqlx::query_as::<_, BlockedServiceRow>(
-            "SELECT id, service_id, group_id, created_at
-             FROM blocked_services WHERE group_id = ? ORDER BY service_id ASC",
-        )
+        let rows = sqlx::query_as::<_, BlockedServiceRow>(AssertSqlSafe(format!(
+            "SELECT {BLOCKED_SERVICE_COLUMNS}
+             FROM blocked_services WHERE group_id = ? ORDER BY service_id ASC"
+        )))
         .bind(group_id)
         .fetch_all(&self.pool)
         .await
         .map_err(db_err("Failed to get blocked services for group"))?;
 
-        Ok(rows.into_iter().map(Self::row_to_entity).collect())
+        Ok(rows.into_iter().map(row_to_blocked_service).collect())
     }
 
     #[instrument(skip(self))]
     async fn get_all_blocked(&self) -> Result<Vec<BlockedService>, DomainError> {
-        let rows = sqlx::query_as::<_, BlockedServiceRow>(
-            "SELECT id, service_id, group_id, created_at
-             FROM blocked_services ORDER BY service_id ASC",
-        )
+        let rows = sqlx::query_as::<_, BlockedServiceRow>(AssertSqlSafe(format!(
+            "SELECT {BLOCKED_SERVICE_COLUMNS}
+             FROM blocked_services ORDER BY service_id ASC"
+        )))
         .fetch_all(&self.pool)
         .await
         .map_err(db_err("Failed to get all blocked services"))?;
 
-        Ok(rows.into_iter().map(Self::row_to_entity).collect())
+        Ok(rows.into_iter().map(row_to_blocked_service).collect())
     }
 
     #[instrument(skip(self))]

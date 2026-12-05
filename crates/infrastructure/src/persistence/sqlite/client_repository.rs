@@ -1,11 +1,19 @@
-use super::client_row_mapper::{
-    row_to_client, ClientRow, CLIENT_COUNT_ACTIVE, CLIENT_COUNT_ALL, CLIENT_SELECT_ACTIVE,
-    CLIENT_SELECT_ALL, CLIENT_SELECT_BY_ID, CLIENT_SELECT_BY_IP,
-    CLIENT_SELECT_NEEDS_HOSTNAME_UPDATE, CLIENT_SELECT_NEEDS_MAC_UPDATE, UPDATE_HOSTNAME,
-    UPDATE_HOSTNAME_FROM_PTR, UPDATE_HOSTNAME_UNLESS_MANUAL,
+use super::client_sql::{
+    ClientRow, CLIENT_COUNT_ACTIVE, CLIENT_COUNT_ALL, CLIENT_SELECT_ACTIVE, CLIENT_SELECT_ALL,
+    CLIENT_SELECT_BY_ID, CLIENT_SELECT_BY_IP, CLIENT_SELECT_NEEDS_HOSTNAME_UPDATE,
+    CLIENT_SELECT_NEEDS_MAC_UPDATE, UPDATE_HOSTNAME, UPDATE_HOSTNAME_FROM_PTR,
+    UPDATE_HOSTNAME_UNLESS_MANUAL,
 };
-use crate::persistence::shared::{db_err, hours_ago_cutoff, is_fk_violation, sql_now};
+use crate::persistence::shared::clients::{
+    ACTIVE_DAY, ACTIVE_WEEK, HOSTNAME_MAX_AGE, HOSTNAME_SEEN_WITHIN, MAC_MAX_AGE, MAC_SEEN_WITHIN,
+    MDNS_NAME_HOLDS_FOR,
+};
+use crate::persistence::shared::db_err;
+use crate::persistence::shared::mappers::row_to_client;
+use crate::persistence::shared::write_errors;
+use crate::persistence::sqlite::{ago, hours_ago_cutoff, sql_now};
 use async_trait::async_trait;
+use chrono::TimeDelta;
 use ferrous_dns_application::ports::ClientRepository;
 use ferrous_dns_domain::{
     config::DatabaseConfig, Client, ClientStats, DomainError, HostnameSource,
@@ -181,12 +189,16 @@ impl ClientRepository for SqliteClientRepository {
             HostnameSource::Ptr => UPDATE_HOSTNAME_FROM_PTR,
         };
 
-        sqlx::query(query)
+        let mut update = sqlx::query(query)
             .bind(&hostname)
             .bind(source.as_str())
             .bind(&now)
             .bind(&now)
-            .bind(ip_address.to_string())
+            .bind(ip_address.to_string());
+        if source == HostnameSource::Ptr {
+            update = update.bind(ago(MDNS_NAME_HOLDS_FOR));
+        }
+        update
             .execute(&self.pool)
             .await
             .map_err(db_err("Failed to update hostname"))?;
@@ -213,7 +225,7 @@ impl ClientRepository for SqliteClientRepository {
         limit: u32,
         offset: u32,
     ) -> Result<(Vec<Client>, u64), DomainError> {
-        let cutoff = active_days.map(|days| format!("-{days} days"));
+        let cutoff = active_days.map(|days| ago(TimeDelta::days(i64::from(days))));
         let (select, count) = match cutoff {
             Some(ref cutoff) => (
                 sqlx::query_as::<_, ClientRow>(CLIENT_SELECT_ACTIVE).bind(cutoff.clone()),
@@ -246,12 +258,14 @@ impl ClientRepository for SqliteClientRepository {
         let row = sqlx::query_as::<_, (i64, i64, i64, i64, i64)>(
             "SELECT
                 COUNT(*) as total,
-                COUNT(CASE WHEN last_seen > datetime('now', '-1 day') THEN 1 END) as active_24h,
-                COUNT(CASE WHEN last_seen > datetime('now', '-7 days') THEN 1 END) as active_7d,
+                COUNT(CASE WHEN last_seen > ? THEN 1 END) as active_24h,
+                COUNT(CASE WHEN last_seen > ? THEN 1 END) as active_7d,
                 COUNT(CASE WHEN mac_address IS NOT NULL THEN 1 END) as with_mac,
                 COUNT(CASE WHEN hostname IS NOT NULL THEN 1 END) as with_hostname
              FROM clients",
         )
+        .bind(ago(ACTIVE_DAY))
+        .bind(ago(ACTIVE_WEEK))
         .fetch_one(&self.pool)
         .await
         .map_err(db_err("Failed to fetch client stats"))?;
@@ -278,8 +292,8 @@ impl ClientRepository for SqliteClientRepository {
 
     #[instrument(skip(self))]
     async fn delete_older_than(&self, days: u32) -> Result<u64, DomainError> {
-        let result = sqlx::query("DELETE FROM clients WHERE last_seen < datetime('now', ?)")
-            .bind(format!("-{days} days"))
+        let result = sqlx::query("DELETE FROM clients WHERE last_seen < ?")
+            .bind(ago(TimeDelta::days(i64::from(days))))
             .execute(&self.pool)
             .await
             .map_err(db_err("Failed to delete old clients"))?;
@@ -290,6 +304,8 @@ impl ClientRepository for SqliteClientRepository {
     #[instrument(skip(self))]
     async fn get_needs_mac_update(&self, limit: u32) -> Result<Vec<Client>, DomainError> {
         let rows = sqlx::query_as::<_, ClientRow>(CLIENT_SELECT_NEEDS_MAC_UPDATE)
+            .bind(ago(MAC_MAX_AGE))
+            .bind(ago(MAC_SEEN_WITHIN))
             .bind(i64::from(limit))
             .fetch_all(&self.pool)
             .await
@@ -301,6 +317,9 @@ impl ClientRepository for SqliteClientRepository {
     #[instrument(skip(self))]
     async fn get_needs_hostname_update(&self, limit: u32) -> Result<Vec<Client>, DomainError> {
         let rows = sqlx::query_as::<_, ClientRow>(CLIENT_SELECT_NEEDS_HOSTNAME_UPDATE)
+            .bind(ago(HOSTNAME_MAX_AGE))
+            .bind(ago(MDNS_NAME_HOLDS_FOR))
+            .bind(ago(HOSTNAME_SEEN_WITHIN))
             .bind(i64::from(limit))
             .fetch_all(&self.pool)
             .await
@@ -342,13 +361,10 @@ impl ClientRepository for SqliteClientRepository {
         .bind(client_id)
         .execute(&self.pool)
         .await
-        .map_err(|e| {
-            if is_fk_violation(&e) {
-                DomainError::GroupNotFound(group_id)
-            } else {
-                db_err("Failed to assign client to group")(e)
-            }
-        })?;
+        .map_err(write_errors::group_member(
+            "Failed to assign client to group",
+            group_id,
+        ))?;
 
         if result.rows_affected() == 0 {
             return Err(DomainError::NotFound(format!(

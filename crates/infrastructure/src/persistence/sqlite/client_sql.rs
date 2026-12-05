@@ -1,19 +1,8 @@
-use ferrous_dns_domain::Client;
-use std::sync::Arc;
+//! The `clients` SQL that the client and group repositories share.
 
-pub(crate) type ClientRow = (
-    i64,
-    String,
-    Option<String>,
-    Option<String>,
-    String,
-    String,
-    i64,
-    Option<i64>,
-    Option<i64>,
-    Option<i64>,
-    Option<String>,
-);
+use crate::persistence::shared::mappers;
+
+pub(crate) type ClientRow = mappers::ClientRow<String>;
 
 macro_rules! client_select {
     ($($tail:tt)*) => {
@@ -45,38 +34,36 @@ pub(crate) const CLIENT_SELECT_ALL: &str =
 
 pub(crate) const CLIENT_COUNT_ALL: &str = "SELECT COUNT(*) FROM clients";
 
-pub(crate) const CLIENT_SELECT_ACTIVE: &str = client_select!(
-    " WHERE last_seen > datetime('now', ?) ORDER BY last_seen DESC, id DESC LIMIT ? OFFSET ?"
-);
+pub(crate) const CLIENT_SELECT_ACTIVE: &str =
+    client_select!(" WHERE last_seen > ? ORDER BY last_seen DESC, id DESC LIMIT ? OFFSET ?");
 
 /// Counts the rows [`CLIENT_SELECT_ACTIVE`] pages through.
-pub(crate) const CLIENT_COUNT_ACTIVE: &str =
-    "SELECT COUNT(*) FROM clients WHERE last_seen > datetime('now', ?)";
+pub(crate) const CLIENT_COUNT_ACTIVE: &str = "SELECT COUNT(*) FROM clients WHERE last_seen > ?";
 
+/// Binds the MAC's and the last-seen cutoff (`shared::clients`), then the limit.
 pub(crate) const CLIENT_SELECT_NEEDS_MAC_UPDATE: &str = client_select!(
-    " WHERE (last_mac_update IS NULL
-                         OR last_mac_update < datetime('now', '-5 minutes'))
-     AND last_seen > datetime('now', '-1 day')
+    " WHERE (last_mac_update IS NULL OR last_mac_update < ?)
+     AND last_seen > ?
      ORDER BY last_seen DESC LIMIT ?"
 );
 
-/// Clients whose name the PTR sync may replace: never one named by hand, and
-/// one named over mDNS only once the device has gone a day without
-/// announcing it again.
+/// Clients whose name the PTR sync may replace: never one named by hand, and one
+/// named over mDNS only once its announcement is older than the bound cutoff.
 macro_rules! ptr_may_rename {
     () => {
         "(hostname_source IS NULL OR hostname_source = 'ptr'
-          OR (hostname_source = 'mdns' AND last_hostname_update < datetime('now', '-1 day')))"
+          OR (hostname_source = 'mdns' AND last_hostname_update < ?))"
     };
 }
 
+/// Binds the hostname's, the mDNS name's and the last-seen cutoff
+/// (`shared::clients`), then the limit.
 pub(crate) const CLIENT_SELECT_NEEDS_HOSTNAME_UPDATE: &str = client_select!(
-    " WHERE (last_hostname_update IS NULL
-                         OR last_hostname_update < datetime('now', '-1 hour'))
+    " WHERE (last_hostname_update IS NULL OR last_hostname_update < ?)
      AND ",
     ptr_may_rename!(),
     "
-     AND last_seen > datetime('now', '-7 days')
+     AND last_seen > ?
      ORDER BY last_seen DESC LIMIT ?"
 );
 
@@ -100,34 +87,5 @@ pub(crate) const UPDATE_HOSTNAME: &str = update_hostname!();
 pub(crate) const UPDATE_HOSTNAME_UNLESS_MANUAL: &str =
     update_hostname!(" AND (hostname_source IS NULL OR hostname_source <> 'manual')");
 
+/// Binds the mDNS name's cutoff last.
 pub(crate) const UPDATE_HOSTNAME_FROM_PTR: &str = update_hostname!(" AND ", ptr_may_rename!());
-
-pub(crate) fn row_to_client(row: ClientRow) -> Option<Client> {
-    let (
-        id,
-        ip,
-        mac,
-        hostname,
-        first_seen,
-        last_seen,
-        query_count,
-        last_mac_update,
-        last_hostname_update,
-        group_id,
-        comment,
-    ) = row;
-
-    Some(Client {
-        id: Some(id),
-        ip_address: ip.parse().ok()?,
-        mac_address: mac.map(|s| Arc::from(s.as_str())),
-        hostname: hostname.map(|s| Arc::from(s.as_str())),
-        first_seen: Some(first_seen),
-        last_seen: Some(last_seen),
-        query_count: query_count as u64,
-        last_mac_update,
-        last_hostname_update,
-        group_id,
-        comment: comment.map(|s| Arc::from(s.as_str())),
-    })
-}
