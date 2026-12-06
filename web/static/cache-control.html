@@ -121,6 +121,15 @@
         </div>
     </div>
     <div class="card table-card" style="overflow-x:auto">
+        <div class="card-header" style="align-items:center">
+            <h2 class="card-title">
+                Cached Entries (<span x-text="recordsTotal.toLocaleString('en-US')"></span>)
+            </h2>
+            <button type="button" class="btn btn-danger-soft" :disabled="flushing" @click="flushCache()"
+                    title="Remove every cached answer; local DNS records stay">
+                <i data-lucide="trash-2"></i> Flush cache
+            </button>
+        </div>
         <table class="table-dense">
             <thead>
             <tr>
