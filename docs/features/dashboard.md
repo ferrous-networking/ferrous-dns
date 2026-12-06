@@ -129,9 +129,12 @@ is otherwise only written to the log.
 - Sort by clicking any column header (repeat click reverses the direction)
 - Paginated listing with a configurable page size
 - **Remove** — drop an individual entry from the cache
+- **Flush cache** — drop every cached answer at once, after a confirmation; local DNS records stay and keep answering. Also available as [`POST /ferrous/api/v1/cache/flush`](../api.md#flush-cache)
 - On narrower windows the refresh count, hit count, answer, then type columns are hidden in turn, so the domain name stays readable
 
-![Cache Control — cached entries with insertion time, domain, type, answer, remaining TTL, hit count and a per-entry Remove action](../assets/dashboard/dashboard-cache-control.png)
+![Cache Control — the Cached Entries card with a Flush cache button above the table of cached entries, showing insertion time, domain, type, answer, remaining TTL, hit and refresh counts and a per-entry Remove action](../assets/dashboard/dashboard-cache-control.png)
+
+![Cache Control after a flush — only the two local DNS records remain in the table, and a notice reports 48 entries removed and 2 local records kept](../assets/dashboard/dashboard-cache-control-flush.png)
 
 ### Settings
 
