@@ -6,7 +6,7 @@
 //! a flush is not lost. The counters stay monotonic since start, as `/metrics`
 //! exports them.
 
-use ferrous_dns_application::ports::DnsCachePort;
+use ferrous_dns_application::ports::{CacheFlushSummary, DnsCachePort};
 use ferrous_dns_domain::RecordType;
 use ferrous_dns_infrastructure::dns::cache::coarse_clock;
 use ferrous_dns_infrastructure::dns::{
@@ -130,6 +130,49 @@ fn test_flush_empties_every_view_and_the_negative_cache() {
     assert!(DnsCacheAccess::get(&cache, "corp.test", &RecordType::A, 3).is_none());
     assert!(DnsCacheAccess::get(&cache, "nx.test", &RecordType::A, 0).is_none());
     assert!(answers_locally(&cache, "nas.home.lan"));
+}
+
+#[test]
+fn test_flush_reports_what_it_removed_and_kept() {
+    let cache = make_cache(100);
+    cache.insert_permanent("nas.home.lan", RecordType::A, make_ip_data("10.0.0.5"), 300);
+    cache.insert(
+        "a.test",
+        RecordType::A,
+        make_ip_data("192.0.2.1"),
+        300,
+        None,
+    );
+    DnsCacheAccess::insert(
+        &cache,
+        BorrowedKey::new("corp.test", RecordType::A).in_view(3),
+        make_ip_data("10.1.1.1"),
+        300,
+        None,
+        false,
+    );
+    cache.insert(
+        "nx.test",
+        RecordType::A,
+        CachedData::NegativeResponse,
+        300,
+        None,
+    );
+
+    assert_eq!(
+        cache.clear(),
+        CacheFlushSummary {
+            removed: 3,
+            local_records_kept: 1,
+        }
+    );
+    assert_eq!(
+        cache.clear(),
+        CacheFlushSummary {
+            removed: 0,
+            local_records_kept: 1,
+        }
+    );
 }
 
 /// A reader sweeps every local name while flushes run back to back. Each

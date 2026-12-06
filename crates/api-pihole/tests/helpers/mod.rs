@@ -11,8 +11,8 @@ use ferrous_dns_api_pihole::state::{
 };
 use ferrous_dns_api_pihole::{create_pihole_router_with_openapi, PiholeAppState};
 use ferrous_dns_application::ports::{
-    BlockFilterEnginePort, CacheEntryPage, CacheEntryQuery, CacheMetricsSnapshot, CacheOverview,
-    DnsCachePort, FilterDecision, MalwareExemptionPort,
+    BlockFilterEnginePort, CacheEntryPage, CacheEntryQuery, CacheFlushSummary,
+    CacheMetricsSnapshot, CacheOverview, DnsCachePort, FilterDecision, MalwareExemptionPort,
 };
 use ferrous_dns_application::use_cases::{
     BulkCreateManagedDomainsUseCase, CleanupOldQueryLogsUseCase, CreateBlocklistSourceUseCase,
@@ -75,8 +75,12 @@ pub const STUB_CACHE_INSERTIONS: u64 = 42;
 pub const STUB_CACHE_EVICTIONS: u64 = 7;
 pub const STUB_CACHE_EXPIRED: u64 = 3;
 
-/// A cache that holds nothing and reports the `STUB_CACHE_*` counters.
-struct StubDnsCache;
+/// A cache that holds nothing, reports the `STUB_CACHE_*` counters and
+/// counts its flushes.
+#[derive(Default)]
+struct StubDnsCache {
+    flushes: Arc<AtomicUsize>,
+}
 
 impl DnsCachePort for StubDnsCache {
     fn cache_size(&self) -> usize {
@@ -128,6 +132,11 @@ impl DnsCachePort for StubDnsCache {
 
     fn cache_overview(&self, _top: usize, _expiring_within_secs: u64) -> CacheOverview {
         CacheOverview::default()
+    }
+
+    fn flush(&self) -> CacheFlushSummary {
+        self.flushes.fetch_add(1, Ordering::SeqCst);
+        CacheFlushSummary::default()
     }
 }
 
@@ -681,7 +690,7 @@ async fn build_pihole_state(
                 .checked_sub(PROCESS_AGE)
                 .expect("monotonic clock is older than PROCESS_AGE"),
             https_port: 0,
-            dns_cache: Arc::new(StubDnsCache),
+            dns_cache: Arc::new(StubDnsCache::default()),
         },
         auth: auth::build_auth_state(totp_enrolled).await,
     }
@@ -701,6 +710,18 @@ pub async fn create_pihole_test_app_counting_reloads(
     let reloads = Arc::new(AtomicUsize::new(0));
     let state = build_pihole_state(pool, false, false, reloads.clone()).await;
     (create_pihole_router_with_openapi(state).0, reloads)
+}
+
+/// [`create_pihole_test_app`], and a count of the DNS cache flushes.
+pub async fn create_pihole_test_app_counting_flushes(
+    pool: sqlx::SqlitePool,
+) -> (Router, Arc<AtomicUsize>) {
+    let flushes = Arc::new(AtomicUsize::new(0));
+    let mut state = build_pihole_state(pool, false, false, Arc::default()).await;
+    state.system.dns_cache = Arc::new(StubDnsCache {
+        flushes: flushes.clone(),
+    });
+    (create_pihole_router_with_openapi(state).0, flushes)
 }
 
 /// [`create_pihole_test_app`] with `configure` applied to its live config.

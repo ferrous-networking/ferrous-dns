@@ -107,9 +107,10 @@ impl<K: Eq + Hash, V, S: BuildHasher + Clone> CountedDashMap<K, V, S> {
         removed
     }
 
-    pub fn clear(&self) {
+    /// Returns how many entries it removed.
+    pub fn clear(&self) -> usize {
         // Not `DashMap::clear`: its removals would go uncounted.
-        self.retain(|_, _| false);
+        self.retain(|_, _| false)
     }
 
     /// Makes room for one insert once the map holds `max` entries: drops the
