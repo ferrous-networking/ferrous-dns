@@ -496,14 +496,9 @@ impl DnsCache {
         true
     }
 
-    /// Drops every cached answer, positive and negative, in every view.
-    ///
-    /// Permanent entries are configuration, not cached upstream answers: local
-    /// DNS records live here and nothing reloads them. They are kept in place,
-    /// so none is missing for an instant and a Local DNS edit made during the
-    /// flush is not lost. The bloom keeps its bits, since a stale one only
-    /// costs an L2 probe until the next rotations, and the counters keep
-    /// counting since start.
+    /// Drops every cached answer, positive and negative, in every view. Local
+    /// DNS records stay in place, so none goes missing mid-flush; the bloom and
+    /// the counters are left as they are.
     pub fn clear(&self) -> CacheFlushSummary {
         let mut removed = 0;
         let mut local_records_kept = 0;
