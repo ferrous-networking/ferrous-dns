@@ -10,6 +10,7 @@ use super::{CacheMetrics, CachedData, CachedDnssecStatus, CachedRecord};
 use compact_str::CompactString;
 use dashmap::mapref::one::RefMut;
 use dashmap::DashMap;
+use ferrous_dns_application::ports::CacheFlushSummary;
 use ferrous_dns_domain::RecordType;
 use rustc_hash::FxBuildHasher;
 use smallvec::SmallVec;
@@ -495,45 +496,34 @@ impl DnsCache {
         true
     }
 
-    pub fn clear(&self) {
-        // Permanent entries are configuration, not cached upstream answers:
-        // local DNS records live here and nothing reloads them, so dropping them
-        // would leave every one of them unanswerable until the next restart.
-        let mut preserved = Vec::new();
-        for types in self.permanent_records.iter() {
-            for &record_type in types.value() {
-                let key = CacheKey {
-                    domain: types.key().clone(),
-                    record_type,
-                    view: 0,
-                };
-                if let Some(record) = self.cache.get(&key) {
-                    preserved.push((key, record.data.clone(), record.ttl));
-                }
+    /// Drops every cached answer, positive and negative, in every view. Local
+    /// DNS records stay in place, so none goes missing mid-flush; the bloom and
+    /// the counters are left as they are.
+    pub fn clear(&self) -> CacheFlushSummary {
+        let mut removed = 0;
+        let mut local_records_kept = 0;
+        self.cache.retain(|_, record| {
+            let is_permanent = record.is_permanent();
+            if is_permanent {
+                local_records_kept += 1;
+            } else {
+                removed += 1;
             }
-        }
-
-        self.cache.clear();
-        self.bloom.clear();
-        self.negative.clear();
-        self.permanent_records.clear();
+            is_permanent
+        });
+        removed += self.negative.clear();
+        // After the removal, so no thread promotes a removed entry again.
         l1_clear();
-        self.metrics.hits.store(0, AtomicOrdering::Relaxed);
-        self.metrics.misses.store(0, AtomicOrdering::Relaxed);
-        self.metrics.evictions.store(0, AtomicOrdering::Relaxed);
-
-        let restored = preserved.len();
-        for (key, data, ttl) in preserved {
-            self.bloom.set(&key);
-            let _owner = self.claim_permanent(&key.domain, key.record_type);
-            let record = CachedRecord::permanent(data, ttl, key.record_type);
-            self.cache.insert(key, record);
-        }
 
         info!(
-            restored,
-            "Cache cleared (L1 generation bumped for cross-thread invalidation)"
+            removed,
+            local_records_kept,
+            "Cache flushed (L1 generation bumped for cross-thread invalidation)"
         );
+        CacheFlushSummary {
+            removed,
+            local_records_kept,
+        }
     }
 
     /// Registers `record_type` as permanent at `domain` and keeps the name's
@@ -1053,6 +1043,10 @@ impl ferrous_dns_application::ports::DnsCachePort for DnsCache {
         expiring_within_secs: u64,
     ) -> ferrous_dns_application::ports::CacheOverview {
         DnsCache::overview(self, top, expiring_within_secs)
+    }
+
+    fn flush(&self) -> CacheFlushSummary {
+        self.clear()
     }
 }
 

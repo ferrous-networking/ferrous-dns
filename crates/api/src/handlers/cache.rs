@@ -1,8 +1,8 @@
 use crate::{
     dto::{
-        CacheEntriesQuery, CacheEntryResponse, CacheMetricsResponse, CacheOverviewResponse,
-        CacheStatsQuery, CacheStatsResponse, CacheTopRefreshedResponse, DeleteCacheEntryQuery,
-        PaginatedCacheEntries,
+        CacheEntriesQuery, CacheEntryResponse, CacheFlushResponse, CacheMetricsResponse,
+        CacheOverviewResponse, CacheStatsQuery, CacheStatsResponse, CacheTopRefreshedResponse,
+        DeleteCacheEntryQuery, PaginatedCacheEntries,
     },
     errors::ApiError,
     state::AppState,
@@ -249,6 +249,32 @@ pub async fn delete_cache_entry(
     debug!(domain = %params.domain, record_type = %record_type, group_id = ?params.group_id, "Cache entry removed");
 
     Ok(StatusCode::NO_CONTENT)
+}
+
+#[utoipa::path(
+    post,
+    path = "/cache/flush",
+    tag = "cache",
+    responses(
+        (status = 200, description = "Every cached answer removed; local DNS records kept", body = CacheFlushResponse),
+        (status = 500, description = "Internal error"),
+    ),
+    security(("session_cookie" = []), ("api_key" = [])),
+)]
+#[instrument(skip(state), name = "api_flush_cache")]
+pub async fn flush_cache(
+    State(state): State<AppState>,
+) -> Result<Json<CacheFlushResponse>, ApiError> {
+    let cache = state.dns.cache.clone();
+    // One pass over the whole cache: kept off the async workers.
+    let summary = tokio::task::spawn_blocking(move || cache.flush())
+        .await
+        .map_err(|e| DomainError::IoError(format!("Task join error: {e}")))?;
+
+    Ok(Json(CacheFlushResponse {
+        removed: summary.removed,
+        local_records_kept: summary.local_records_kept,
+    }))
 }
 
 fn to_entry_response(entry: &CacheEntrySnapshot) -> CacheEntryResponse {

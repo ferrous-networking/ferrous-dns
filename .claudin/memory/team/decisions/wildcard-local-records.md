@@ -7,6 +7,8 @@ impact: structural
 paths: crates/infrastructure/src/dns/resolver/local_wildcard.rs
 ---
 
+**Superseded in part (2026-12-06)** by [[cache-flush]]: bug 1's `clear` no longer collects and restores permanent entries. It became the flush behind `POST /cache/flush` and removes around them in place.
+
 Local DNS records (`[[dns.local_records]]`) are the feature users call "DNS
 rewrites". Before PR #224 (2026-09-10, closing #223) a `hostname = "*"` was
 accepted at every layer, written to `ferrous-dns.toml`, and installed as a

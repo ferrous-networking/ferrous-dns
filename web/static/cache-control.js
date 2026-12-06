@@ -12,6 +12,7 @@
             sortOrder: 'desc',
             autoRefresh: false,
             removing: null,
+            flushing: false,
             stats: {queries_total: 0},
             _ctrl: {},
             _pollId: null,
@@ -161,6 +162,29 @@
                     showToast(`Network error: ${e.message}`, 'error');
                 } finally {
                     this.removing = null;
+                }
+            },
+
+            async flushCache() {
+                if (!confirm("Flush the DNS cache? Every cached answer is dropped and clients' next queries go upstream. Local DNS records stay.")) return;
+                this.flushing = true;
+                try {
+                    const res = await apiFetch(`${API_BASE}/cache/flush`, {method: 'POST'});
+                    if (res.ok) {
+                        const result = await res.json();
+                        const removed = result.removed.toLocaleString('en-US');
+                        const kept = result.local_records_kept;
+                        showToast(`Cache flushed: ${removed} entries removed, ${kept} local record${kept === 1 ? '' : 's'} kept.`);
+                        this.currentPage = 1;
+                        await this.loadEntries();
+                    } else {
+                        console.error('Failed to flush the cache:', await res.text());
+                        showToast('Failed to flush the cache.', 'error');
+                    }
+                } catch (e) {
+                    showToast(`Network error: ${e.message}`, 'error');
+                } finally {
+                    this.flushing = false;
                 }
             }
         };

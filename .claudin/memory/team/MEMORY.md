@@ -54,6 +54,7 @@ Shared memories for the ferrous-dns team (one file per fact, with `name`/`descri
 - [Web UI shared components](decisions/web-ui-shared-components.md) — 11-14: one component set in shared.css + showToast; h2 24px, 24px cards, .table/.table-dense, pills, switches, no alert()
 - [Database backends: SQLite + PostgreSQL](decisions/database-backends.md) — #311: two adapter sets behind the ports, native PG types, password env only, copy-database subcommand
 - [Bulk add of managed domains](decisions/managed-domains-bulk-add.md) — #353 (#394, 7454d9e2, v1.0.0): one write + one rebuild, partial apply, "<domain> (<action>)" name; compat exact goes through it
+- [Cache flush](decisions/cache-flush.md) — #422: POST /cache/flush, the button and Pi-hole restartdns flush in place (retain), keep local records + counters, not DNSSEC keys
 
 ## Bugs
 

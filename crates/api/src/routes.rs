@@ -32,6 +32,7 @@ pub fn create_api_router_with_openapi(state: AppState) -> (Router, utoipa::opena
             handlers::cache::get_cache_entries,
             handlers::cache::delete_cache_entry
         ))
+        .routes(routes!(handlers::cache::flush_cache))
         .routes(routes!(
             handlers::config::get::get_config,
             handlers::config::update::update_config

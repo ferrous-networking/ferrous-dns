@@ -47,9 +47,9 @@ pub use blocklist_source::{
     BlocklistSourceResponse, CreateBlocklistSourceRequest, UpdateBlocklistSourceRequest,
 };
 pub use cache::{
-    CacheEntriesQuery, CacheEntryResponse, CacheMetricsResponse, CacheOverviewResponse,
-    CacheStatsQuery, CacheStatsResponse, CacheTopRefreshedResponse, DeleteCacheEntryQuery,
-    PaginatedCacheEntries,
+    CacheEntriesQuery, CacheEntryResponse, CacheFlushResponse, CacheMetricsResponse,
+    CacheOverviewResponse, CacheStatsQuery, CacheStatsResponse, CacheTopRefreshedResponse,
+    DeleteCacheEntryQuery, PaginatedCacheEntries,
 };
 pub use client::{
     ClientResponse, ClientStatsResponse, ClientsQuery, PaginatedClients, UpdateClientRequest,

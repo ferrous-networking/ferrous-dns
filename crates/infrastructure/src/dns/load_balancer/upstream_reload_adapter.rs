@@ -4,7 +4,7 @@ use async_trait::async_trait;
 use ferrous_dns_application::ports::UpstreamReloadPort;
 use ferrous_dns_domain::{DomainError, UpstreamPool};
 use std::sync::Arc;
-use tracing::info;
+use tracing::{info, warn};
 
 /// Applies upstream pool changes to the live resolver(s) without a restart.
 ///
@@ -55,8 +55,15 @@ impl UpstreamReloadPort for UpstreamReloadAdapter {
             pm.apply(p);
         }
         if let (true, Some(cache)) = (routing_changed, &self.cache) {
-            cache.clear();
-            info!("Conditional pool routing changed: DNS cache cleared");
+            let cache = Arc::clone(cache);
+            // One pass over the whole cache: kept off the async workers. The
+            // pools are live by now, so a failed flush is logged, not returned.
+            match tokio::task::spawn_blocking(move || cache.clear()).await {
+                Ok(_) => info!("Conditional pool routing changed: DNS cache cleared"),
+                Err(e) => {
+                    warn!(error = %e, "Conditional pool routing changed; DNS cache flush failed")
+                }
+            }
         }
         Ok(())
     }

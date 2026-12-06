@@ -164,6 +164,16 @@ pub struct CacheOverview {
     pub expiring_soon: usize,
 }
 
+/// What a flush of the whole cache removed and kept.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct CacheFlushSummary {
+    /// Cached answers removed, in every view: the ones the listing shows,
+    /// upstream NXDOMAIN and NODATA included, and the negative cache's.
+    pub removed: usize,
+    /// Local DNS records kept: configuration, which nothing would reload.
+    pub local_records_kept: usize,
+}
+
 /// Port for DNS cache operations exposed to the API layer.
 pub trait DnsCachePort: Send + Sync {
     fn cache_size(&self) -> usize;
@@ -186,4 +196,7 @@ pub trait DnsCachePort: Send + Sync {
     /// The `top` most renewed entries and how many entries expire within
     /// `expiring_within_secs`, in one pass that copies only the top entries.
     fn cache_overview(&self, top: usize, expiring_within_secs: u64) -> CacheOverview;
+    /// Drops every cached answer, in every view, and keeps the local DNS
+    /// records. One pass over the whole cache: call it off the async runtime.
+    fn flush(&self) -> CacheFlushSummary;
 }

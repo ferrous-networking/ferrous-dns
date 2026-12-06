@@ -124,8 +124,9 @@ impl NegativeDnsCache {
         self.cache.remove(&key);
     }
 
-    pub fn clear(&self) {
-        self.cache.clear();
+    /// Returns how many entries it removed.
+    pub fn clear(&self) -> usize {
+        self.cache.clear()
     }
 
     /// Whether `key` is held, expired or not.

@@ -11,29 +11,30 @@ use ferrous_dns_api_pihole::state::{
 };
 use ferrous_dns_api_pihole::{create_pihole_router_with_openapi, PiholeAppState};
 use ferrous_dns_application::ports::{
-    BlockFilterEnginePort, CacheEntryPage, CacheEntryQuery, CacheMetricsSnapshot, CacheOverview,
-    DnsCachePort, FilterDecision, MalwareExemptionPort,
+    BlockFilterEnginePort, CacheEntryPage, CacheEntryQuery, CacheFlushSummary,
+    CacheMetricsSnapshot, CacheOverview, ConfigFilePersistence, DnsCachePort, FilterDecision,
+    MalwareExemptionPort, UpstreamReloadPort,
 };
 use ferrous_dns_application::use_cases::{
-    BulkCreateManagedDomainsUseCase, CleanupOldQueryLogsUseCase, CreateBlocklistSourceUseCase,
-    CreateClientSubnetUseCase, CreateGroupUseCase, CreateManualClientUseCase,
-    CreateRegexFilterUseCase, CreateWhitelistSourceUseCase, DeleteBlocklistSourceUseCase,
-    DeleteClientSubnetUseCase, DeleteClientUseCase, DeleteGroupUseCase, DeleteManagedDomainUseCase,
-    DeleteRegexFilterUseCase, DeleteWhitelistSourceUseCase, GetBlocklistSourcesUseCase,
-    GetClientActivityUseCase, GetClientSubnetsUseCase, GetClientsUseCase,
-    GetDatabaseLocationUseCase, GetGroupsUseCase, GetManagedDomainsUseCase,
-    GetQueryLogStorageUseCase, GetQueryRateUseCase, GetQueryStatsUseCase, GetRecentQueriesUseCase,
-    GetRegexFiltersUseCase, GetTimelineUseCase, GetTopAllowedDomainsUseCase,
-    GetTopBlockedClientsUseCase, GetTopBlockedDomainsUseCase, GetTopClientsUseCase,
-    GetUniqueDomainsUseCase, GetWhitelistSourcesUseCase, SetClientCommentUseCase,
-    UpdateBlocklistSourceUseCase, UpdateClientSubnetUseCase, UpdateClientUseCase,
-    UpdateGroupUseCase, UpdateManagedDomainUseCase, UpdateRegexFilterUseCase,
+    BulkCreateManagedDomainsUseCase, CleanupOldQueryLogsUseCase, ConfigOverrides,
+    CreateBlocklistSourceUseCase, CreateClientSubnetUseCase, CreateGroupUseCase,
+    CreateManualClientUseCase, CreateRegexFilterUseCase, CreateWhitelistSourceUseCase,
+    DeleteBlocklistSourceUseCase, DeleteClientSubnetUseCase, DeleteClientUseCase,
+    DeleteGroupUseCase, DeleteManagedDomainUseCase, DeleteRegexFilterUseCase,
+    DeleteWhitelistSourceUseCase, GetBlocklistSourcesUseCase, GetClientActivityUseCase,
+    GetClientSubnetsUseCase, GetClientsUseCase, GetDatabaseLocationUseCase, GetGroupsUseCase,
+    GetManagedDomainsUseCase, GetQueryLogStorageUseCase, GetQueryRateUseCase, GetQueryStatsUseCase,
+    GetRecentQueriesUseCase, GetRegexFiltersUseCase, GetTimelineUseCase,
+    GetTopAllowedDomainsUseCase, GetTopBlockedClientsUseCase, GetTopBlockedDomainsUseCase,
+    GetTopClientsUseCase, GetUniqueDomainsUseCase, GetWhitelistSourcesUseCase, ReloadConfigUseCase,
+    SetClientCommentUseCase, UpdateBlocklistSourceUseCase, UpdateClientSubnetUseCase,
+    UpdateClientUseCase, UpdateGroupUseCase, UpdateManagedDomainUseCase, UpdateRegexFilterUseCase,
     UpdateWhitelistSourceUseCase,
 };
 use ferrous_dns_domain::config::DatabaseConfig;
 use ferrous_dns_domain::{
     AllowMatch, AllowMatchKind, BlockMatch, BlockMatchKind, BlockSource, Config, DomainError,
-    FilterExplanation, MatchType,
+    FilterExplanation, MatchType, UpstreamPool,
 };
 use ferrous_dns_infrastructure::persistence::sqlite::{
     blocklist_source_repository::SqliteBlocklistSourceRepository,
@@ -75,8 +76,12 @@ pub const STUB_CACHE_INSERTIONS: u64 = 42;
 pub const STUB_CACHE_EVICTIONS: u64 = 7;
 pub const STUB_CACHE_EXPIRED: u64 = 3;
 
-/// A cache that holds nothing and reports the `STUB_CACHE_*` counters.
-struct StubDnsCache;
+/// A cache that holds nothing, reports the `STUB_CACHE_*` counters and
+/// counts its flushes.
+#[derive(Default)]
+struct StubDnsCache {
+    flushes: Arc<AtomicUsize>,
+}
 
 impl DnsCachePort for StubDnsCache {
     fn cache_size(&self) -> usize {
@@ -128,6 +133,41 @@ impl DnsCachePort for StubDnsCache {
 
     fn cache_overview(&self, _top: usize, _expiring_within_secs: u64) -> CacheOverview {
         CacheOverview::default()
+    }
+
+    fn flush(&self) -> CacheFlushSummary {
+        self.flushes.fetch_add(1, Ordering::SeqCst);
+        CacheFlushSummary::default()
+    }
+}
+
+/// A config file that loads `config`, or fails to when it is `None`, and
+/// notes how many cache flushes had run when it was read.
+struct StubConfigFile {
+    config: Option<Config>,
+    flushes: Arc<AtomicUsize>,
+    flushes_at_load: Arc<std::sync::Mutex<Option<usize>>>,
+}
+
+impl ConfigFilePersistence for StubConfigFile {
+    fn load_config_from_file(&self, _path: &str) -> Result<Config, DomainError> {
+        *self.flushes_at_load.lock().unwrap() = Some(self.flushes.load(Ordering::SeqCst));
+        self.config
+            .clone()
+            .ok_or_else(|| DomainError::ConfigError("config file unreadable".to_string()))
+    }
+
+    fn save_config_to_file(&self, _config: &Config, _path: &str) -> Result<(), DomainError> {
+        Ok(())
+    }
+}
+
+struct NoopUpstreamReload;
+
+#[async_trait]
+impl UpstreamReloadPort for NoopUpstreamReload {
+    async fn reload_pools(&self, _pools: Vec<UpstreamPool>) -> Result<(), DomainError> {
+        Ok(())
     }
 }
 
@@ -681,7 +721,7 @@ async fn build_pihole_state(
                 .checked_sub(PROCESS_AGE)
                 .expect("monotonic clock is older than PROCESS_AGE"),
             https_port: 0,
-            dns_cache: Arc::new(StubDnsCache),
+            dns_cache: Arc::new(StubDnsCache::default()),
         },
         auth: auth::build_auth_state(totp_enrolled).await,
     }
@@ -701,6 +741,56 @@ pub async fn create_pihole_test_app_counting_reloads(
     let reloads = Arc::new(AtomicUsize::new(0));
     let state = build_pihole_state(pool, false, false, reloads.clone()).await;
     (create_pihole_router_with_openapi(state).0, reloads)
+}
+
+/// [`create_pihole_test_app`], and a count of the DNS cache flushes.
+pub async fn create_pihole_test_app_counting_flushes(
+    pool: sqlx::SqlitePool,
+) -> (Router, Arc<AtomicUsize>) {
+    let flushes = Arc::new(AtomicUsize::new(0));
+    let mut state = build_pihole_state(pool, false, false, Arc::default()).await;
+    state.system.dns_cache = Arc::new(StubDnsCache {
+        flushes: flushes.clone(),
+    });
+    (create_pihole_router_with_openapi(state).0, flushes)
+}
+
+/// [`create_pihole_test_app_counting_flushes`] whose `restartdns` reloads a
+/// config file, one that fails to load unless `file_loads`. Also returns how
+/// many flushes had run when the file was read (`None` until it is).
+pub async fn create_pihole_test_app_reloading(
+    pool: sqlx::SqlitePool,
+    file_loads: bool,
+) -> (
+    Router,
+    Arc<AtomicUsize>,
+    Arc<std::sync::Mutex<Option<usize>>>,
+) {
+    let flushes = Arc::new(AtomicUsize::new(0));
+    let flushes_at_load = Arc::new(std::sync::Mutex::new(None));
+    let mut state = build_pihole_state(pool, false, false, Arc::default()).await;
+    let config = state.system.config.clone();
+    let file = StubConfigFile {
+        config: file_loads.then_some(config.read().await.clone()),
+        flushes: flushes.clone(),
+        flushes_at_load: flushes_at_load.clone(),
+    };
+    state.system.reload_config = Some(Arc::new(ReloadConfigUseCase::new(
+        config,
+        Arc::new(tokio::sync::Mutex::new(())),
+        Arc::new(file),
+        Arc::from("ferrous-dns.toml"),
+        Arc::new(NoopUpstreamReload),
+        ConfigOverrides::default(),
+    )));
+    state.system.dns_cache = Arc::new(StubDnsCache {
+        flushes: flushes.clone(),
+    });
+    (
+        create_pihole_router_with_openapi(state).0,
+        flushes,
+        flushes_at_load,
+    )
 }
 
 /// [`create_pihole_test_app`] with `configure` applied to its live config.

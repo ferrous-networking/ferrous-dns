@@ -8,6 +8,7 @@ use axum::{
 use helpers::ftl::{self, assert_ftl_shape};
 use http_body_util::BodyExt;
 use serde_json::Value;
+use std::sync::atomic::Ordering;
 use tower::ServiceExt;
 
 /// pihole's COL_TABLE `TICK`, as gravity prints it when FTL passes `FORCE_COLOR`.
@@ -103,6 +104,48 @@ async fn restartdns_replies_ftl_success_body() {
     assert_eq!(status, StatusCode::OK);
     let json: Value = serde_json::from_slice(&body).expect("invalid JSON");
     assert_ftl_shape::<ftl::ActionSuccess>(&json);
+}
+
+/// FTL's restart empties its cache; the reload stands in for the restart.
+#[tokio::test]
+async fn restartdns_flushes_the_dns_cache() {
+    let pool = helpers::create_test_db().await;
+    let (app, flushes) = helpers::create_pihole_test_app_counting_flushes(pool).await;
+
+    let (status, _, _) = post(app, "/action/restartdns").await;
+
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(flushes.load(Ordering::SeqCst), 1);
+}
+
+#[tokio::test]
+async fn restartdns_flushes_after_the_reload() {
+    let pool = helpers::create_test_db().await;
+    let (app, flushes, flushes_at_load) =
+        helpers::create_pihole_test_app_reloading(pool, true).await;
+
+    let (status, _, _) = post(app, "/action/restartdns").await;
+
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(
+        *flushes_at_load.lock().unwrap(),
+        Some(0),
+        "the config file is read before the flush"
+    );
+    assert_eq!(flushes.load(Ordering::SeqCst), 1);
+}
+
+#[tokio::test]
+async fn restartdns_keeps_the_cache_when_the_reload_fails() {
+    let pool = helpers::create_test_db().await;
+    let (app, flushes, flushes_at_load) =
+        helpers::create_pihole_test_app_reloading(pool, false).await;
+
+    let (status, _, _) = post(app, "/action/restartdns").await;
+
+    assert_eq!(status, StatusCode::INTERNAL_SERVER_ERROR);
+    assert!(flushes_at_load.lock().unwrap().is_some(), "the reload ran");
+    assert_eq!(flushes.load(Ordering::SeqCst), 0);
 }
 
 #[tokio::test]

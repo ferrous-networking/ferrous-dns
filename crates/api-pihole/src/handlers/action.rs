@@ -124,16 +124,18 @@ pub async fn gravity(
         .into_response()
 }
 
-/// Pi-hole v6 POST /api/action/restartdns — reload configuration.
+/// Pi-hole v6 POST /api/action/restartdns — reload configuration and flush
+/// the DNS cache.
 ///
 /// Re-reads the config file like `POST /api/config/reload`: command-line
-/// overrides re-applied, upstream pools hot-reloaded. No process restart.
+/// overrides re-applied, upstream pools hot-reloaded. No process restart, but
+/// the cache is flushed as FTL's restart empties it; local DNS records stay.
 #[utoipa::path(
     post,
     path = "/action/restartdns",
     tag = "pihole:action",
     responses(
-        (status = 200, description = "Configuration reloaded", body = ActionResponse),
+        (status = 200, description = "Configuration reloaded and DNS cache flushed", body = ActionResponse),
         (status = 500, description = "Reload failed")
     ),
     security(("session_id" = []))
@@ -144,6 +146,11 @@ pub async fn restartdns(
     if let Some(reload) = state.system.reload_config.clone() {
         reload.execute().await?;
     }
+    let cache = state.system.dns_cache.clone();
+    // One pass over the whole cache: kept off the async workers.
+    tokio::task::spawn_blocking(move || cache.flush())
+        .await
+        .map_err(|e| DomainError::IoError(format!("Task join error: {e}")))?;
 
     Ok(Json(ActionResponse::success()))
 }
