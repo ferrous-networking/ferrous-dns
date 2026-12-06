@@ -166,8 +166,7 @@
             },
 
             async flushCache() {
-                const count = this.recordsTotal.toLocaleString('en-US');
-                if (!confirm(`Flush the DNS cache (${count} entries)? Every cached answer is dropped and clients' next queries go upstream. Local DNS records stay.`)) return;
+                if (!confirm("Flush the DNS cache? Every cached answer is dropped and clients' next queries go upstream. Local DNS records stay.")) return;
                 this.flushing = true;
                 try {
                     const res = await apiFetch(`${API_BASE}/cache/flush`, {method: 'POST'});
