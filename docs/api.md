@@ -457,7 +457,7 @@ POST /ferrous/api/v1/config/reload
 
 Reloads the configuration from the TOML file without restarting the server. DNS, blocking, and cache settings take effect immediately. Server-level settings (ports, pihole_compat) require a full restart. A file that fails to load, parse or validate answers **500** with `{ "success": false, "error": "…" }`, and the running configuration is kept. A server started without a config file answers **409**.
 
-The file is loaded the way startup loads it: command-line overrides the server was started with (`--dns-port`, `--web-port`, `--bind`, `--database`, `--log-level`) still win over the file. Changed upstream pools are rebuilt and swapped in live, as with `POST /ferrous/api/v1/config`; if that fails, nothing changes. A reload waits for any config save or backup import in progress, so it never interleaves with one. The Pi-hole `POST /api/action/restartdns` runs the same reload.
+The file is loaded the way startup loads it: command-line overrides the server was started with (`--dns-port`, `--web-port`, `--bind`, `--database`, `--log-level`) still win over the file. Changed upstream pools are rebuilt and swapped in live, as with `POST /ferrous/api/v1/config`; if that fails, nothing changes. A reload waits for any config save or backup import in progress, so it never interleaves with one. The Pi-hole `POST /api/action/restartdns` runs the same reload, then [flushes the cache](#flush-cache).
 
 ### Get Settings
 
@@ -2047,7 +2047,7 @@ API token as the password instead. See [Pi-hole Compatibility > Authentication](
 | Method | Endpoint | Description |
 |:-------|:---------|:------------|
 | `POST` | `/api/action/gravity` | Reload the blocklists, streaming `text/plain` progress like `pihole -g` |
-| `POST` | `/api/action/restartdns` | Reload configuration in-memory |
+| `POST` | `/api/action/restartdns` | Reload configuration in-memory, then flush the DNS cache |
 | `POST` | `/api/action/flush/logs` | Delete every stored query |
 
 See [Pi-hole Compatibility](features/pihole-compat.md) for details, the reply

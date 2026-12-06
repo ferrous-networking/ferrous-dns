@@ -397,5 +397,5 @@ These fields keep FTL's type but carry a neutral value, or behave differently fr
 
 ### Other differences
 
-- `restartdns` reloads configuration in-memory (upstream pools included, command-line overrides kept); it does not restart the process, and `gravity` reloads Ferrous's blocklists rather than running Pi-hole's gravity database pipeline
+- `restartdns` reloads configuration in-memory (upstream pools included, command-line overrides kept) and then flushes the DNS cache, keeping local DNS records; it does not restart the process, and `gravity` reloads Ferrous's blocklists rather than running Pi-hole's gravity database pipeline
 - Gravity Sync and Nebula Sync are not supported: they copy Pi-hole's gravity database, `/teleporter` archives and `/config`, which have no Ferrous equivalent
