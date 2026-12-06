@@ -7,6 +7,8 @@ impact: structural
 paths: crates/infrastructure/src/dns/resolver/local_wildcard.rs
 ---
 
+**Superseded in part (2026-12-06)** by [[cache-flush]]: bug 1's `clear` no longer collects and restores permanent entries. It became the flush behind `POST /cache/flush` and removes around them in place.
+
 Local DNS records (`[[dns.local_records]]`) are the feature users call "DNS
 rewrites". Before PR #224 (2026-09-10, closing #223) a `hostname = "*"` was
 accepted at every layer, written to `ferrous-dns.toml`, and installed as a
@@ -50,11 +52,10 @@ the same PR:**
    called `remove_record` without checking, and the Cache Control page rendered
    Remove on every row, so deleting a local DNS record from the cache
    unpublished the name until restart. `DnsCache::clear` had the same hole
-   (wiped `permanent_keys`); it had no production caller then, so that half was
-   latent. Now: `400` from the endpoint and a `local record` label instead of
-   the button. `clear` restored what it collected until #422 made it the flush
-   behind `POST /cache/flush` and removed around permanent entries instead
-   ([[cache-flush]]).
+   (wiped `permanent_keys`) but has **no caller in production code** — that half
+   was latent, not the "flush button" it first looked like. Now: `400` from the
+   endpoint, a `local record` label instead of the button, and `clear` restores
+   what it collected.
 2. The TTL served for a permanent entry was the distance to its `u64::MAX`
    sentinel expiry — `dig nas.home.lan` returned ~2.5 billion seconds, on both
    the L2 and L1 paths. `insert_permanent` also discarded the record's own TTL

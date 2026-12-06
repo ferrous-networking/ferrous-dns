@@ -14,9 +14,9 @@ impact: functional
 - **Off the runtime.** Both handlers call it in `spawn_blocking`: one pass over up to `cache_max_entries`.
 
 **Why:** the old `clear()` took a snapshot of the local records, cleared everything, then put them back.
-- Between `permanent_records.clear()` and the restore, a local name was `NotLocal` and went upstream. A test with 5,000 local records saw about 142,000 misses over about 66 flushes.
+- Between `permanent_records.clear()` and the restore, a local name was `NotLocal` and went upstream. A test with 5,000 local records saw about 142,000 misses over 65–67 flushes per run.
 - A Local DNS insert landing between the snapshot and the clear was lost: about 1,000 of 5,000 in the same test.
-- It zeroed 3 of the 12 counters, so Prometheus saw a counter reset on every flush.
+- It zeroed 3 of the 13 cache counters, so Prometheus saw a counter reset on every flush.
 A user button would have made all three routine. The red tests are in `crates/infrastructure/tests/cache_flush_test.rs`.
 
 **What changes for a teammate:**
