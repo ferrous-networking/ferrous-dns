@@ -129,3 +129,27 @@ async fn test_flush_cache_leaves_the_metrics_counters() {
         assert_eq!(after[counter], before[counter], "{counter}");
     }
 }
+
+#[tokio::test]
+async fn test_flush_cache_needs_auth() {
+    let TestApp {
+        mut state, cache, ..
+    } = test_app().await;
+    seed(&cache);
+    let mut config = ferrous_dns_domain::Config::default();
+    config.auth.enabled = true;
+    state.auth.get_auth_status = Arc::new(
+        ferrous_dns_application::use_cases::GetAuthStatusUseCase::new(Arc::new(
+            tokio::sync::RwLock::new(config),
+        )),
+    );
+    let app = ferrous_dns_api::create_api_router_with_openapi(state).0;
+
+    let (status, _) = flush(app).await;
+
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+    assert!(
+        cache.get("a.test", &RecordType::A).is_some(),
+        "a refused flush must remove nothing"
+    );
+}

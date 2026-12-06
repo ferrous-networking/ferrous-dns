@@ -119,6 +119,36 @@ async fn restartdns_flushes_the_dns_cache() {
 }
 
 #[tokio::test]
+async fn restartdns_flushes_after_the_reload() {
+    let pool = helpers::create_test_db().await;
+    let (app, flushes, flushes_at_load) =
+        helpers::create_pihole_test_app_reloading(pool, true).await;
+
+    let (status, _, _) = post(app, "/action/restartdns").await;
+
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(
+        *flushes_at_load.lock().unwrap(),
+        Some(0),
+        "the config file is read before the flush"
+    );
+    assert_eq!(flushes.load(Ordering::SeqCst), 1);
+}
+
+#[tokio::test]
+async fn restartdns_keeps_the_cache_when_the_reload_fails() {
+    let pool = helpers::create_test_db().await;
+    let (app, flushes, flushes_at_load) =
+        helpers::create_pihole_test_app_reloading(pool, false).await;
+
+    let (status, _, _) = post(app, "/action/restartdns").await;
+
+    assert_eq!(status, StatusCode::INTERNAL_SERVER_ERROR);
+    assert!(flushes_at_load.lock().unwrap().is_some(), "the reload ran");
+    assert_eq!(flushes.load(Ordering::SeqCst), 0);
+}
+
+#[tokio::test]
 async fn flush_logs_replies_ftl_success_body() {
     let pool = helpers::create_test_db().await;
     let app = helpers::create_pihole_test_app(pool).await;

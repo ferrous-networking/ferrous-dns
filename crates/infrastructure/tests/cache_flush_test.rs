@@ -14,7 +14,8 @@ use ferrous_dns_infrastructure::dns::{
     EvictionStrategy, LocalRecordStatus,
 };
 use std::net::IpAddr;
-use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
+use std::sync::{mpsc, Arc, Barrier};
 use std::thread;
 
 /// Local records the race tests keep, enough that restoring them one by one
@@ -60,6 +61,30 @@ fn local_names(prefix: &str) -> Vec<String> {
 fn answers_locally(cache: &DnsCache, name: &str) -> bool {
     cache.local_record_status(name, &RecordType::A) == LocalRecordStatus::Present
         && DnsCacheAccess::get(cache, name, &RecordType::A, 0).is_some()
+}
+
+/// Every counter the cache keeps, in `CacheMetrics` order.
+fn counter_cells(cache: &DnsCache) -> [&AtomicU64; 13] {
+    let m = cache.metrics();
+    [
+        &m.hits,
+        &m.misses,
+        &m.insertions,
+        &m.evictions,
+        &m.optimistic_refreshes,
+        &m.stale_hits,
+        &m.lazy_deletions,
+        &m.compactions,
+        &m.expirations,
+        &m.batch_evictions,
+        &m.transient_upstream_errors,
+        &m.stale_refresh_drops,
+        &m.optimistic_refresh_shed,
+    ]
+}
+
+fn counters(cache: &DnsCache) -> [u64; 13] {
+    counter_cells(cache).map(|counter| counter.load(Ordering::Relaxed))
 }
 
 #[test]
@@ -220,39 +245,141 @@ fn test_local_records_answer_throughout_a_flush() {
     );
 }
 
+#[test]
+fn test_flush_resets_no_counter() {
+    let cache = make_cache(100);
+    for (i, counter) in counter_cells(&cache).into_iter().enumerate() {
+        counter.store(i as u64 + 10, Ordering::Relaxed);
+    }
+    cache.insert(
+        "a.test",
+        RecordType::A,
+        make_ip_data("192.0.2.1"),
+        300,
+        None,
+    );
+    let before = counters(&cache);
+
+    cache.clear();
+
+    assert_eq!(counters(&cache), before);
+}
+
+/// After a flush a local A record still owns its name: other types answer
+/// NODATA, and an upstream answer for one of them is gone.
+#[test]
+fn test_flush_keeps_the_name_ownership_of_local_records() {
+    let cache = make_cache(100);
+    cache.insert_permanent("nas.home.lan", RecordType::A, make_ip_data("10.0.0.5"), 300);
+    cache.insert(
+        "nas.home.lan",
+        RecordType::AAAA,
+        make_ip_data("2001:db8::9"),
+        300,
+        None,
+    );
+
+    cache.clear();
+
+    assert_eq!(
+        cache.local_record_status("nas.home.lan", &RecordType::AAAA),
+        LocalRecordStatus::MissingType
+    );
+    assert!(DnsCacheAccess::get(&cache, "nas.home.lan", &RecordType::AAAA, 0).is_none());
+    assert!(answers_locally(&cache, "nas.home.lan"));
+}
+
+/// Another thread holds the name in its own L1 copy; after the flush that
+/// copy must miss too, so its next query goes upstream.
+#[test]
+fn test_a_flushed_name_misses_in_another_threads_l1() {
+    let cache = Arc::new(make_cache(100));
+    cache.insert_permanent("nas.home.lan", RecordType::A, make_ip_data("10.0.0.5"), 300);
+    let (warmed, wait_warm) = mpsc::channel();
+    let (flushed, wait_flush) = mpsc::channel();
+
+    let worker = {
+        let cache = Arc::clone(&cache);
+        thread::spawn(move || {
+            // Storing on this thread also fills this thread's L1.
+            cache.insert(
+                "a.test",
+                RecordType::A,
+                make_ip_data("192.0.2.1"),
+                300,
+                None,
+            );
+            warmed
+                .send(cache.get("a.test", &RecordType::A).is_some())
+                .unwrap();
+            wait_flush.recv().unwrap();
+            (
+                cache.get("a.test", &RecordType::A).is_some(),
+                answers_locally(&cache, "nas.home.lan"),
+            )
+        })
+    };
+    assert!(wait_warm.recv().unwrap(), "the worker reads its own answer");
+
+    cache.clear();
+    flushed.send(()).unwrap();
+    let (still_answered, local_answered) = worker.join().unwrap();
+
+    assert!(
+        !still_answered,
+        "the worker's L1 kept serving a flushed name"
+    );
+    assert!(local_answered);
+}
+
 /// A Local DNS record added while flushes run: each insert lands before,
-/// during or after a flush, and none may be lost.
+/// during or after a flush, and none may be lost, old or new.
 #[test]
 fn test_a_local_record_added_during_a_flush_survives() {
     let cache = Arc::new(make_cache(LOCAL_RECORDS * 4));
-    for name in local_names("old") {
-        cache.insert_permanent(&name, RecordType::A, make_ip_data("10.0.0.5"), 300);
+    let old_names = local_names("old");
+    for name in &old_names {
+        cache.insert_permanent(name, RecordType::A, make_ip_data("10.0.0.5"), 300);
     }
+    let start = Arc::new(Barrier::new(2));
+    let inserted = Arc::new(AtomicUsize::new(0));
 
     let writer = {
         let cache = Arc::clone(&cache);
+        let start = Arc::clone(&start);
+        let inserted = Arc::clone(&inserted);
         thread::spawn(move || {
             let names = local_names("new");
+            start.wait();
             for name in &names {
                 cache.insert_permanent(name, RecordType::A, make_ip_data("10.0.0.6"), 300);
+                inserted.fetch_add(1, Ordering::Relaxed);
             }
             names
         })
     };
+    start.wait();
+    let mut flushes_during_inserts = 0usize;
     while !writer.is_finished() {
+        let progress = inserted.load(Ordering::Relaxed);
         cache.clear();
+        if progress > 0 && inserted.load(Ordering::Relaxed) < LOCAL_RECORDS {
+            flushes_during_inserts += 1;
+        }
     }
-    let names = writer.join().unwrap();
+    let new_names = writer.join().unwrap();
 
-    let lost: Vec<&String> = names
+    assert!(flushes_during_inserts > 0, "no flush ran between inserts");
+    let lost: Vec<&String> = old_names
         .iter()
+        .chain(&new_names)
         .filter(|name| !answers_locally(&cache, name))
         .collect();
     assert!(
         lost.is_empty(),
-        "{} of {} local records added during flushes were lost, e.g. {:?}",
+        "{} of {} local records were lost during flushes, e.g. {:?}",
         lost.len(),
-        names.len(),
+        old_names.len() + new_names.len(),
         lost.first()
     );
 }
