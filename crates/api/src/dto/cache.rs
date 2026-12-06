@@ -157,3 +157,12 @@ pub struct CacheOverviewResponse {
     /// Entries removed past their TTL since the server started.
     pub expired: u64,
 }
+
+#[derive(Serialize, Debug, ToSchema)]
+pub struct CacheFlushResponse {
+    /// Cached answers removed, in the view every client shares and in every
+    /// client group's view, NXDOMAIN and NODATA answers included.
+    pub removed: usize,
+    /// Local DNS records kept: configuration, not cached answers.
+    pub local_records_kept: usize,
+}

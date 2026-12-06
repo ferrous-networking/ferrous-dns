@@ -973,7 +973,7 @@ GET /ferrous/api/v1/cache/metrics
 
 **Auth:** session or API key · **Returns:** `200` `CacheMetricsResponse`
 
-Returns detailed cache metrics: hits, misses, evictions, insertions, optimistic refreshes, lazy deletions, compactions, expirations, hit rate. `expirations` counts the positive entries their timer removed past their TTL; `compactions` also counts expired negative answers. `hits`, `misses` and `hit_rate` count cache lookups since the server started, not queries, so they differ from the query-log figures in `/cache/stats`.
+Returns detailed cache metrics: hits, misses, evictions, insertions, optimistic refreshes, lazy deletions, compactions, expirations, hit rate. `expirations` counts the positive entries their timer removed past their TTL; `compactions` also counts expired negative answers. `hits`, `misses` and `hit_rate` count cache lookups since the server started, not queries, so they differ from the query-log figures in `/cache/stats`. A [flush](#flush-cache) leaves every counter as it was.
 
 ### Cache Overview
 
@@ -1033,6 +1033,25 @@ DELETE /ferrous/api/v1/cache/entries?domain=example.com&type=A
 **Auth:** session or API key · **Returns:** `204` · **Errors:** `400` unknown record type or a permanent local record, `404` not cached
 
 Removes a single cache entry. Add `group_id` to remove a client group's split-horizon entry (`&group_id=2`); without it, the entry every client shares is removed.
+
+### Flush Cache
+
+```http
+POST /ferrous/api/v1/cache/flush
+```
+
+**Auth:** session or API key · **Returns:** `200` `CacheFlushResponse`
+
+Removes every cached answer at once: positive and negative, in the view every client shares and in every client group's view. Local DNS records stay, and keep answering while the flush runs. The next query for each other name goes upstream again.
+
+```json
+{ "removed": 1234, "local_records_kept": 3 }
+```
+
+- `removed` — cached answers removed, every view included: the entries [the listing](#list-cache-entries) showed, less the local records, plus the negative answers the listing leaves out, such as the NXDOMAIN for a name under `local_domain` that nothing answers.
+- `local_records_kept` — local DNS records left in place.
+
+A flush leaves the [cache metrics](#cache-metrics) counting since start and keeps the DNSSEC validation keys.
 
 ---
 
