@@ -173,10 +173,27 @@ jobs:
           cargo test --all-features -p ferrous-dns
           --test postgres_pgbouncer_e2e_test --test database_flags_test
 
+  # With a PostgreSQL server, so the `postgres::` tests and `copy-database` count too.
   coverage:
     name: Code Coverage
     needs: quick-check
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:18-alpine
+        env:
+          POSTGRES_USER: ferrous
+          POSTGRES_PASSWORD: ferrous-ci-pw
+          POSTGRES_DB: ferrous
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U ferrous -h 127.0.0.1"
+          --health-interval 2s
+          --health-timeout 5s
+          --health-retries 30
+    env:
+      FERROUS_TEST_POSTGRES_URL: postgres://ferrous:ferrous-ci-pw@127.0.0.1:5432/ferrous
     steps:
       - name: Checkout code
         uses: actions/checkout@v7
