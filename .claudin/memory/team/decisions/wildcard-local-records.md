@@ -50,10 +50,11 @@ the same PR:**
    called `remove_record` without checking, and the Cache Control page rendered
    Remove on every row, so deleting a local DNS record from the cache
    unpublished the name until restart. `DnsCache::clear` had the same hole
-   (wiped `permanent_keys`) but has **no caller in production code** — that half
-   was latent, not the "flush button" it first looked like. Now: `400` from the
-   endpoint, a `local record` label instead of the button, and `clear` restores
-   what it collected.
+   (wiped `permanent_keys`); it had no production caller then, so that half was
+   latent. Now: `400` from the endpoint and a `local record` label instead of
+   the button. `clear` restored what it collected until #422 made it the flush
+   behind `POST /cache/flush` and removed around permanent entries instead
+   ([[cache-flush]]).
 2. The TTL served for a permanent entry was the distance to its `u64::MAX`
    sentinel expiry — `dig nas.home.lan` returned ~2.5 billion seconds, on both
    the L2 and L1 paths. `insert_permanent` also discarded the record's own TTL

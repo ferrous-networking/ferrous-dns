@@ -30,8 +30,8 @@ quirks that cost time when scripting the seed:
   the page will look right while `dig` still resolves ad domains. Assign every
   group, or leave the querying clients ungrouped.
 - Blocked answers are cached for `block_ttl`, so a domain that resolved while the
-  index was incomplete keeps resolving; there is no cache-flush route (`DELETE
-  /ferrous/api/v1/cache` is 404), so restart the process after fixing the index.
+  index was incomplete keeps resolving; after fixing the index, empty the cache
+  with `POST /ferrous/api/v1/cache/flush` (or Cache Control → Flush cache, #422).
 
 For query traffic, `dig -b 127.0.0.2 … -b 127.0.0.5` gives distinct client rows
 without touching the host's network or leaking real LAN addresses; rename them
@@ -49,8 +49,10 @@ dashboard that reads as realistic.
   Detection off). `dashboard-groups.png` was recaptured again on 2026-11-12
   (#388, `a19d5836`, for #382) with the same groups, comments and client
   counts, for the Group Enabled help text; it now shows the DoH IDs nav item.
-- `dashboard-cache-control.png` lacks the REFRESHES column (#296). Its alt text
-  still describes the old columns on purpose.
+- `dashboard-cache-control.png` was recaptured on 2026-12-06 for #422 (Flush cache
+  button, REFRESHES column, new footer), with `dashboard-cache-control-flush.png`
+  beside it. Seed: the branch build against 1.1.1.1/9.9.9.9 with DNSSEC Permissive,
+  two local records, and NS/MX/TXT/A/AAAA digs for about 20 well-known domains.
 - `dashboard-queries.png` predates #377 (`b2d1821d`, 2026-11-09): Query Log rows
   now stay on one line, with new TIME/CLIENT widths and the first answer plus `+N`.
 
