@@ -110,6 +110,25 @@ For example, a database outside `/var/lib/ferrous-dns` needs that directory adde
 
 ---
 
+## PostgreSQL
+
+With `backend = "postgres"` ([PostgreSQL](../configuration/database.md#postgresql)), the server reads its database password from `FERROUS_POSTGRES_DATABASE_PASSWORD`. Give it to the unit in a file only root can read, not in an `Environment=` line: systemd shows those to every local user.
+
+```bash
+sudo install -m 0600 /dev/null /etc/ferrous-dns/postgres.env
+sudoedit /etc/ferrous-dns/postgres.env   # FERROUS_POSTGRES_DATABASE_PASSWORD=choose-a-password
+sudo systemctl edit ferrous-dns
+```
+
+```ini
+[Service]
+EnvironmentFile=/etc/ferrous-dns/postgres.env
+```
+
+systemd reads the file as root, before it drops to the service user. When PostgreSQL runs on the same host, add `Wants=postgresql.service` and `After=postgresql.service` under `[Unit]` in the same drop-in, so a boot starts the database first. Moving the existing data over is in [Moving Between SQLite and PostgreSQL](database-migration.md).
+
+---
+
 ## Upgrading the binary
 
 Back up first, then replace the file and restart:
@@ -122,3 +141,5 @@ sudo systemctl restart ferrous-dns
 ```
 
 Releases before 1.0.0 have no `--backup-database`; copy the stopped database instead. See [Upgrading](backups-upgrades.md#upgrading) for what to check before and after, and how to go back.
+
+On PostgreSQL, `--backup-database` refuses to run: take a `pg_dump` instead ([PostgreSQL](backups-upgrades.md#postgresql)). The restart runs the migrations on either backend.

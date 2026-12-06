@@ -3,8 +3,8 @@
 //! at database open.
 
 use ferrous_dns_application::ports::{ManagedDomainRepository, WhitelistSourceRepository};
-use ferrous_dns_infrastructure::repositories::client_subnet_repository::canonicalize_stored_subnets;
-use ferrous_dns_infrastructure::repositories::{
+use ferrous_dns_infrastructure::persistence::sqlite::client_subnet_repository::canonicalize_stored_subnets;
+use ferrous_dns_infrastructure::persistence::sqlite::{
     SqliteManagedDomainRepository, SqliteWhitelistSourceRepository,
 };
 use sqlx::migrate::Migrator;
@@ -26,7 +26,7 @@ async fn pool() -> SqlitePool {
 }
 
 async fn migrate_below(pool: &SqlitePool, below: i64) {
-    let mut old: Migrator = sqlx::migrate!("../../migrations");
+    let mut old: Migrator = sqlx::migrate!("../../migrations/sqlite");
     old.migrations = Cow::Owned(
         old.migrations
             .iter()
@@ -42,7 +42,10 @@ async fn migrate_before_new(pool: &SqlitePool) {
 }
 
 async fn migrate_all(pool: &SqlitePool) {
-    sqlx::migrate!("../../migrations").run(pool).await.unwrap();
+    sqlx::migrate!("../../migrations/sqlite")
+        .run(pool)
+        .await
+        .unwrap();
 }
 
 async fn seed_previous_schema(pool: &SqlitePool) {

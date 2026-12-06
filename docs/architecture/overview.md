@@ -23,7 +23,7 @@ Ferrous DNS is built on **Clean Architecture** principles with strict layer sepa
 └─────────────────────────────────────────────────────────────────┘
                               ↑
                        Infrastructure
-               (SQLite, cache L1/L2, DNS adapters,
+               (SQLite/PostgreSQL, cache L1/L2, DNS adapters,
                 resolvers, transport, repositories)
 ```
 
@@ -111,7 +111,7 @@ Background flush task
     │
     │ one transaction: raw rows + per-minute rollup upserts
     ▼
-SQLite (WAL mode)
+SQLite (WAL mode) or PostgreSQL
 ```
 
 If the channel is full (backpressure), entries are dropped and a warning is logged. The DNS response is never delayed.
@@ -129,7 +129,7 @@ Each flush aggregates its batch in memory and upserts a handful of rows into the
 | DNS protocol | Hickory DNS |
 | Cache | Two-level: per-thread L1 + sharded L2 |
 | Cache eviction | Hit-rate scoring by default (`lru` / `lfu` / `lfu-k` selectable) |
-| Database | SQLite (async, WAL mode) |
+| Database | SQLite (async, WAL mode) by default, or PostgreSQL |
 | TLS/QUIC | rustls, QUIC (HTTP/3 + DoQ) |
 | Frontend | Alpine.js + Chart.js + Lucide, embedded in the binary |
 
@@ -155,7 +155,7 @@ DNS query side effects (logging, metrics) are decoupled from query processing vi
 
 ### Repository (Data Access Abstraction)
 
-Use cases interact with data through abstract interfaces. SQLite implementations live in the infrastructure layer and are invisible to business logic.
+Use cases interact with data through abstract interfaces (ports). The SQLite and PostgreSQL implementations live in the infrastructure layer, under `persistence/`, and are invisible to business logic. `Persistence::open` picks the backend once, from the config, and hands the rest of the server trait objects only. Rules both backends need (the row mappers, what a failed write tells the caller, the query-log flush, page SQL and stats, rollup coverage, the rollup and retention loops, the bulk import of managed domains) are written once in `persistence/shared/`; each adapter keeps only its SQL.
 
 ### Guard (Automatic Cleanup)
 
@@ -188,4 +188,4 @@ Ferrous DNS ships as a single binary containing:
 - Web dashboard and API explorer (every asset embedded — no CDN, works without internet access)
 - Background jobs (blocklist sync, cache maintenance, WAL checkpoint)
 
-No external dependencies at runtime — just the binary and an SQLite file.
+No external dependencies at runtime — just the binary and an SQLite file, or a PostgreSQL server if you choose one.

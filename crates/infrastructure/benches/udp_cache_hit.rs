@@ -26,7 +26,6 @@ use ferrous_dns_domain::{
     BlockResponseMode, ClientProtocol, DgaDetectionConfig, DnsCookiesConfig, DnsQuery, DomainError,
     RecordType, TunnelingDetectionConfig, UpstreamPool,
 };
-use ferrous_dns_infrastructure::database::create_write_pool;
 use ferrous_dns_infrastructure::dns::cache::coarse_clock;
 use ferrous_dns_infrastructure::dns::fast_path::{self, FastPathKind};
 use ferrous_dns_infrastructure::dns::load_balancer::UpstreamRouter;
@@ -37,7 +36,9 @@ use ferrous_dns_infrastructure::dns::{
     BlockFilterEngine, BorrowedKey, CachedAddresses, CachedData, CachedWire, DnsCache,
     DnsCacheAccess, DnsCacheConfig, EvictionStrategy, GroupMalwareExemptions, PoolManager,
 };
-use ferrous_dns_infrastructure::repositories::group_repository::SqliteGroupRepository;
+use ferrous_dns_infrastructure::persistence::sqlite::block_filter_stores;
+use ferrous_dns_infrastructure::persistence::sqlite::database::create_write_pool;
+use ferrous_dns_infrastructure::persistence::sqlite::group_repository::SqliteGroupRepository;
 use ferrous_dns_infrastructure::schedule::ScheduleStateStore;
 use hickory_proto::op::{Edns, Message, MessageType, OpCode, Query};
 use hickory_proto::rr::rdata::MX;
@@ -219,9 +220,14 @@ fn handler(runtime: &tokio::runtime::Runtime, router: Option<Arc<dyn UpstreamRou
             GroupMalwareExemptions::new(Arc::new(SqliteGroupRepository::new(pool.clone())))
                 .await
                 .unwrap();
-        let engine = BlockFilterEngine::new(pool, 1, Arc::new(ScheduleStateStore::new()), true)
-            .await
-            .unwrap();
+        let engine = BlockFilterEngine::new(
+            block_filter_stores(pool),
+            1,
+            Arc::new(ScheduleStateStore::new()),
+            true,
+        )
+        .await
+        .unwrap();
         engine.reload().await.unwrap();
         (engine, exemptions)
     });

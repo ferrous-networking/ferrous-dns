@@ -66,7 +66,7 @@ FERROUS_CONFIG=path/to/ferrous-dns.toml ferrous-dns
 | [`[blocking]`](#blocking) | Ad and malware blocking via blocklists | [Blocking & Filtering](../features/blocking-filtering.md) |
 | [`[dns64]`](#dns64) | NAT64 AAAA synthesis for IPv6-only clients (RFC 6147) | [DNS64](../features/dns64.md) |
 | [`[logging]`](#logging) | Log level | — |
-| [`[database]`](#database) | SQLite persistence, query log pipeline, connection pools | [Database configuration](database.md) |
+| [`[database]`](#database) | SQLite or PostgreSQL persistence, query log pipeline, connection pools | [Database configuration](database.md) |
 
 ---
 
@@ -737,7 +737,7 @@ level = "info"
 
 ## `[database]` {#database}
 
-SQLite persistence for query logs, client records, blocklists, groups, and settings. The write pipeline is fully async so disk I/O never blocks the DNS hot path.
+Persistence for query logs, client records, blocklists, groups, and settings: a SQLite file by default, or a PostgreSQL database. The write pipeline is fully async so disk I/O never blocks the DNS hot path.
 
 ### Basic options
 
@@ -751,7 +751,10 @@ client_tracking_interval  = 60
 
 | Option | Type | Default | Description |
 |:-------|:-----|:--------|:------------|
-| `path` | `str` | `"ferrous-dns.db"` | Path to the SQLite database file. The last download of each blocklist is kept in a `lists` directory beside it |
+| `backend` | `str` | `"sqlite"` | `"sqlite"` or `"postgres"`. See [PostgreSQL](database.md#postgresql) |
+| `path` | `str` | `"ferrous-dns.db"` | Path to the SQLite database file. The last download of each blocklist is kept in a `lists` directory beside it, on either backend |
+| `url` | `str` | _(unset)_ | PostgreSQL server and database, `postgres://user@host:port/database`; required with `backend = "postgres"`. The password comes from `FERROUS_POSTGRES_DATABASE_PASSWORD` |
+| `migrations_url` | `str` | _(unset)_ | A direct PostgreSQL connection for the migrations, when `url` goes through PgBouncer in transaction mode |
 | `log_queries` | `bool` | `true` | Store every DNS query for analytics and the query log dashboard |
 | `queries_log_stored` | `int` | `30` | Days to retain query log entries. Cleanup runs every 4 hours, the first time 10 minutes after startup, in 1000-row batches paced so other writers are not blocked; `0` deletes every entry at each run |
 | `client_tracking_interval` | `int` | `60` | Minimum seconds between consecutive last-seen writes for the same client IP |
@@ -797,6 +800,8 @@ read_acquire_timeout_secs        = 15
 | `read_acquire_timeout_secs` | `int` | `15` | Seconds to wait to acquire a connection from the read pool |
 
 ### SQLite tuning
+
+SQLite only; PostgreSQL ignores these.
 
 ```toml title="ferrous-dns.toml"
 [database]

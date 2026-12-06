@@ -20,9 +20,10 @@ use ferrous_dns_domain::config::DatabaseConfig;
 use ferrous_dns_domain::{
     BlockSource, DnsRequest, DomainError, RecordType, UpstreamPool, UpstreamStrategy,
 };
-use ferrous_dns_infrastructure::database::create_write_pool;
 use ferrous_dns_infrastructure::dns::resolver::ResolverBuilder;
 use ferrous_dns_infrastructure::dns::{BlockFilterEngine, PoolManager};
+use ferrous_dns_infrastructure::persistence::sqlite::block_filter_stores;
+use ferrous_dns_infrastructure::persistence::sqlite::database::create_write_pool;
 use ferrous_dns_infrastructure::schedule::ScheduleStateStore;
 use ports::RecordingQueryLog;
 use sqlx::SqlitePool;
@@ -92,7 +93,7 @@ async fn fixture(answer: Answer, rules: &[(&str, &str)]) -> Fixture {
     }
     seed_guest_group(&pool).await;
     let engine = BlockFilterEngine::new(
-        pool,
+        block_filter_stores(pool),
         DEFAULT_GROUP_ID,
         Arc::new(ScheduleStateStore::new()),
         true,

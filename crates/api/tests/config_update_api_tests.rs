@@ -394,6 +394,42 @@ async fn test_get_config_reports_bind_address_auto() {
     assert_eq!(json["server"]["bind_address"], "0.0.0.0");
 }
 
+/// The URL shows where the database lives; a password typed into it never leaves.
+#[tokio::test]
+async fn test_get_config_shows_backend_and_url_without_password() {
+    let pool = create_test_db().await;
+    let (TestApp { router, config, .. }, _path) = test_app(pool).await;
+
+    let (_, json) = get_config(router.clone()).await;
+    assert_eq!(json["database"]["backend"], "sqlite");
+    assert!(json["database"]["url"].is_null());
+
+    {
+        let mut config = config.write().await;
+        config.database.backend = ferrous_dns_domain::config::DatabaseBackend::Postgres;
+        config.database.url =
+            Some("postgres://ferrous:s3cret@db:5432/ferrous?sslmode=require".to_string());
+    }
+    let (status, json) = get_config(router.clone()).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(json["database"]["backend"], "postgres");
+    assert_eq!(
+        json["database"]["url"],
+        "postgres://ferrous@db:5432/ferrous?sslmode=require"
+    );
+    assert!(!json.to_string().contains("s3cret"));
+
+    // sqlx also reads a password from the query string.
+    config.write().await.database.url =
+        Some("postgres://ferrous@db:5432/ferrous?password=s3cret&sslmode=require".to_string());
+    let (_, json) = get_config(router).await;
+    assert_eq!(
+        json["database"]["url"],
+        "postgres://ferrous@db:5432/ferrous?sslmode=require"
+    );
+    assert!(!json.to_string().contains("s3cret"));
+}
+
 #[tokio::test]
 async fn test_get_config_reports_doh_enabled() {
     let pool = create_test_db().await;

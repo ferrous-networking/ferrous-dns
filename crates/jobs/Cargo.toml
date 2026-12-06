@@ -8,7 +8,6 @@ license.workspace = true
 [dependencies]
 ferrous-dns-application.workspace = true
 ferrous-dns-domain.workspace = true
-sqlx.workspace = true
 tokio.workspace = true
 tracing.workspace = true
 chrono.workspace = true

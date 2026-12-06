@@ -93,10 +93,107 @@ jobs:
       - name: Run doc tests
         run: cargo test --doc --all-features --workspace --verbose
 
+  # The repository and query-log tests again on PostgreSQL, plus the binary behind
+  # PgBouncer in transaction mode. `make test-postgres` runs the first half locally.
+  test-postgres:
+    name: Test (PostgreSQL ${{ matrix.postgres }})
+    needs: quick-check
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        postgres: ["15", "18"]
+    services:
+      postgres:
+        image: postgres:${{ matrix.postgres }}-alpine
+        env:
+          POSTGRES_USER: ferrous
+          POSTGRES_PASSWORD: ferrous-ci-pw
+          POSTGRES_DB: ferrous
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U ferrous -h 127.0.0.1"
+          --health-interval 2s
+          --health-timeout 5s
+          --health-retries 30
+      pgbouncer:
+        image: edoburu/pgbouncer:v1.26.1-p0
+        env:
+          DB_HOST: postgres
+          DB_USER: ferrous
+          DB_PASSWORD: ferrous-ci-pw
+          AUTH_TYPE: scram-sha-256
+          POOL_MODE: transaction
+          MAX_PREPARED_STATEMENTS: "200"
+        ports:
+          - 6432:5432
+    env:
+      FERROUS_TEST_POSTGRES_URL: postgres://ferrous:ferrous-ci-pw@127.0.0.1:5432/ferrous
+      FERROUS_TEST_PGBOUNCER_URL: postgres://ferrous:ferrous-ci-pw@127.0.0.1:6432/ferrous
+      FERROUS_TEST_POSTGRES_REQUIRED: "1"
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+
+      - name: Install Rust stable
+        uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: stable
+
+      - name: Setup mold linker
+        uses: rui314/setup-mold@v1
+        continue-on-error: true
+
+      - name: Cache cargo build
+        uses: actions/cache@v6
+        with:
+          path: target
+          key: ${{ runner.os }}-stable-cargo-target-postgres-${{ hashFiles('**/Cargo.lock') }}
+          restore-keys: |
+            ${{ runner.os }}-stable-cargo-target-postgres-
+            ${{ runner.os }}-stable-cargo-target-
+
+      - name: Cache cargo registry
+        uses: actions/cache@v6
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+          key: ${{ runner.os }}-cargo-registry-${{ hashFiles('**/Cargo.lock') }}
+          restore-keys: |
+            ${{ runner.os }}-cargo-registry-
+
+      - name: Run the database tests on both backends
+        run: cargo test --all-features -p ferrous-dns-infrastructure
+
+      - name: Run the server behind PgBouncer and the database tools
+        run: >-
+          cargo test --all-features -p ferrous-dns
+          --test postgres_pgbouncer_e2e_test --test database_flags_test
+
+  # With a PostgreSQL server, so the `postgres::` tests and `copy-database` count too.
   coverage:
     name: Code Coverage
     needs: quick-check
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:18-alpine
+        env:
+          POSTGRES_USER: ferrous
+          POSTGRES_PASSWORD: ferrous-ci-pw
+          POSTGRES_DB: ferrous
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U ferrous -h 127.0.0.1"
+          --health-interval 2s
+          --health-timeout 5s
+          --health-retries 30
+    env:
+      FERROUS_TEST_POSTGRES_URL: postgres://ferrous:ferrous-ci-pw@127.0.0.1:5432/ferrous
     steps:
       - name: Checkout code
         uses: actions/checkout@v7
@@ -402,6 +499,7 @@ jobs:
     needs:
       - quick-check
       - test
+      - test-postgres
       - coverage
       - build
       - fuzz-short
@@ -414,6 +512,7 @@ jobs:
         run: |
           if [ "${{ needs.quick-check.result }}" != "success" ] || \
              [ "${{ needs.test.result }}" != "success" ] || \
+             [ "${{ needs.test-postgres.result }}" != "success" ] || \
              [ "${{ needs.coverage.result }}" != "success" ] || \
              [ "${{ needs.fuzz-short.result }}" != "success" ] || \
              [ "${{ needs.docs-consistency.result }}" != "success" ] || \

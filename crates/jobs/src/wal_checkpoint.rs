@@ -1,128 +1,24 @@
+use ferrous_dns_application::ports::{WalCheckpointOutcome, WalCheckpointer};
 use ferrous_dns_domain::DomainError;
-use sqlx::{AssertSqlSafe, SqliteConnection, SqlitePool};
+use std::sync::Arc;
 use std::time::Duration;
 use tracing::{debug, error, info, warn};
 
-/// A WAL past this many frames (64 MiB at SQLite's default 4 KiB page) is truncated.
-/// PASSIVE checkpoints copy frames back but leave them valid, and the first start after
-/// a kill has to recover every valid frame before it can open the database.
-const TRUNCATE_THRESHOLD_FRAMES: i64 = 16_384;
-
-/// How long a truncation may wait for readers to leave the WAL. New writers are held off
-/// while it waits, so this stays far below the write busy timeout.
-const TRUNCATE_BUSY_TIMEOUT_MS: i64 = 2_000;
-
-/// Result of one checkpoint pass, parsed from a `(busy, log, checkpointed)` row.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum WalCheckpointOutcome {
-    /// Every WAL frame was copied back into the database file.
-    Complete { frames: i64 },
-    /// The WAL had grown past the size limit; it was copied back and truncated to zero bytes.
-    Truncated { frames: i64 },
-    /// A reader's snapshot pinned the WAL, so only a prefix of the frames was copied back.
-    Partial {
-        log_frames: i64,
-        checkpointed_frames: i64,
-    },
-    /// Another connection held a lock the checkpoint needed.
-    Busy {
-        log_frames: i64,
-        checkpointed_frames: i64,
-    },
-    /// The database is not in WAL mode.
-    NotWal,
-}
-
-fn db_err(e: sqlx::Error) -> DomainError {
-    DomainError::DatabaseError(e.to_string())
-}
-
-impl WalCheckpointOutcome {
-    fn from_row((busy, log_frames, checkpointed_frames): (i64, i64, i64)) -> Self {
-        if log_frames == -1 {
-            Self::NotWal
-        } else if busy != 0 {
-            Self::Busy {
-                log_frames,
-                checkpointed_frames,
-            }
-        } else if checkpointed_frames < log_frames {
-            Self::Partial {
-                log_frames,
-                checkpointed_frames,
-            }
-        } else {
-            Self::Complete { frames: log_frames }
-        }
-    }
-
-    fn log_frames(self) -> i64 {
-        match self {
-            Self::Complete { frames } | Self::Truncated { frames } => frames,
-            Self::Partial { log_frames, .. } | Self::Busy { log_frames, .. } => log_frames,
-            Self::NotWal => -1,
-        }
-    }
-}
-
-/// Truncation waits for readers under a short busy timeout, then restores the
-/// connection's own; if readers stay, SQLite falls back to a passive pass.
-async fn truncate(
-    conn: &mut SqliteConnection,
-    log_frames: i64,
-) -> Result<WalCheckpointOutcome, DomainError> {
-    let (busy_timeout_ms,): (i64,) = sqlx::query_as("PRAGMA busy_timeout")
-        .fetch_one(&mut *conn)
-        .await
-        .map_err(db_err)?;
-    sqlx::query(AssertSqlSafe(format!(
-        "PRAGMA busy_timeout = {TRUNCATE_BUSY_TIMEOUT_MS}"
-    )))
-    .execute(&mut *conn)
-    .await
-    .map_err(db_err)?;
-    let row = sqlx::query_as::<_, (i64, i64, i64)>("PRAGMA wal_checkpoint(TRUNCATE)")
-        .fetch_one(&mut *conn)
-        .await;
-    sqlx::query(AssertSqlSafe(format!(
-        "PRAGMA busy_timeout = {busy_timeout_ms}"
-    )))
-    .execute(&mut *conn)
-    .await
-    .map_err(db_err)?;
-
-    Ok(match row.map_err(db_err)? {
-        (0, _, _) => WalCheckpointOutcome::Truncated { frames: log_frames },
-        busy => WalCheckpointOutcome::from_row(busy),
-    })
-}
-
 pub struct WalCheckpointJob {
-    pool: SqlitePool,
+    checkpointer: Arc<dyn WalCheckpointer>,
     interval_secs: u64,
 }
 
 impl WalCheckpointJob {
-    pub fn new(pool: SqlitePool, interval_secs: u64) -> Self {
+    pub fn new(checkpointer: Arc<dyn WalCheckpointer>, interval_secs: u64) -> Self {
         Self {
-            pool,
+            checkpointer,
             interval_secs,
         }
     }
 
     pub async fn checkpoint_once(&self) -> Result<WalCheckpointOutcome, DomainError> {
-        let mut conn = self.pool.acquire().await.map_err(db_err)?;
-        let passive = sqlx::query_as::<_, (i64, i64, i64)>("PRAGMA wal_checkpoint(PASSIVE)")
-            .fetch_one(&mut *conn)
-            .await
-            .map(WalCheckpointOutcome::from_row)
-            .map_err(db_err)?;
-
-        let log_frames = passive.log_frames();
-        if log_frames < TRUNCATE_THRESHOLD_FRAMES {
-            return Ok(passive);
-        }
-        truncate(&mut conn, log_frames).await
+        self.checkpointer.checkpoint().await
     }
 
     pub fn spawn(self) {

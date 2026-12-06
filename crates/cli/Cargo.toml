@@ -36,7 +36,6 @@ tracing.workspace = true
 tracing-subscriber.workspace = true
 anyhow.workspace = true
 clap.workspace = true
-sqlx.workspace = true
 socket2.workspace = true
 mimalloc.workspace = true
 libc.workspace = true
@@ -49,6 +48,7 @@ utoipa-scalar.workspace = true
 quinn.workspace = true
 
 [dev-dependencies]
+sqlx.workspace = true
 tempfile = "3.8"
 rcgen = "0.14"
 async-trait.workspace = true

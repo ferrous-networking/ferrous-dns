@@ -3,7 +3,7 @@
 //! once when the database opens, and their cookies keep working.
 
 use ferrous_dns_domain::config::DatabaseConfig;
-use ferrous_dns_infrastructure::database::create_write_pool;
+use ferrous_dns_infrastructure::persistence::sqlite::database::create_write_pool;
 use sha2::{Digest, Sha256};
 use sqlx::migrate::Migrator;
 use sqlx::sqlite::SqlitePoolOptions;
@@ -11,7 +11,7 @@ use std::borrow::Cow;
 use std::fmt::Write;
 
 const VERSION: i64 = 20261113000002;
-static MIGRATOR: Migrator = sqlx::migrate!("../../migrations");
+static MIGRATOR: Migrator = sqlx::migrate!("../../migrations/sqlite");
 const LEGACY_COOKIE: &str = "4f9c0d1e2b3a4c5d6e7f8091a2b3c4d5e6f708192a3b4c5d6e7f8091a2b3c4d5";
 
 fn sha256_hex(text: &str) -> String {

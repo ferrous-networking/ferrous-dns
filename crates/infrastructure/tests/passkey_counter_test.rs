@@ -12,8 +12,10 @@ use ferrous_dns_application::use_cases::{
     AuthenticatePasskeyUseCase, DiscoverablePasskeyLoginUseCase, RegisterPasskeyUseCase,
 };
 use ferrous_dns_domain::{AuthConfig, DomainError};
-use ferrous_dns_infrastructure::auth::{SqliteMfaRepository, WebauthnRsService};
-use ferrous_dns_infrastructure::repositories::SqliteSessionRepository;
+use ferrous_dns_infrastructure::auth::WebauthnRsService;
+use ferrous_dns_infrastructure::persistence::sqlite::{
+    SqliteMfaRepository, SqliteSessionRepository,
+};
 use ring::rand::SystemRandom;
 use ring::signature::{EcdsaKeyPair, KeyPair, ECDSA_P256_SHA256_ASN1_SIGNING};
 use serde_json::{json, Value};

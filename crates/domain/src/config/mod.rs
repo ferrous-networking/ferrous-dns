@@ -25,7 +25,9 @@ pub mod web_tls;
 pub use auth::{AdminConfig, AuthConfig, WebauthnConfig};
 pub use blocking::{BlockResponseMode, BlockingConfig, DEFAULT_BLOCK_TTL};
 pub use cache_eviction::CacheEvictionStrategy;
-pub use database::DatabaseConfig;
+pub use database::{
+    is_postgres_url, url_has_password, url_without_password, DatabaseBackend, DatabaseConfig,
+};
 pub use dga_detection::{DgaDetectionAction, DgaDetectionConfig};
 pub use dns::DnsConfig;
 pub use dns64::{Dns64Config, DEFAULT_DNS64_PREFIX};

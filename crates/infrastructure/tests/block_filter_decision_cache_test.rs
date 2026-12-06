@@ -10,8 +10,9 @@
 use ferrous_dns_application::ports::{BlockFilterEnginePort, FilterDecision};
 use ferrous_dns_domain::config::DatabaseConfig;
 use ferrous_dns_domain::BlockSource;
-use ferrous_dns_infrastructure::database::create_write_pool;
 use ferrous_dns_infrastructure::dns::BlockFilterEngine;
+use ferrous_dns_infrastructure::persistence::sqlite::block_filter_stores;
+use ferrous_dns_infrastructure::persistence::sqlite::database::create_write_pool;
 use ferrous_dns_infrastructure::schedule::ScheduleStateStore;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -48,7 +49,7 @@ async fn build_engine(blocked: &[&str]) -> (Arc<BlockFilterEngine>, tempfile::Te
     }
 
     let engine = BlockFilterEngine::new(
-        pool,
+        block_filter_stores(pool),
         DEFAULT_GROUP_ID,
         Arc::new(ScheduleStateStore::new()),
         true,

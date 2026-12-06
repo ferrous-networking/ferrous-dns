@@ -199,7 +199,9 @@ cli → api / api-pihole / jobs → infrastructure → application → domain
   `async fn`; no tokio, no sqlx.
 - **`application`** — depends on `domain` only. Owns every port trait
   (`src/ports/`) and use case (`src/use_cases/<context>/`).
-- **`infrastructure`** — implements the ports: repositories in
+- **`infrastructure`** — implements the ports: the SQLite and PostgreSQL
+  adapters in `src/persistence/{sqlite,postgres}/` (rules both share in
+  `shared/`, `copy-database` in `copy/`), the TOML config store in
   `src/repositories/`, resolver/cache/block-filter in `src/dns/`.
 - **`api` / `api-pihole`** — thin handlers over concrete use cases.
 - **`cli`** — the only crate that may depend on all others; manual DI in

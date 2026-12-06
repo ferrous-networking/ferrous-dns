@@ -1,7 +1,7 @@
 pub mod auth;
 pub(crate) mod counted_map;
-pub mod database;
 pub mod dns;
+pub mod persistence;
 pub mod repositories;
 pub mod schedule;
 pub mod service_catalog;

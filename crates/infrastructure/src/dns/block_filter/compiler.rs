@@ -10,11 +10,14 @@ use aho_corasick::AhoCorasick;
 use compact_str::CompactString;
 use dashmap::{DashMap, DashSet};
 use fancy_regex::Regex;
+use ferrous_dns_application::ports::{
+    AllowlistAssignment, BlockFilterRuleSource, ClientGroupAssignments, FilterRuleRecord,
+    ListSourceKind, ListSyncStatusStore,
+};
 use ferrous_dns_domain::{DomainAction, DomainError, ListSyncStatus};
 use futures::{stream, StreamExt};
 use rayon::prelude::*;
 use rustc_hash::FxBuildHasher;
-use sqlx::{sqlite::SqliteRow, AssertSqlSafe, Row, SqlitePool};
 use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, LazyLock};
 use tracing::{info, warn};
@@ -39,6 +42,15 @@ const MAX_CONCURRENT_DOWNLOADS: usize = 4;
 
 /// The last successful download of each list, keyed by URL.
 pub(super) type HeldLists = HashMap<String, Arc<str>>;
+
+/// Where the block filter reads its rules and client groups, and records how each
+/// list download went.
+#[derive(Clone)]
+pub struct BlockFilterStores {
+    pub rules: Arc<dyn BlockFilterRuleSource>,
+    pub sync_status: Arc<dyn ListSyncStatusStore>,
+    pub client_groups: Arc<dyn ClientGroupAssignments>,
+}
 
 /// Whether a build downloads the lists it already holds.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -135,13 +147,9 @@ struct SourceLoad {
     bit_to_source: Vec<Option<SourceDescriptor>>,
 }
 
-async fn load_sources(pool: &SqlitePool) -> Result<SourceLoad, DomainError> {
+async fn load_sources(rules: &dyn BlockFilterRuleSource) -> Result<SourceLoad, DomainError> {
     // Bits 0..=62 go to downloaded sources; bit 63 is the manual blocklist.
-    let source_rows =
-        sqlx::query("SELECT id, name, url FROM blocklist_sources WHERE enabled = 1 ORDER BY id")
-            .fetch_all(pool)
-            .await
-            .map_err(|e| DomainError::DatabaseError(e.to_string()))?;
+    let source_rows = rules.enabled_blocklist_sources().await?;
 
     if source_rows.len() > 63 {
         warn!(
@@ -154,59 +162,40 @@ async fn load_sources(pool: &SqlitePool) -> Result<SourceLoad, DomainError> {
         .iter()
         .take(63)
         .enumerate()
-        .map(|(idx, row)| (row.get::<i64, _>("id"), idx as u8))
+        .map(|(idx, source)| (source.id, idx as u8))
         .collect();
 
     // Length 64: indices 0..=62 are downloaded sources, index 63 is the manual list.
     let mut bit_to_source: Vec<Option<SourceDescriptor>> = vec![None; 64];
-    for (idx, row) in source_rows.iter().take(63).enumerate() {
+    for (idx, source) in source_rows.iter().take(63).enumerate() {
         bit_to_source[idx] = Some(SourceDescriptor {
-            id: row.get::<i64, _>("id"),
-            name: row.get::<String, _>("name"),
+            id: source.id,
+            name: source.name.clone(),
         });
     }
 
-    // Every (source, group) assignment of an enabled source.
-    let assignment_rows = sqlx::query(
-        "SELECT bsg.source_id, bsg.group_id
-         FROM blocklist_source_groups bsg
-         JOIN blocklist_sources bs ON bs.id = bsg.source_id
-         WHERE bs.enabled = 1",
-    )
-    .fetch_all(pool)
-    .await
-    .map_err(|e| DomainError::DatabaseError(e.to_string()))?;
-
-    // One entry per assignment: the same bit can serve several groups.
-    let sources: Vec<SourceMeta> = assignment_rows
-        .iter()
-        .filter_map(|row| {
-            let source_id: i64 = row.get("source_id");
-            let group_id: i64 = row.get("group_id");
-            id_to_bit
-                .get(&source_id)
-                .map(|&bit| SourceMeta { group_id, bit })
+    // One entry per assignment of an enabled source: the same bit can serve several groups.
+    let sources: Vec<SourceMeta> = rules
+        .blocklist_assignments()
+        .await?
+        .into_iter()
+        .filter_map(|assignment| {
+            id_to_bit.get(&assignment.source_id).map(|&bit| SourceMeta {
+                group_id: assignment.group_id,
+                bit,
+            })
         })
         .collect();
 
     let url_tasks: Vec<(u8, String)> = source_rows
-        .iter()
+        .into_iter()
         .take(63)
         .enumerate()
-        .filter_map(|(idx, row)| {
-            let url: Option<String> = row.get("url");
-            url.map(|u| (idx as u8, u))
-        })
+        .filter_map(|(idx, source)| source.url.map(|u| (idx as u8, u)))
         .collect();
 
     // Load ALL group IDs so every group gets a mask entry (even if no blocklists)
-    let all_group_ids: Vec<i64> = sqlx::query("SELECT id FROM groups")
-        .fetch_all(pool)
-        .await
-        .map_err(|e| DomainError::DatabaseError(e.to_string()))?
-        .iter()
-        .map(|row| row.get::<i64, _>("id"))
-        .collect();
+    let all_group_ids = rules.group_ids().await?;
 
     Ok(SourceLoad {
         sources,
@@ -244,7 +233,7 @@ async fn fetch_lists(
     cache: Option<&ListCache>,
     held: &HeldLists,
     fetch: ListFetch,
-    table: SourceTable,
+    kind: ListSourceKind,
     next: &mut HeldLists,
 ) -> HashMap<String, ListSyncStatus> {
     let mut to_download = Vec::new();
@@ -276,7 +265,7 @@ async fn fetch_lists(
         .collect()
         .await;
 
-    let kind = table.kind();
+    let kind = kind.as_str();
     let mut outcomes = HashMap::new();
     for (url, result) in results {
         let status = match (result, copies.get(&url)) {
@@ -308,83 +297,11 @@ async fn fetch_lists(
     outcomes
 }
 
-/// Source table stamped by [`mark_sources_synced`]. An enum because the
-/// table name is spliced into the statement rather than bound.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum SourceTable {
-    Blocklist,
-    Whitelist,
-}
-
-impl SourceTable {
-    fn as_str(self) -> &'static str {
-        match self {
-            Self::Blocklist => "blocklist_sources",
-            Self::Whitelist => "whitelist_sources",
-        }
-    }
-
-    fn kind(self) -> &'static str {
-        match self {
-            Self::Blocklist => "blocklist",
-            Self::Whitelist => "whitelist",
-        }
-    }
-}
-
-/// Records `at` as the last successful sync for `ids` in `table`.
-pub async fn mark_sources_synced(
-    pool: &SqlitePool,
-    table: SourceTable,
-    ids: &[i64],
-    at: &str,
-) -> Result<(), DomainError> {
-    if ids.is_empty() {
-        return Ok(());
-    }
-
-    let placeholders = vec!["?"; ids.len()].join(",");
-    let sql = format!(
-        "UPDATE {} SET last_synced_at = ? WHERE id IN ({placeholders})",
-        table.as_str()
-    );
-
-    let mut query = sqlx::query(AssertSqlSafe(sql)).bind(at);
-    for id in ids {
-        query = query.bind(id);
-    }
-
-    query
-        .execute(pool)
-        .await
-        .map_err(|e| DomainError::DatabaseError(e.to_string()))?;
-
-    Ok(())
-}
-
-/// Records how the last download went for each `(source id, status)`.
-async fn record_list_status(
-    pool: &SqlitePool,
-    table: SourceTable,
-    statuses: &[(i64, ListSyncStatus)],
-) -> Result<(), DomainError> {
-    let sql = format!("UPDATE {} SET last_status = ? WHERE id = ?", table.as_str());
-    for (id, status) in statuses {
-        sqlx::query(AssertSqlSafe(sql.as_str()))
-            .bind(status.code())
-            .bind(id)
-            .execute(pool)
-            .await
-            .map_err(|e| DomainError::DatabaseError(e.to_string()))?;
-    }
-    Ok(())
-}
-
 /// Stamps the sources whose list downloaded and records every tried
 /// download's status. Failures are logged: a build still serves its lists.
 async fn record_downloads(
-    pool: &SqlitePool,
-    table: SourceTable,
+    store: &dyn ListSyncStatusStore,
+    kind: ListSourceKind,
     statuses: Vec<(i64, ListSyncStatus)>,
 ) {
     // Only a download made now advances the timestamp; a reused or kept copy
@@ -396,14 +313,12 @@ async fn record_downloads(
         .collect::<std::collections::BTreeSet<i64>>()
         .into_iter()
         .collect();
-    let kind = table.kind();
-    if let Err(e) =
-        mark_sources_synced(pool, table, &synced, &chrono::Utc::now().to_rfc3339()).await
-    {
-        warn!(error = %e, "Failed to record {kind} source sync timestamps");
+    let name = kind.as_str();
+    if let Err(e) = store.mark_synced(kind, &synced, chrono::Utc::now()).await {
+        warn!(error = %e, "Failed to record {name} source sync timestamps");
     }
-    if let Err(e) = record_list_status(pool, table, &statuses).await {
-        warn!(error = %e, "Failed to record {kind} source download status");
+    if let Err(e) = store.record_status(kind, &statuses).await {
+        warn!(error = %e, "Failed to record {name} source download status");
     }
 }
 
@@ -544,28 +459,28 @@ struct RegexFilterMaps {
     allow_patterns: HashMap<i64, Vec<RegexRule>>,
 }
 
-fn build_regex_filters(rows: &[SqliteRow]) -> RegexFilterMaps {
+fn build_regex_filters(rows: &[FilterRuleRecord]) -> RegexFilterMaps {
     let mut block_patterns: HashMap<i64, Vec<RegexRule>> = HashMap::new();
     let mut allow_patterns: HashMap<i64, Vec<RegexRule>> = HashMap::new();
 
     for row in rows {
-        let pattern: String = row.get("pattern");
-        let Some(action) = parse_action(row) else {
+        let pattern = &row.value;
+        let Some(action) = parse_action(&row.action) else {
             continue;
         };
 
         match Regex::new(&format!("(?i){}", pattern)) {
             Ok(regex) => {
                 let rule = RegexRule {
-                    id: row.get("id"),
-                    name: row.get("name"),
+                    id: row.id,
+                    name: row.name.clone(),
                     regex,
                 };
                 let patterns = match action {
                     DomainAction::Deny => &mut block_patterns,
                     DomainAction::Allow => &mut allow_patterns,
                 };
-                patterns.entry(row.get("group_id")).or_default().push(rule);
+                patterns.entry(row.group_id).or_default().push(rule);
             }
             Err(e) => {
                 warn!(
@@ -589,9 +504,8 @@ fn build_regex_filters(rows: &[SqliteRow]) -> RegexFilterMaps {
     }
 }
 
-/// The row's `action` column; `None`, logged, for a value no rule can carry.
-fn parse_action(row: &SqliteRow) -> Option<DomainAction> {
-    let action: String = row.get("action");
+/// A stored `action`; `None`, logged, for a value no rule can carry.
+fn parse_action(action: &str) -> Option<DomainAction> {
     let parsed = action.parse().ok();
     if parsed.is_none() {
         warn!(action = %action, "Skipping rule with an unknown action");
@@ -600,7 +514,7 @@ fn parse_action(row: &SqliteRow) -> Option<DomainAction> {
 }
 
 pub(super) async fn compile_block_index(
-    pool: &SqlitePool,
+    stores: &BlockFilterStores,
     downloader: &ListDownloader,
     cache: Option<&ListCache>,
     held: &mut HeldLists,
@@ -611,7 +525,7 @@ pub(super) async fn compile_block_index(
         url_tasks,
         all_group_ids,
         bit_to_source,
-    } = load_sources(pool).await?;
+    } = load_sources(stores.rules.as_ref()).await?;
     // Only lists still in use carry over, so a removed source releases its text.
     let mut next = HeldLists::new();
     let outcomes = fetch_lists(
@@ -620,7 +534,7 @@ pub(super) async fn compile_block_index(
         cache,
         held,
         fetch,
-        SourceTable::Blocklist,
+        ListSourceKind::Blocklist,
         &mut next,
     )
     .await;
@@ -636,28 +550,21 @@ pub(super) async fn compile_block_index(
             Some((id, *outcomes.get(url)?))
         })
         .collect();
-    record_downloads(pool, SourceTable::Blocklist, statuses).await;
+    record_downloads(
+        stores.sync_status.as_ref(),
+        ListSourceKind::Blocklist,
+        statuses,
+    )
+    .await;
 
-    let manual_rows = sqlx::query("SELECT domain FROM blocklist")
-        .fetch_all(pool)
-        .await
-        .map_err(|e| DomainError::DatabaseError(e.to_string()))?;
+    let manual_rows = stores.rules.manual_blocklist().await?;
     // An expired rule stops applying here even before the expiry job deletes it.
-    let managed_rows = sqlx::query(
-        "SELECT id, name, domain, action, group_id FROM managed_domains
-         WHERE enabled = 1 AND (expires_at IS NULL OR expires_at > ?)",
-    )
-    .bind(crate::repositories::sql_now())
-    .fetch_all(pool)
-    .await
-    .map_err(|e| DomainError::DatabaseError(e.to_string()))?;
-    let regex_rows = sqlx::query(
-        "SELECT id, name, pattern, action, group_id FROM regex_filters WHERE enabled = 1",
-    )
-    .fetch_all(pool)
-    .await
-    .map_err(|e| DomainError::DatabaseError(e.to_string()))?;
-    let allowlist_load = load_allowlists(pool, downloader, cache, held, fetch, &mut next).await?;
+    let managed_rows = stores
+        .rules
+        .active_managed_domains(chrono::Utc::now())
+        .await?;
+    let regex_rows = stores.rules.enabled_regex_filters().await?;
+    let allowlist_load = load_allowlists(stores, downloader, cache, held, fetch, &mut next).await?;
     *held = next;
     if let Some(cache) = cache {
         cache.retain(held.keys()).await;
@@ -671,17 +578,17 @@ pub(super) async fn compile_block_index(
             .collect();
         let manual_domains: Vec<String> = manual_rows
             .iter()
-            .map(|row| row.get::<String, _>("domain").to_ascii_lowercase())
+            .map(|domain| domain.to_ascii_lowercase())
             .collect();
         let managed_entries: Vec<ManagedDomainEntry> = managed_rows
             .iter()
             .filter_map(|row| {
                 Some(ManagedDomainEntry {
-                    id: row.get("id"),
-                    name: row.get("name"),
-                    domain: row.get::<String, _>("domain").to_ascii_lowercase(),
-                    action: parse_action(row)?,
-                    group_id: row.get("group_id"),
+                    id: row.id,
+                    name: row.name.clone(),
+                    domain: row.value.to_ascii_lowercase(),
+                    action: parse_action(&row.action)?,
+                    group_id: row.group_id,
                 })
             })
             .collect();
@@ -776,7 +683,7 @@ pub(super) async fn compile_block_index(
 type ListAssignments = Vec<(i64, i64)>;
 
 struct AllowlistLoad {
-    manual_rows: Vec<SqliteRow>,
+    manual_domains: Vec<String>,
     /// Each downloaded list with the assignments that use it.
     sources: Vec<(ListAssignments, Arc<str>)>,
     /// Every enabled source with a list, by id.
@@ -784,37 +691,28 @@ struct AllowlistLoad {
 }
 
 async fn load_allowlists(
-    pool: &SqlitePool,
+    stores: &BlockFilterStores,
     downloader: &ListDownloader,
     cache: Option<&ListCache>,
     held: &HeldLists,
     fetch: ListFetch,
     next: &mut HeldLists,
 ) -> Result<AllowlistLoad, DomainError> {
-    let manual_rows = sqlx::query("SELECT domain FROM whitelist")
-        .fetch_all(pool)
-        .await
-        .map_err(|e| DomainError::DatabaseError(e.to_string()))?;
-    let source_rows = sqlx::query(
-        "SELECT wsg.source_id, wsg.group_id, ws.url, ws.name
-         FROM whitelist_source_groups wsg
-         JOIN whitelist_sources ws ON ws.id = wsg.source_id
-         WHERE ws.enabled = 1 AND ws.url IS NOT NULL",
-    )
-    .fetch_all(pool)
-    .await
-    .map_err(|e| DomainError::DatabaseError(e.to_string()))?;
+    let manual_domains = stores.rules.manual_allowlist().await?;
+    let source_rows = stores.rules.allowlist_assignments().await?;
 
     // Fetch a URL once, retaining every (source, group) assignment that uses it.
     let mut urls: HashMap<String, ListAssignments> = HashMap::new();
     let mut names: HashMap<i64, String> = HashMap::new();
-    for row in source_rows {
-        let url: String = row.get("url");
-        let source_id: i64 = row.get("source_id");
-        urls.entry(url)
-            .or_default()
-            .push((source_id, row.get("group_id")));
-        names.insert(source_id, row.get("name"));
+    for AllowlistAssignment {
+        source_id,
+        group_id,
+        url,
+        name,
+    } in source_rows
+    {
+        urls.entry(url).or_default().push((source_id, group_id));
+        names.insert(source_id, name);
     }
 
     let outcomes = fetch_lists(
@@ -823,7 +721,7 @@ async fn load_allowlists(
         cache,
         held,
         fetch,
-        SourceTable::Whitelist,
+        ListSourceKind::Allowlist,
         next,
     )
     .await;
@@ -834,10 +732,15 @@ async fn load_allowlists(
         .collect::<HashMap<i64, ListSyncStatus>>()
         .into_iter()
         .collect();
-    record_downloads(pool, SourceTable::Whitelist, statuses).await;
+    record_downloads(
+        stores.sync_status.as_ref(),
+        ListSourceKind::Allowlist,
+        statuses,
+    )
+    .await;
 
     Ok(AllowlistLoad {
-        manual_rows,
+        manual_domains,
         sources: urls
             .into_iter()
             .filter_map(|(url, assignments)| {
@@ -868,8 +771,8 @@ fn build_allowlist_index(
         }
     }
 
-    for row in loaded.manual_rows {
-        let domain = row.get::<String, _>("domain").to_ascii_lowercase();
+    for domain in loaded.manual_domains {
+        let domain = domain.to_ascii_lowercase();
         if domain.starts_with("*.") {
             allowlists.global_wildcard.insert_wildcard(&domain, 1u64);
         } else {

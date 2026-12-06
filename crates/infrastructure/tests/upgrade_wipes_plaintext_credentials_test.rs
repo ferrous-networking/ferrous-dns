@@ -4,14 +4,14 @@
 //! pages, and both values still sign in.
 
 use ferrous_dns_domain::config::DatabaseConfig;
-use ferrous_dns_infrastructure::database::create_write_pool;
+use ferrous_dns_infrastructure::persistence::sqlite::database::create_write_pool;
 use sqlx::migrate::Migrator;
 use sqlx::sqlite::SqlitePoolOptions;
 use std::borrow::Cow;
 use std::path::Path;
 
 const FIRST_NEW_MIGRATION: i64 = 20261113000001;
-static MIGRATOR: Migrator = sqlx::migrate!("../../migrations");
+static MIGRATOR: Migrator = sqlx::migrate!("../../migrations/sqlite");
 /// Enough rows to span several pages, so freed copies outlive a checkpoint.
 const ROWS: usize = 200;
 

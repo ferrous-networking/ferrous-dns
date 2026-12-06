@@ -1,6 +1,6 @@
 # Database Configuration
 
-Ferrous DNS uses **SQLite** for all persistence: query logs, blocklists, clients, groups, settings, and local records. No external database server is required.
+Ferrous DNS keeps its data (the query log, blocklists, clients, groups, rules, users and sessions) in **SQLite** by default: one file, no server to run. It can use **PostgreSQL** instead, for a large query log or a database you already operate; see [PostgreSQL](#postgresql) below. [Moving Between SQLite and PostgreSQL](../operations/database-migration.md) copies an existing database from one to the other.
 
 ---
 
@@ -16,7 +16,8 @@ client_tracking_interval = 60
 
 | Option | Default | Description |
 |:-------|:--------|:------------|
-| `path` | `./ferrous-dns.db` | Path to the SQLite database file. The last download of each blocklist is kept in a `lists` directory beside it ([Restarts](../operations/sizing.md#restarts)) |
+| `backend` | `"sqlite"` | `"sqlite"` or `"postgres"` |
+| `path` | `./ferrous-dns.db` | Path to the SQLite database file. The last download of each blocklist is kept in a `lists` directory beside it ([Restarts](../operations/sizing.md#restarts)), on either backend |
 | `log_queries` | `true` | Store every DNS query for analytics and the query log dashboard |
 | `queries_log_stored` | `30` | Days to retain query log entries. Cleanup runs every 4 hours, the first time 10 minutes after startup so it does not compete with the boot. Each run deletes 1000 rows at a time and then pauses at least as long as each batch took, so other writers are not blocked; `0` deletes every entry at each run |
 | `client_tracking_interval` | `60` | Minimum seconds between consecutive last-seen DB writes per client IP |
@@ -68,9 +69,40 @@ client_channel_capacity = 4096
 
 ---
 
+## PostgreSQL
+
+```toml
+[database]
+backend = "postgres"
+url = "postgres://ferrous@db:5432/ferrous"
+# migrations_url = "postgres://ferrous@db:5432/ferrous"   # only behind PgBouncer
+```
+
+| Option | Default | Description |
+|:-------|:--------|:------------|
+| `url` | — | The PostgreSQL server and database, `postgres://user@host:port/database`. Required with `backend = "postgres"`. URL options such as `?sslmode=require` apply. With the default Docker compose file the server is on the host network, so name `127.0.0.1` and a published port ([example](../operations/database-migration.md#docker-compose-with-postgresql)) |
+| `migrations_url` | `url` | A direct connection for the migrations, when `url` goes through a pooler in transaction mode |
+
+The password comes from the environment variable **`FERROUS_POSTGRES_DATABASE_PASSWORD`**, which the server reads at startup and applies to `url` and `migrations_url` when they carry none. It never enters the config: the Settings page, `GET /config` and backups do not show it, and a save from the Settings page leaves `backend`, `url` and `migrations_url` as you wrote them. A password written into the URL still works, but anyone who can read the config file can then read it too.
+
+PostgreSQL 15 or newer is supported. The server creates and upgrades its tables at every start, like SQLite; the user needs to own the database and nothing more. Owning it also lets each start set `plan_cache_mode = force_custom_plan` on the database, so every query is planned for its own time window; a user that does not own it still works, with a warning in the log and slower Query Log counts. Timestamps are stored as `timestamptz` and flags as `boolean`, so the database reads naturally from `psql` or Grafana.
+
+What changes from SQLite:
+
+- **Disk space** is PostgreSQL's job. Autovacuum reclaims the rows the query-log cleanup deletes; `query_log` is set to vacuum after 2% of its rows change instead of the default 20%. `--compact-database` refuses to run.
+- **Backups** are `pg_dump` and whatever PostgreSQL backup you already run. `--backup-database` refuses to run ([Backups & Upgrades](../operations/backups-upgrades.md#postgresql)).
+- **The [SQLite tuning](#sqlite-tuning) keys** have no effect. The pool sizes below apply to both.
+- **Pi-hole's `/api/info/database`** reports the database size from `pg_database_size` and the PostgreSQL server version where Pi-hole puts its SQLite version.
+
+**PgBouncer** in transaction mode works from version 1.21, with `max_prepared_statements` set to 200 or more. Give the migrations a direct connection with `migrations_url`, because they hold a session lock a pooler in transaction mode cannot keep. [Behind PgBouncer](../operations/database-migration.md#behind-pgbouncer) has an example.
+
+One Ferrous DNS server per database: two servers sharing one are not supported yet.
+
+---
+
 ## Connection Pools
 
-Ferrous DNS uses separate connection pools for writes and reads to avoid contention:
+Ferrous DNS uses separate connection pools for writes and reads to avoid contention. The same keys size the pools on PostgreSQL:
 
 ```toml
 [database]
@@ -87,13 +119,15 @@ read_acquire_timeout_secs = 15
 | `write_pool_max_connections` | `2` | Write pool size. SQLite WAL serialises writers; extra connections add no throughput |
 | `read_pool_max_connections` | `4` | Read pool for dashboard and API endpoints |
 | `query_log_pool_max_connections` | `2` | Dedicated read pool for query log endpoint |
-| `write_busy_timeout_secs` | `30` | Seconds to wait for the write lock before `SQLITE_BUSY` |
-| `read_busy_timeout_secs` | `15` | Seconds to wait for a read connection |
+| `write_busy_timeout_secs` | `30` | Seconds to wait for the write lock before `SQLITE_BUSY`; on PostgreSQL, for a write connection |
+| `read_busy_timeout_secs` | `15` | Seconds a read waits for SQLite's lock; PostgreSQL ignores it |
 | `read_acquire_timeout_secs` | `15` | Seconds to acquire a connection from the read pool |
 
 ---
 
 ## SQLite Tuning
+
+These keys apply to SQLite only.
 
 ```toml
 [database]
@@ -136,6 +170,8 @@ The WAL is also bounded across restarts:
 
 ## Disk Space
 
+This section is about SQLite; on PostgreSQL, autovacuum reclaims the space ([PostgreSQL](#postgresql)).
+
 Deleting rows does not shrink an SQLite file by itself: the freed pages stay inside it until they are handed back.
 
 - **A database created by this release** uses incremental auto-vacuum. After each scheduled query-log cleanup, the server gives the freed pages back to the file in 8 MiB steps, pausing between steps as the cleanup does. Lowering `queries_log_stored` therefore shrinks the file at the next cleanup. A Pi-hole API flush (`POST /api/action/flush/logs`) answers as soon as the rows are gone and leaves the pages to that next cleanup.
@@ -165,7 +201,7 @@ The dashboard's top domains and top clients, the Query Log total, and the Pi-hol
 
 ## Backups
 
-`--backup-database <PATH>` copies the database while the server keeps running, then exits. The server goes on answering and writing during the copy, and the copy holds the database as it stood at one instant:
+`--backup-database <PATH>` works on SQLite; on PostgreSQL use `pg_dump` ([Backups & Upgrades](../operations/backups-upgrades.md#postgresql)). It copies the database while the server keeps running, then exits. The server goes on answering and writing during the copy, and the copy holds the database as it stood at one instant:
 
 === "Docker"
 

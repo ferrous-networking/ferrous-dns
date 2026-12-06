@@ -50,6 +50,14 @@ the fix, 149 of 270 views overflowed (10 pages, every tab, at 320, 360, 375, 390
   reorders the Clients rows, which reads as a layout change.
 - Run one pass in a headed browser too. Desktop scrollbars take 15px that headless overlay
   scrollbars do not, and that pass caught the tab-scroll timing bug.
+- Set a filter input's width with a selector of at least `.filter-bar .input.<class>`. `shared.css`
+  has `.filter-bar .input { width: auto }`, which outranks a one-class rule in a page's CSS, so
+  `.response-filter { width: 105px }` never applied and the 214px input overflowed the Query Log
+  card at 375px and scrolled the page at 320px (PR #424 review, 2026-12-02). Read the computed
+  width at 320 and 375px, not the stylesheet.
+- To attribute an overflow, set `display: none` on the suspected elements and re-run the audit.
+  On #424, hiding its two new filter items took the 320px page from `scrollWidth` 338 back to
+  305, the client width.
 
 **Status:** fixed by PR #309 (`7537fadf`, merged 2026-10-24). Consolidating the four `.tab-bar`
 definitions and a fade on the tab edge were turned down in review; the PR lists them as follow-ups.

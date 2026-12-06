@@ -13,13 +13,15 @@
 //! still yields to the toggle and to schedules, which is what
 //! `yields_to_the_blocking_toggle` pins down.
 
+#[path = "support/backend.rs"]
+#[macro_use]
+mod backend;
+
+use backend::TestDb;
 use ferrous_dns_application::ports::{BlockFilterEnginePort, FilterDecision, ScheduleStatePort};
-use ferrous_dns_domain::config::DatabaseConfig;
 use ferrous_dns_domain::{BlockSource, GroupOverride};
-use ferrous_dns_infrastructure::database::create_write_pool;
 use ferrous_dns_infrastructure::dns::BlockFilterEngine;
 use ferrous_dns_infrastructure::schedule::ScheduleStateStore;
-use sqlx::SqlitePool;
 use std::sync::Arc;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpListener;
@@ -104,7 +106,6 @@ struct Harness {
     engine: Arc<BlockFilterEngine>,
     schedule: Arc<ScheduleStateStore>,
     _server: ListServer,
-    _dir: tempfile::TempDir,
 }
 
 impl Harness {
@@ -114,98 +115,83 @@ impl Harness {
     }
 }
 
-async fn seed_rules(pool: &SqlitePool, list_url: &str) {
-    sqlx::query("INSERT INTO whitelist (domain) VALUES (?)")
-        .bind(WHITELISTED)
-        .execute(pool)
-        .await
-        .expect("seed whitelist row");
+async fn seed_rules(db: &TestDb, list_url: &str) {
+    db.exec(
+        "INSERT INTO whitelist (domain) VALUES (?)",
+        args![WHITELISTED],
+    )
+    .await;
 
-    sqlx::query("INSERT INTO blocklist (domain) VALUES (?)")
-        .bind(MANUAL_DENIED)
-        .execute(pool)
-        .await
-        .expect("seed manual blocklist row");
+    db.exec(
+        "INSERT INTO blocklist (domain) VALUES (?)",
+        args![MANUAL_DENIED],
+    )
+    .await;
 
     for (name, domain, action) in [
         ("allow-fixture", MANAGED_ALLOWED, "allow"),
         ("deny-fixture", MANAGED_DENIED, "deny"),
     ] {
-        sqlx::query(
+        db.exec(
             "INSERT INTO managed_domains
                  (name, domain, action, group_id, enabled, created_at, updated_at)
-             VALUES (?, ?, ?, ?, 1, '2026-08-01T00:00:00Z', '2026-08-01T00:00:00Z')",
+             VALUES (?, ?, ?, ?, TRUE, '2026-08-01T00:00:00Z', '2026-08-01T00:00:00Z')",
+            args![name, domain, action, DEFAULT_GROUP_ID],
         )
-        .bind(name)
-        .bind(domain)
-        .bind(action)
-        .bind(DEFAULT_GROUP_ID)
-        .execute(pool)
-        .await
-        .expect("seed managed domain row");
+        .await;
     }
 
-    sqlx::query(
+    db.exec(
         "INSERT INTO regex_filters
              (name, pattern, action, group_id, enabled, created_at, updated_at)
-         VALUES ('allow-regex-fixture', ?, 'allow', ?, 1,
+         VALUES ('allow-regex-fixture', ?, 'allow', ?, TRUE,
                  '2026-08-01T00:00:00Z', '2026-08-01T00:00:00Z')",
+        args![
+            format!("^{}$", REGEX_ALLOWED.replace('.', "\\.")),
+            DEFAULT_GROUP_ID
+        ],
     )
-    .bind(format!("^{}$", REGEX_ALLOWED.replace('.', "\\.")))
-    .bind(DEFAULT_GROUP_ID)
-    .execute(pool)
-    .await
-    .expect("seed allow regex row");
+    .await;
 
-    sqlx::query(
+    db.exec(
         "INSERT INTO regex_filters
              (name, pattern, action, group_id, enabled, created_at, updated_at)
-         VALUES ('deny-regex-fixture', ?, 'deny', ?, 1,
+         VALUES ('deny-regex-fixture', ?, 'deny', ?, TRUE,
                  '2026-08-01T00:00:00Z', '2026-08-01T00:00:00Z')",
+        args![
+            format!("^{}$", OVERLAPPING_DENIED.replace('.', "\\.")),
+            DEFAULT_GROUP_ID
+        ],
     )
-    .bind(format!("^{}$", OVERLAPPING_DENIED.replace('.', "\\.")))
-    .bind(DEFAULT_GROUP_ID)
-    .execute(pool)
-    .await
-    .expect("seed deny regex row");
+    .await;
 
-    sqlx::query(
+    db.exec(
         "INSERT INTO blocklist_sources (name, url, enabled)
-         VALUES ('manual-priority-fixture', ?, 1)",
+         VALUES ('manual-priority-fixture', ?, TRUE)",
+        args![list_url],
     )
-    .bind(list_url)
-    .execute(pool)
-    .await
-    .expect("seed blocklist source");
+    .await;
 
     // The group pivot is what grants the source's bit to the group mask;
     // without it every rule in the list compiles but matches no group.
-    sqlx::query(
+    db.exec(
         "INSERT INTO blocklist_source_groups (source_id, group_id)
          SELECT id, ? FROM blocklist_sources WHERE name = 'manual-priority-fixture'",
+        args![DEFAULT_GROUP_ID],
     )
-    .bind(DEFAULT_GROUP_ID)
-    .execute(pool)
-    .await
-    .expect("assign source to the default group");
+    .await;
 }
 
 /// Builds a real engine over a fresh migrated temp DB carrying one rule of every
 /// kind, so a single compiled index can answer every precedence question.
-async fn build_harness() -> Harness {
+async fn build_harness(db: &TestDb) -> Harness {
     let server = serve_list(LIST).await;
 
-    let dir = tempfile::tempdir().expect("tempdir");
-    let url = format!("sqlite:{}", dir.path().join("test.db").display());
-    let pool = create_write_pool(&url, &DatabaseConfig::default())
-        .await
-        .expect("create pool + run migrations");
-
-    seed_rules(&pool, &server.url).await;
+    seed_rules(db, &server.url).await;
 
     let schedule = Arc::new(ScheduleStateStore::new());
     let engine = BlockFilterEngine::new(
-        pool,
+        db.stores().block_filter,
         DEFAULT_GROUP_ID,
         Arc::clone(&schedule) as Arc<dyn ScheduleStatePort>,
         true,
@@ -222,167 +208,161 @@ async fn build_harness() -> Harness {
         engine,
         schedule,
         _server: server,
-        _dir: dir,
     }
 }
 
-#[tokio::test]
-async fn every_manual_allow_source_reports_an_explicit_allow() {
-    let h = build_harness().await;
+backend_tests! {
+    async fn every_manual_allow_source_reports_an_explicit_allow(db: TestDb) {
+        let h = build_harness(&db).await;
 
-    for (domain, source) in [
-        (WHITELISTED, "the global whitelist table"),
-        (MANAGED_ALLOWED, "an allow-type managed domain"),
-        (REGEX_ALLOWED, "an allow-type regex filter"),
-    ] {
-        assert_eq!(
-            h.check(domain),
-            FilterDecision::ExplicitAllow,
-            "{source} must report an explicit allow, not a plain one — the \
+        for (domain, source) in [
+            (WHITELISTED, "the global whitelist table"),
+            (MANAGED_ALLOWED, "an allow-type managed domain"),
+            (REGEX_ALLOWED, "an allow-type regex filter"),
+        ] {
+            assert_eq!(
+                h.check(domain),
+                FilterDecision::ExplicitAllow,
+                "{source} must report an explicit allow, not a plain one — the \
              heuristic detectors key their exemption off the difference"
-        );
-    }
+            );
+        }
 
-    assert_eq!(
-        h.check(UNRULED),
-        FilterDecision::Allow,
-        "a domain no rule names must be a plain allow, otherwise every domain \
-         would be exempt from the detectors"
-    );
-}
-
-#[tokio::test]
-async fn manual_rules_apply_with_no_override_in_force() {
-    let h = build_harness().await;
-
-    assert_eq!(
-        h.check(MANUAL_DENIED),
-        FilterDecision::Block(BlockSource::Blocklist),
-        "a manual blocklist entry must be blocked"
-    );
-    assert_eq!(
-        h.check(MANAGED_DENIED),
-        FilterDecision::Block(BlockSource::ManagedDomain),
-        "a deny-type managed domain must be blocked"
-    );
-    assert_eq!(
-        h.check(DOWNLOAD_DENIED),
-        FilterDecision::Block(BlockSource::Blocklist),
-        "an imported list entry must be blocked"
-    );
-}
-
-/// A domain covered by both a downloaded list and a deny regex used to come back
-/// as a plain list block, because the regex scan ran only after the list lookup
-/// missed. Pausing blocking then released it, discarding the manual rule.
-#[tokio::test]
-async fn a_deny_regex_outranks_the_list_it_overlaps() {
-    let h = build_harness().await;
-
-    assert_eq!(
-        h.check(OVERLAPPING_DENIED),
-        FilterDecision::Block(BlockSource::RegexFilter),
-        "the manual regex must be the reported source, not the imported list"
-    );
-
-    h.engine.set_blocking_enabled(false);
-    assert_eq!(
-        h.check(OVERLAPPING_DENIED),
-        FilterDecision::Block(BlockSource::RegexFilter),
-        "pausing blocking must not release a domain a deny regex names, even \
-         though an imported list also covers it"
-    );
-}
-
-#[tokio::test]
-async fn manual_deny_survives_the_global_blocking_toggle() {
-    let h = build_harness().await;
-    h.engine.set_blocking_enabled(false);
-
-    assert_eq!(
-        h.check(MANUAL_DENIED),
-        FilterDecision::Block(BlockSource::Blocklist),
-        "pausing blocking must not release a domain the operator denied by hand"
-    );
-    assert_eq!(
-        h.check(MANAGED_DENIED),
-        FilterDecision::Block(BlockSource::ManagedDomain),
-        "pausing blocking must not release a deny-type managed domain"
-    );
-    assert_eq!(
-        h.check(DOWNLOAD_DENIED),
-        FilterDecision::Allow,
-        "a downloaded list entry is not a manual rule and must yield to the toggle"
-    );
-    assert_eq!(h.check(UNRULED), FilterDecision::Allow);
-}
-
-#[tokio::test]
-async fn manual_deny_survives_a_scheduled_allow_all() {
-    let h = build_harness().await;
-    h.schedule.set(DEFAULT_GROUP_ID, GroupOverride::AllowAll);
-
-    assert_eq!(
-        h.check(MANUAL_DENIED),
-        FilterDecision::Block(BlockSource::Blocklist),
-        "a scheduled bypass must not release a domain the operator denied by hand"
-    );
-    assert_eq!(
-        h.check(MANAGED_DENIED),
-        FilterDecision::Block(BlockSource::ManagedDomain),
-        "a scheduled bypass must not release a deny-type managed domain"
-    );
-    assert_eq!(
-        h.check(DOWNLOAD_DENIED),
-        FilterDecision::Allow,
-        "a downloaded list entry must still yield to the bypass window"
-    );
-}
-
-#[tokio::test]
-async fn manual_allow_survives_a_scheduled_block_all() {
-    let h = build_harness().await;
-    h.schedule.set(DEFAULT_GROUP_ID, GroupOverride::BlockAll);
-
-    for domain in [WHITELISTED, MANAGED_ALLOWED, REGEX_ALLOWED] {
         assert_eq!(
-            h.check(domain),
-            FilterDecision::ExplicitAllow,
-            "{domain}: a block-everything schedule must not override an explicit allow"
+            h.check(UNRULED),
+            FilterDecision::Allow,
+            "a domain no rule names must be a plain allow, otherwise every domain \
+         would be exempt from the detectors"
         );
     }
 
-    assert_eq!(
-        h.check(UNRULED),
-        FilterDecision::Block(BlockSource::Schedule),
-        "the schedule must still block everything it was not overruled on"
-    );
-}
+    async fn manual_rules_apply_with_no_override_in_force(db: TestDb) {
+        let h = build_harness(&db).await;
 
-/// A bypass window that has lapsed must not leave the group permanently allowed
-/// through a stale memoized verdict, and must not swallow manual rules either.
-#[tokio::test]
-async fn an_expired_timed_bypass_falls_back_to_the_compiled_rules() {
-    let h = build_harness().await;
+        assert_eq!(
+            h.check(MANUAL_DENIED),
+            FilterDecision::Block(BlockSource::Blocklist),
+            "a manual blocklist entry must be blocked"
+        );
+        assert_eq!(
+            h.check(MANAGED_DENIED),
+            FilterDecision::Block(BlockSource::ManagedDomain),
+            "a deny-type managed domain must be blocked"
+        );
+        assert_eq!(
+            h.check(DOWNLOAD_DENIED),
+            FilterDecision::Block(BlockSource::Blocklist),
+            "an imported list entry must be blocked"
+        );
+    }
 
-    h.schedule
-        .set(DEFAULT_GROUP_ID, GroupOverride::TimedBypassUntil(u64::MAX));
-    assert_eq!(
-        h.check(DOWNLOAD_DENIED),
-        FilterDecision::Allow,
-        "an active bypass releases non-manual rules"
-    );
+    /// A domain covered by both a downloaded list and a deny regex used to come back
+    /// as a plain list block, because the regex scan ran only after the list lookup
+    /// missed. Pausing blocking then released it, discarding the manual rule.
+    async fn a_deny_regex_outranks_the_list_it_overlaps(db: TestDb) {
+        let h = build_harness(&db).await;
 
-    h.schedule
-        .set(DEFAULT_GROUP_ID, GroupOverride::TimedBypassUntil(0));
-    assert_eq!(
-        h.check(DOWNLOAD_DENIED),
-        FilterDecision::Block(BlockSource::Blocklist),
-        "once the bypass lapses the imported rule applies again"
-    );
-    assert_eq!(
-        h.check(WHITELISTED),
-        FilterDecision::ExplicitAllow,
-        "a lapsed bypass must not downgrade an explicit allow"
-    );
+        assert_eq!(
+            h.check(OVERLAPPING_DENIED),
+            FilterDecision::Block(BlockSource::RegexFilter),
+            "the manual regex must be the reported source, not the imported list"
+        );
+
+        h.engine.set_blocking_enabled(false);
+        assert_eq!(
+            h.check(OVERLAPPING_DENIED),
+            FilterDecision::Block(BlockSource::RegexFilter),
+            "pausing blocking must not release a domain a deny regex names, even \
+         though an imported list also covers it"
+        );
+    }
+
+    async fn manual_deny_survives_the_global_blocking_toggle(db: TestDb) {
+        let h = build_harness(&db).await;
+        h.engine.set_blocking_enabled(false);
+
+        assert_eq!(
+            h.check(MANUAL_DENIED),
+            FilterDecision::Block(BlockSource::Blocklist),
+            "pausing blocking must not release a domain the operator denied by hand"
+        );
+        assert_eq!(
+            h.check(MANAGED_DENIED),
+            FilterDecision::Block(BlockSource::ManagedDomain),
+            "pausing blocking must not release a deny-type managed domain"
+        );
+        assert_eq!(
+            h.check(DOWNLOAD_DENIED),
+            FilterDecision::Allow,
+            "a downloaded list entry is not a manual rule and must yield to the toggle"
+        );
+        assert_eq!(h.check(UNRULED), FilterDecision::Allow);
+    }
+
+    async fn manual_deny_survives_a_scheduled_allow_all(db: TestDb) {
+        let h = build_harness(&db).await;
+        h.schedule.set(DEFAULT_GROUP_ID, GroupOverride::AllowAll);
+
+        assert_eq!(
+            h.check(MANUAL_DENIED),
+            FilterDecision::Block(BlockSource::Blocklist),
+            "a scheduled bypass must not release a domain the operator denied by hand"
+        );
+        assert_eq!(
+            h.check(MANAGED_DENIED),
+            FilterDecision::Block(BlockSource::ManagedDomain),
+            "a scheduled bypass must not release a deny-type managed domain"
+        );
+        assert_eq!(
+            h.check(DOWNLOAD_DENIED),
+            FilterDecision::Allow,
+            "a downloaded list entry must still yield to the bypass window"
+        );
+    }
+
+    async fn manual_allow_survives_a_scheduled_block_all(db: TestDb) {
+        let h = build_harness(&db).await;
+        h.schedule.set(DEFAULT_GROUP_ID, GroupOverride::BlockAll);
+
+        for domain in [WHITELISTED, MANAGED_ALLOWED, REGEX_ALLOWED] {
+            assert_eq!(
+                h.check(domain),
+                FilterDecision::ExplicitAllow,
+                "{domain}: a block-everything schedule must not override an explicit allow"
+            );
+        }
+
+        assert_eq!(
+            h.check(UNRULED),
+            FilterDecision::Block(BlockSource::Schedule),
+            "the schedule must still block everything it was not overruled on"
+        );
+    }
+
+    /// A bypass window that has lapsed must not leave the group permanently allowed
+    /// through a stale memoized verdict, and must not swallow manual rules either.
+    async fn an_expired_timed_bypass_falls_back_to_the_compiled_rules(db: TestDb) {
+        let h = build_harness(&db).await;
+
+        h.schedule
+            .set(DEFAULT_GROUP_ID, GroupOverride::TimedBypassUntil(u64::MAX));
+        assert_eq!(
+            h.check(DOWNLOAD_DENIED),
+            FilterDecision::Allow,
+            "an active bypass releases non-manual rules"
+        );
+
+        h.schedule
+            .set(DEFAULT_GROUP_ID, GroupOverride::TimedBypassUntil(0));
+        assert_eq!(
+            h.check(DOWNLOAD_DENIED),
+            FilterDecision::Block(BlockSource::Blocklist),
+            "once the bypass lapses the imported rule applies again"
+        );
+        assert_eq!(
+            h.check(WHITELISTED),
+            FilterDecision::ExplicitAllow,
+            "a lapsed bypass must not downgrade an explicit allow"
+        );
+    }
 }

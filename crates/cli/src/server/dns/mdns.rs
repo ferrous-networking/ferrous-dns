@@ -89,7 +89,7 @@ mod tests {
     use super::*;
     use ferrous_dns_application::ports::ClientRepository;
     use ferrous_dns_domain::config::DatabaseConfig;
-    use ferrous_dns_infrastructure::repositories::client_repository::SqliteClientRepository;
+    use ferrous_dns_infrastructure::persistence::sqlite::client_repository::SqliteClientRepository;
     use sqlx::sqlite::SqlitePoolOptions;
     use std::net::IpAddr;
 
@@ -129,7 +129,10 @@ mod tests {
             .connect("sqlite::memory:")
             .await
             .unwrap();
-        sqlx::migrate!("../../migrations").run(&pool).await.unwrap();
+        sqlx::migrate!("../../migrations/sqlite")
+            .run(&pool)
+            .await
+            .unwrap();
         let repo = Arc::new(SqliteClientRepository::new(
             pool,
             &DatabaseConfig::default(),

@@ -1,5 +1,5 @@
 -- Declarative definition of the hourly rollups the hourly job fills
--- (migrations/20261027000001_create_query_log_hour_rollups.sql). There is no
+-- (migrations/sqlite/20261027000001_create_query_log_hour_rollups.sql). There is no
 -- backfill migration, so this file is the reference: test helpers rebuild the
 -- rollups with it after seeding raw rows, and query_log_rollup_reads_test checks
 -- the job against the raw log.

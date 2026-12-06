@@ -21,7 +21,7 @@ ferrous-dns/
 │   ├── flows/           # End-to-end flow tests
 │   └── performance/     # Benchmarks
 ├── web/static/          # Frontend (Alpine.js; third-party files in vendor/)
-├── migrations/          # SQLite migrations (sqlx)
+├── migrations/          # sqlx migrations: sqlite/ and postgres/, one of each per schema change
 └── Cargo.toml           # Workspace root
 ```
 
@@ -63,7 +63,7 @@ Ports define abstract interfaces (e.g., `DnsResolver`, `BlocklistSourceRepositor
 **Implements all ports. Knows about I/O.**
 
 Contains:
-- SQLite repositories (`SqliteBlocklistSourceRepository`, `SqliteQueryLogRepository`, etc.)
+- Persistence (`persistence/`): the SQLite adapters (`sqlite/`), the PostgreSQL adapters (`postgres/`), the rules both share (`shared/`), `Persistence::open`, which picks the backend, and `copy-database` (`copy/`)
 - DNS resolver pipeline (`CoreResolver`, `CachedResolver`, `DnssecResolver`, `FilteredResolver`)
 - DNS transport implementations (`udp.rs`, `tls.rs`, `https.rs`, `quic.rs`, `h3.rs`)
 - Upstream load balancer (`Parallel`, `Balanced`, `Failover` strategies)
@@ -75,7 +75,12 @@ Contains:
 
 ```text
 crates/infrastructure/src/
-├── repositories/
+├── persistence/
+│   ├── sqlite/             # Sqlite* adapters, pools, backup/compact, WAL checkpoint
+│   ├── postgres/           # Postgres* adapters, pools, migrator
+│   ├── shared/             # rules both backends use (row mappers, write errors, query-log flush, page SQL, stats, coverage, retention)
+│   └── copy/               # copy-database: SQLite ⇄ PostgreSQL (each backend's end in its own folder)
+├── repositories/           # TOML config store
 ├── dns/
 │   ├── resolver/
 │   │   ├── builder.rs      # Builder pattern
@@ -166,7 +171,7 @@ cli/src/
     └── jobs.rs             # wires jobs with repositories
 ```
 
-**Rule**: `cli` is the only place where concrete infrastructure types (SQLite repositories, cache implementations, etc.) are instantiated and injected into use cases.
+**Rule**: `cli` is the only place where concrete infrastructure types (cache implementations, the block filter engine, etc.) are instantiated and injected into use cases. The database stores come from `Persistence::open` as trait objects, so the wiring never names a backend.
 
 ---
 

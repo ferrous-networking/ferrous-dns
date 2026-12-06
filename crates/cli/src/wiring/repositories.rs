@@ -1,58 +1,41 @@
-use ferrous_dns_application::drop_counter::DropCounter;
 use ferrous_dns_application::ports::{
-    ApiTokenRepository, MfaRepository, PendingChallengeCounter, SessionRepository, UserRepository,
-};
-use ferrous_dns_application::ports::{
-    BlockFilterEnginePort, CustomServiceRepository, MalwareExemptionPort,
-    SafeSearchConfigRepository, SafeSearchEnginePort, ScheduleProfileRepository, ScheduleStatePort,
-    ServiceCatalogPort,
+    ApiTokenRepository, BlockFilterEnginePort, BlockedServiceRepository, BlocklistSourceRepository,
+    ClientRepository, ClientSubnetRepository, CustomServiceRepository, DatabaseInfoPort,
+    DohIdRepository, GroupRepository, MalwareExemptionPort, ManagedDomainRepository, MfaRepository,
+    PendingChallengeCounter, RegexFilterRepository, SafeSearchConfigRepository,
+    SafeSearchEnginePort, ScheduleProfileRepository, ScheduleStatePort, ServiceCatalogPort,
+    SessionRepository, UserRepository, WhitelistSourceRepository,
 };
 use ferrous_dns_application::use_cases::custom_services::custom_to_definition;
 use ferrous_dns_domain::config::DatabaseConfig;
-use ferrous_dns_infrastructure::auth::SqliteMfaRepository;
+use ferrous_dns_domain::DomainError;
 use ferrous_dns_infrastructure::dns::{
     BlockFilterEngine, GroupMalwareExemptions, ListCache, SafeSearchEnforcer, StartupBuild,
 };
-use ferrous_dns_infrastructure::repositories::{
-    api_token_repository::SqliteApiTokenRepository,
-    blocked_service_repository::SqliteBlockedServiceRepository,
-    blocklist_source_repository::SqliteBlocklistSourceRepository,
-    client_repository::SqliteClientRepository,
-    client_subnet_repository::SqliteClientSubnetRepository,
-    custom_service_repository::SqliteCustomServiceRepository,
-    doh_id_repository::SqliteDohIdRepository, group_repository::SqliteGroupRepository,
-    managed_domain_repository::SqliteManagedDomainRepository,
-    query_log_repository::SqliteQueryLogRepository,
-    regex_filter_repository::SqliteRegexFilterRepository,
-    schedule_profile_repository::SqliteScheduleProfileRepository,
-    session_repository::SqliteSessionRepository,
-    sqlite_safe_search_config_repository::SqliteSafeSearchConfigRepository,
-    user_repository::SqliteUserRepository,
-    whitelist_source_repository::SqliteWhitelistSourceRepository,
-};
+use ferrous_dns_infrastructure::persistence::{QueryLogStore, Stores};
 use ferrous_dns_infrastructure::schedule::ScheduleStateStore;
 use ferrous_dns_infrastructure::service_catalog::{CompositeServiceCatalog, ServiceCatalog};
-use sqlx::{Row, SqlitePool};
 use std::sync::Arc;
 use tracing::{info, warn};
 
 pub struct Repositories {
-    pub query_log: Arc<SqliteQueryLogRepository>,
-    pub blocklist_source: Arc<SqliteBlocklistSourceRepository>,
-    pub whitelist_source: Arc<SqliteWhitelistSourceRepository>,
-    pub client: Arc<SqliteClientRepository>,
-    pub group: Arc<SqliteGroupRepository>,
-    pub client_subnet: Arc<SqliteClientSubnetRepository>,
-    pub doh_id: Arc<SqliteDohIdRepository>,
-    pub managed_domain: Arc<SqliteManagedDomainRepository>,
-    pub regex_filter: Arc<SqliteRegexFilterRepository>,
-    pub blocked_service: Arc<SqliteBlockedServiceRepository>,
-    pub custom_service: Arc<SqliteCustomServiceRepository>,
+    pub query_log: Arc<dyn QueryLogStore>,
+    pub blocklist_source: Arc<dyn BlocklistSourceRepository>,
+    pub whitelist_source: Arc<dyn WhitelistSourceRepository>,
+    pub client: Arc<dyn ClientRepository>,
+    pub group: Arc<dyn GroupRepository>,
+    pub client_subnet: Arc<dyn ClientSubnetRepository>,
+    pub doh_id: Arc<dyn DohIdRepository>,
+    pub managed_domain: Arc<dyn ManagedDomainRepository>,
+    pub regex_filter: Arc<dyn RegexFilterRepository>,
+    pub blocked_service: Arc<dyn BlockedServiceRepository>,
+    pub custom_service: Arc<dyn CustomServiceRepository>,
+    pub database_info: Arc<dyn DatabaseInfoPort>,
     pub service_catalog: Arc<dyn ServiceCatalogPort>,
     pub block_filter_engine: Arc<dyn BlockFilterEnginePort>,
     /// The block filter's first build, which the listeners wait for.
     pub block_filter_startup: StartupBuild,
-    pub safe_search_config: Arc<SqliteSafeSearchConfigRepository>,
+    pub safe_search_config: Arc<dyn SafeSearchConfigRepository>,
     pub safe_search_engine: Arc<dyn SafeSearchEnginePort>,
     pub malware_exemptions: Arc<dyn MalwareExemptionPort>,
     pub schedule_profile: Arc<dyn ScheduleProfileRepository>,
@@ -65,32 +48,32 @@ pub struct Repositories {
     pub pending_challenges: Arc<dyn PendingChallengeCounter>,
 }
 
+/// The id of the default group; a database without one falls back to 1.
+async fn default_group_id(groups: &dyn GroupRepository) -> Result<i64, DomainError> {
+    let default = groups
+        .get_all()
+        .await?
+        .into_iter()
+        .find(|group| group.is_default)
+        .and_then(|group| group.id);
+    Ok(default.unwrap_or_else(|| {
+        warn!("No default group found in database, falling back to group_id=1");
+        1
+    }))
+}
+
 impl Repositories {
     pub async fn new(
-        write_pool: SqlitePool,
-        query_log_pool: SqlitePool,
-        read_pool: SqlitePool,
+        stores: Stores,
         db_config: &DatabaseConfig,
         blocking_enabled: bool,
-        query_log_dropped: Arc<DropCounter>,
-    ) -> Result<Self, ferrous_dns_domain::DomainError> {
-        let default_group_id: i64 =
-            match sqlx::query("SELECT id FROM groups WHERE is_default = 1 LIMIT 1")
-                .fetch_optional(&write_pool)
-                .await
-                .map_err(|e| ferrous_dns_domain::DomainError::DatabaseError(e.to_string()))?
-            {
-                Some(row) => row.get::<i64, _>("id"),
-                None => {
-                    warn!("No default group found in database, falling back to group_id=1");
-                    1
-                }
-            };
+    ) -> Result<Self, DomainError> {
+        let default_group_id = default_group_id(stores.group.as_ref()).await?;
 
         let schedule_state: Arc<dyn ScheduleStatePort> = Arc::new(ScheduleStateStore::new());
 
         let (block_filter_engine, block_filter_startup) = BlockFilterEngine::start(
-            write_pool.clone(),
+            stores.block_filter,
             default_group_id,
             schedule_state.clone(),
             blocking_enabled,
@@ -102,9 +85,7 @@ impl Repositories {
         let composite = CompositeServiceCatalog::new(ServiceCatalog::load()?);
         let service_catalog: Arc<dyn ServiceCatalogPort> = Arc::new(composite);
 
-        let custom_service = Arc::new(SqliteCustomServiceRepository::new(write_pool.clone()));
-
-        if let Ok(customs) = custom_service.get_all().await {
+        if let Ok(customs) = stores.custom_service.get_all().await {
             let defs: Vec<_> = customs.iter().map(custom_to_definition).collect();
             let count = defs.len();
             service_catalog.reload_custom(defs);
@@ -113,49 +94,38 @@ impl Repositories {
             }
         }
 
-        let safe_search_config =
-            Arc::new(SqliteSafeSearchConfigRepository::new(write_pool.clone()));
-        let safe_search_engine: Arc<dyn SafeSearchEnginePort> = {
-            let repo: Arc<dyn SafeSearchConfigRepository> = safe_search_config.clone();
-            SafeSearchEnforcer::new(repo).await?
-        };
+        let safe_search_engine: Arc<dyn SafeSearchEnginePort> =
+            SafeSearchEnforcer::new(stores.safe_search_config.clone()).await?;
 
-        let group = Arc::new(SqliteGroupRepository::new(write_pool.clone()));
         let malware_exemptions: Arc<dyn MalwareExemptionPort> =
-            GroupMalwareExemptions::new(group.clone()).await?;
-        let mfa = Arc::new(SqliteMfaRepository::new(write_pool.clone()));
+            GroupMalwareExemptions::new(stores.group.clone()).await?;
 
         Ok(Self {
-            query_log: Arc::new(SqliteQueryLogRepository::new(
-                write_pool.clone(),
-                query_log_pool,
-                read_pool.clone(),
-                db_config,
-                query_log_dropped,
-            )),
-            blocklist_source: Arc::new(SqliteBlocklistSourceRepository::new(write_pool.clone())),
-            whitelist_source: Arc::new(SqliteWhitelistSourceRepository::new(write_pool.clone())),
-            client: Arc::new(SqliteClientRepository::new(write_pool.clone(), db_config)),
-            group,
-            client_subnet: Arc::new(SqliteClientSubnetRepository::new(write_pool.clone())),
-            doh_id: Arc::new(SqliteDohIdRepository::new(write_pool.clone())),
-            managed_domain: Arc::new(SqliteManagedDomainRepository::new(write_pool.clone())),
-            regex_filter: Arc::new(SqliteRegexFilterRepository::new(write_pool.clone())),
-            blocked_service: Arc::new(SqliteBlockedServiceRepository::new(write_pool.clone())),
-            custom_service,
+            query_log: stores.query_log,
+            blocklist_source: stores.blocklist_source,
+            whitelist_source: stores.whitelist_source,
+            client: stores.client,
+            group: stores.group,
+            client_subnet: stores.client_subnet,
+            doh_id: stores.doh_id,
+            managed_domain: stores.managed_domain,
+            regex_filter: stores.regex_filter,
+            blocked_service: stores.blocked_service,
+            custom_service: stores.custom_service,
+            database_info: stores.database_info,
             service_catalog,
             block_filter_engine,
             block_filter_startup,
-            safe_search_config: safe_search_config.clone(),
+            safe_search_config: stores.safe_search_config,
             safe_search_engine,
             malware_exemptions,
-            schedule_profile: Arc::new(SqliteScheduleProfileRepository::new(write_pool.clone())),
+            schedule_profile: stores.schedule_profile,
             schedule_state,
-            session: Arc::new(SqliteSessionRepository::new(write_pool.clone(), read_pool)),
-            user: Arc::new(SqliteUserRepository::new(write_pool.clone())),
-            mfa: mfa.clone(),
-            pending_challenges: mfa,
-            api_token: Arc::new(SqliteApiTokenRepository::new(write_pool)),
+            session: stores.session,
+            user: stores.user,
+            mfa: stores.mfa.clone(),
+            pending_challenges: stores.mfa,
+            api_token: stores.api_token,
         })
     }
 }

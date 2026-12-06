@@ -7,7 +7,7 @@ type: project
 Part of [[runtime-verification-recipe]], which has the base config, ports and how to stop instances.
 
 **Setup on the shipped config** (2026-11-14):
-- Copy `ferrous-dns.toml` into a scratch dir next to a `migrations` symlink. Run `target/debug/ferrous-dns --config ferrous-dns.toml --dns-port 25353 --web-port 8080 --bind 127.0.0.1`. On a dev host, systemd-resolved and Docker already hold port 53.
+- Copy `ferrous-dns.toml` into a scratch dir (no `migrations` symlink; the migrator is embedded, see [[runtime-verification-recipe]]). Run `target/debug/ferrous-dns --config ferrous-dns.toml --dns-port 25353 --web-port 8080 --bind 127.0.0.1`. On a dev host, systemd-resolved and Docker already hold port 53.
 - **Not from the repo root.** The auth setup and Settings saves rewrite the tracked `ferrous-dns.toml`, and the `lists/` dir created beside the DB is not gitignored.
 - **Iterating.** The web assets are `include_str!`'d, so every UI tweak needs a rebuild and a restart. An asset-only debug rebuild takes about 2 s.
 - **After a host reboot** the scratchpad is empty, since it is tmpfs. The instance dir, its database, and the start and traffic scripts are gone, and the next start shows the auth setup screen again (seen 2026-11-15).

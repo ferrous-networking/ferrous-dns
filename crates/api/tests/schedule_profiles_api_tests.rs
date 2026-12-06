@@ -9,7 +9,7 @@ use ferrous_dns_application::use_cases::{
     CreateScheduleProfileUseCase, GetScheduleProfilesUseCase, ManageTimeSlotsUseCase,
 };
 use ferrous_dns_domain::{ScheduleAction, TimeSlot};
-use ferrous_dns_infrastructure::repositories::schedule_profile_repository::SqliteScheduleProfileRepository;
+use ferrous_dns_infrastructure::persistence::sqlite::schedule_profile_repository::SqliteScheduleProfileRepository;
 use helpers::TestApp;
 use std::sync::Arc;
 use tower::ServiceExt;
