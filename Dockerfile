@@ -35,7 +35,7 @@ RUN find crates -name "*.rs" -exec touch {} + && \
     cargo build --release --bin ferrous-dns && \
     strip target/release/ferrous-dns
 
-FROM alpine:3.24
+FROM alpine:3.25
 
 # Upgrade first: the alpine:3.24 tag is rebuilt less often than its package
 # repository, so a fresh pull still ships stale packages (libssl3/libcrypto3
