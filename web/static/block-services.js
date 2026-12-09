@@ -108,6 +108,8 @@ function app() {
 
         isBlocked(serviceId) { return this.blockedServices.some(s => s.service_id === serviceId) },
 
+        serviceBusy(serviceId) { return !!this.toggling[serviceId] },
+
         async toggleService(serviceId) {
             if (this.toggling[serviceId] || !this.selectedGroupId) return;
             this.toggling[serviceId] = true;
@@ -284,6 +286,8 @@ function app() {
             const cfg = this.safeSearchConfigs.find(c => c.engine === engineId);
             return cfg ? cfg.youtube_mode : 'strict';
         },
+
+        ssBusy(engineId) { return !!this.ssToggling[engineId] },
 
         async toggleSafeSearch(engineId) {
             if (this.ssToggling[engineId] || !this.selectedGroupId) return;
