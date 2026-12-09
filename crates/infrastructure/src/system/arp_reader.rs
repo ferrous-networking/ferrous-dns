@@ -6,6 +6,8 @@ use std::str::FromStr;
 use tokio::fs;
 use tracing::{debug, warn};
 
+use super::netlink_neighbour::read_ipv6_neighbours;
+
 /// `ATF_COM` from `<linux/if_arp.h>`: the entry has a resolved hardware address.
 /// Other bits (e.g. `ATF_PERM` for static entries) may be set alongside it.
 const ATF_COM: u32 = 0x2;
@@ -15,6 +17,44 @@ fn is_complete(flags: &str) -> bool {
         .strip_prefix("0x")
         .and_then(|hex| u32::from_str_radix(hex, 16).ok())
         .is_some_and(|f| f & ATF_COM != 0)
+}
+
+/// Parses the IPv4 half of the ARP cache from `/proc/net/arp` contents.
+fn parse_ipv4_arp(content: &str) -> ArpTable {
+    let mut arp_table = ArpTable::new();
+
+    for line in content.lines().skip(1) {
+        let mut fields = line.split_whitespace();
+        let (Some(ip_str), Some(_hw_type), Some(flags), Some(mac)) =
+            (fields.next(), fields.next(), fields.next(), fields.next())
+        else {
+            continue;
+        };
+
+        if !is_complete(flags) || mac == "00:00:00:00:00:00" {
+            continue;
+        }
+
+        if !is_valid_mac(mac) {
+            warn!(
+                ip = ip_str,
+                mac = mac,
+                "Invalid MAC address format in ARP table"
+            );
+            continue;
+        }
+
+        match IpAddr::from_str(ip_str) {
+            Ok(ip) => {
+                arp_table.insert(ip, mac.to_string());
+            }
+            Err(e) => {
+                warn!(error = %e, ip = ip_str, "Invalid IP in ARP table");
+            }
+        }
+    }
+
+    arp_table
 }
 
 fn is_valid_mac(mac: &str) -> bool {
@@ -65,44 +105,31 @@ impl Default for LinuxArpReader {
 #[async_trait]
 impl ArpReader for LinuxArpReader {
     async fn read_arp_table(&self) -> Result<ArpTable, DomainError> {
-        let content = fs::read_to_string(&self.arp_path)
+        let path = self.arp_path.clone();
+        let content = fs::read_to_string(&path)
             .await
             .map_err(|e| DomainError::IoError(format!("Failed to read ARP cache: {}", e)))?;
 
-        let mut arp_table = ArpTable::new();
+        let mut arp_table = parse_ipv4_arp(&content);
+        debug!(entries = arp_table.len(), "IPv4 ARP table parsed");
 
-        for line in content.lines().skip(1) {
-            let mut fields = line.split_whitespace();
-            let (Some(ip_str), Some(_hw_type), Some(flags), Some(mac)) =
-                (fields.next(), fields.next(), fields.next(), fields.next())
-            else {
-                continue;
-            };
-
-            if !is_complete(flags) || mac == "00:00:00:00:00:00" {
-                continue;
+        // The kernel exposes no procfs file for the IPv6 neighbour table, so
+        // it is read over rtnetlink instead. Its failure is not fatal: the
+        // IPv4 table alone is still useful.
+        let ipv6_table = match tokio::task::spawn_blocking(read_ipv6_neighbours).await {
+            Ok(Ok(table)) => table,
+            Ok(Err(e)) => {
+                warn!(error = %e, "Failed to read IPv6 neighbour table");
+                ArpTable::new()
             }
-
-            if !is_valid_mac(mac) {
-                warn!(
-                    ip = ip_str,
-                    mac = mac,
-                    "Invalid MAC address format in ARP table"
-                );
-                continue;
+            Err(e) => {
+                warn!(error = %e, "IPv6 neighbour reader task failed");
+                ArpTable::new()
             }
+        };
+        debug!(entries = ipv6_table.len(), "IPv6 neighbour table read");
 
-            match IpAddr::from_str(ip_str) {
-                Ok(ip) => {
-                    arp_table.insert(ip, mac.to_string());
-                }
-                Err(e) => {
-                    warn!(error = %e, ip = ip_str, "Invalid IP in ARP table");
-                }
-            }
-        }
-
-        debug!(entries = arp_table.len(), "ARP table parsed");
+        arp_table.extend(ipv6_table);
         Ok(arp_table)
     }
 }

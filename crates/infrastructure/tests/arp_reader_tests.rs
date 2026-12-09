@@ -4,6 +4,13 @@ use std::io::Write;
 use std::net::IpAddr;
 use tempfile::NamedTempFile;
 
+// The reader also merges the live IPv6 neighbour table, whose contents depend
+// on the host, so tests assert on the IPv4 entries they control rather than
+// on total counts.
+fn ipv4_count(table: &std::collections::HashMap<IpAddr, String>) -> usize {
+    table.keys().filter(|ip| ip.is_ipv4()).count()
+}
+
 #[tokio::test]
 async fn test_parse_valid_arp_table() {
     let content = r#"IP address       HW type     Flags       HW address            Mask     Device
@@ -19,7 +26,7 @@ async fn test_parse_valid_arp_table() {
     let reader = LinuxArpReader::with_path(temp_file.path().to_str().unwrap().to_string());
     let arp_table = reader.read_arp_table().await.unwrap();
 
-    assert_eq!(arp_table.len(), 3);
+    assert_eq!(ipv4_count(&arp_table), 3);
     assert_eq!(
         arp_table.get(&"192.168.1.1".parse::<IpAddr>().unwrap()),
         Some(&"aa:bb:cc:dd:ee:ff".to_string())
@@ -50,7 +57,7 @@ async fn test_parse_arp_table_filters_incomplete_entries() {
     let reader = LinuxArpReader::with_path(temp_file.path().to_str().unwrap().to_string());
     let arp_table = reader.read_arp_table().await.unwrap();
 
-    assert_eq!(arp_table.len(), 2);
+    assert_eq!(ipv4_count(&arp_table), 2);
     assert!(!arp_table.contains_key(&"192.168.1.3".parse::<IpAddr>().unwrap()));
     assert!(!arp_table.contains_key(&"192.168.1.4".parse::<IpAddr>().unwrap()));
 }
@@ -70,7 +77,7 @@ async fn test_parse_arp_table_keeps_permanent_entries() {
     let reader = LinuxArpReader::with_path(temp_file.path().to_str().unwrap().to_string());
     let arp_table = reader.read_arp_table().await.unwrap();
 
-    assert_eq!(arp_table.len(), 1);
+    assert_eq!(ipv4_count(&arp_table), 1);
     assert_eq!(
         arp_table.get(&"192.168.1.1".parse::<IpAddr>().unwrap()),
         Some(&"aa:bb:cc:dd:ee:ff".to_string())
@@ -92,7 +99,7 @@ not-an-ip        0x1         0x2         11:22:33:44:55:66     *        eth0
     let reader = LinuxArpReader::with_path(temp_file.path().to_str().unwrap().to_string());
     let arp_table = reader.read_arp_table().await.unwrap();
 
-    assert_eq!(arp_table.len(), 1);
+    assert_eq!(ipv4_count(&arp_table), 1);
 }
 
 #[tokio::test]
@@ -107,7 +114,7 @@ async fn test_empty_arp_table() {
     let reader = LinuxArpReader::with_path(temp_file.path().to_str().unwrap().to_string());
     let arp_table = reader.read_arp_table().await.unwrap();
 
-    assert_eq!(arp_table.len(), 0);
+    assert_eq!(ipv4_count(&arp_table), 0);
 }
 
 #[tokio::test]
@@ -135,7 +142,7 @@ another bad
     let reader = LinuxArpReader::with_path(temp_file.path().to_str().unwrap().to_string());
     let arp_table = reader.read_arp_table().await.unwrap();
 
-    assert_eq!(arp_table.len(), 2);
+    assert_eq!(ipv4_count(&arp_table), 2);
 }
 
 #[tokio::test]
@@ -152,7 +159,29 @@ fe80::1          0x1         0x2         11:22:33:44:55:66     *        eth0
     let reader = LinuxArpReader::with_path(temp_file.path().to_str().unwrap().to_string());
     let arp_table = reader.read_arp_table().await.unwrap();
 
-    assert_eq!(arp_table.len(), 2);
-    assert!(arp_table.contains_key(&"192.168.1.1".parse::<IpAddr>().unwrap()));
-    assert!(arp_table.contains_key(&"fe80::1".parse::<IpAddr>().unwrap()));
+    assert_eq!(
+        arp_table.get(&"192.168.1.1".parse::<IpAddr>().unwrap()),
+        Some(&"aa:bb:cc:dd:ee:ff".to_string())
+    );
+    assert_eq!(
+        arp_table.get(&"fe80::1".parse::<IpAddr>().unwrap()),
+        Some(&"11:22:33:44:55:66".to_string())
+    );
+}
+
+#[cfg(target_os = "linux")]
+#[tokio::test]
+async fn test_live_reader_merges_both_families() {
+    // The real `/proc/net/arp` plus a live netlink neighbour dump; contents
+    // depend on the host, so only invariants are checked.
+    let reader = LinuxArpReader::new();
+    let arp_table = reader.read_arp_table().await.unwrap();
+
+    for (ip, mac) in &arp_table {
+        assert_eq!(mac.len(), 17, "MAC {mac} for {ip} is not colon-formatted");
+        assert!(
+            mac.chars().all(|c| c.is_ascii_hexdigit() || c == ':'),
+            "MAC {mac} for {ip} has invalid characters"
+        );
+    }
 }
