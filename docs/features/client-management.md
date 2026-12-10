@@ -9,7 +9,7 @@ Ferrous DNS automatically detects clients on your network and lets you organize 
 Ferrous DNS identifies clients by:
 
 - **IP address** — always available
-- **MAC address** — available when clients are on the same Layer 2 network (same subnet, no router between client and Ferrous DNS)
+- **MAC address** — available when clients are on the same Layer 2 network (same subnet, no router between client and Ferrous DNS). Both IPv4 (ARP cache) and IPv6 (neighbour table) addresses are resolved.
 - **Hostname** — from three sources, in this order of precedence:
     1. **A name you set** on the **Clients** page or through the API. Nothing automatic replaces it. Names set before this protection existed are treated as automatic: if one is replaced, set it again and it is kept from then on.
     2. **The name the device announces over mDNS/Bonjour**, such as `iPhone-de-Ana` for `iPhone-de-Ana.local`, when `mdns_enabled = true`. Phones, laptops, printers and TVs announce themselves this way, including many that the router's DNS does not name. A device can only name itself: an announcement counts only for the address it was sent from, plus that device's other addresses in the same message. Only clients that query Ferrous DNS are named.
