@@ -163,7 +163,7 @@
                             </div>
                             <button type="button" class="switch switch-danger" role="switch"
                                     :class="{ on: isBlocked(svc.id) }" :aria-checked="String(isBlocked(svc.id))"
-                                    :aria-label="'Block ' + svc.name" :disabled="toggling[svc.id]"
+                                    :aria-label="'Block ' + svc.name" :disabled="serviceBusy(svc.id)"
                                     @click.stop="toggleService(svc.id)"></button>
                         </div>
                     </template>
@@ -268,7 +268,7 @@
                             <div class="engine-name" x-text="engine.name"></div>
                             <button type="button" class="switch" role="switch"
                                     :class="{ on: ssEnabled(engine.id) }" :aria-checked="String(ssEnabled(engine.id))"
-                                    :aria-label="'Safe Search for ' + engine.name" :disabled="ssToggling[engine.id]"
+                                    :aria-label="'Safe Search for ' + engine.name" :disabled="ssBusy(engine.id)"
                                     @click="toggleSafeSearch(engine.id)"></button>
                             <template x-if="engine.id === 'youtube' && ssEnabled('youtube')">
                                 <div class="yt-mode">

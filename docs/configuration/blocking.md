@@ -163,7 +163,7 @@ CNAME cloaking detection is enabled automatically when blocking is active. It ch
 
 Force safe search for major search engines and video platforms:
 
-Managed in the dashboard under **Services > Safe Search**.
+Managed in the dashboard under **Block Services > Safe Search**.
 
 | Platform | What it does |
 |:---------|:-------------|
@@ -179,7 +179,7 @@ Managed in the dashboard under **Services > Safe Search**.
 
 ## Blockable Services (1-Click)
 
-Pre-defined service categories can be blocked with a single click from the dashboard under **Services**:
+Pre-defined service categories can be blocked with a single click from the dashboard under **Block Services**:
 
 - Social Media (Facebook, Instagram, TikTok, Twitter/X)
 - Advertising networks

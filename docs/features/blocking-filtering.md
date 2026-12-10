@@ -190,7 +190,7 @@ To let one first-party name through, allow the name the client queried (`trackin
 
 Force safe search modes on search engines and video platforms to prevent explicit content:
 
-Managed via dashboard: **Settings > Safe Search**
+Managed via dashboard: **Block Services > Safe Search**
 
 | Platform | Enforcement Method |
 |:---------|:------------------|
