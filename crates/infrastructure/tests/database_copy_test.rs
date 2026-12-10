@@ -184,20 +184,25 @@ async fn seed(db: &TestDb) {
         .await
         .unwrap();
     let sync_status = &stores.block_filter.sync_status;
-    for (kind, id, status) in [
+    // Sync times on a whole millisecond and a whole second, with nanoseconds below:
+    // PostgreSQL keeps microseconds and prints them back as 3 and 0 digits.
+    let synced_at = |nanos| chrono::DateTime::from_timestamp(chrono::Utc::now().timestamp(), nanos);
+    for (kind, id, status, at) in [
         (
             ListSourceKind::Blocklist,
             source.id.unwrap(),
             ListSyncStatus::Updated,
+            synced_at(166_000_123),
         ),
         (
             ListSourceKind::Allowlist,
             allow.id.unwrap(),
             ListSyncStatus::FailedKeptCopy,
+            synced_at(456),
         ),
     ] {
         sync_status
-            .mark_synced(kind, &[id], chrono::Utc::now())
+            .mark_synced(kind, &[id], at.unwrap())
             .await
             .unwrap();
         sync_status
