@@ -52,7 +52,7 @@ anyhow = "1.0.102"
 clap = { version = "4", features = ["derive"] }
 sqlx = { version = "0.9.1", features = ["runtime-tokio", "sqlite", "postgres", "migrate", "macros", "chrono", "tls-rustls-ring-webpki"], default-features = false }
 chrono = "0.4.44"
-hickory-server = "=0.26.3"
+hickory-server = "=0.26.4"
 hickory-proto = { version = "=0.26.4", features = ["dnssec-ring"] }
 toml = "1.0.6"
 toml_edit = "0.25.4"
