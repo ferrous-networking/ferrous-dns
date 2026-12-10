@@ -9,6 +9,7 @@ mod backend;
 
 use backend::TestDb;
 use chrono::{NaiveTime, SecondsFormat};
+use fancy_regex::{Captures, Regex};
 use ferrous_dns_application::ports::{ListSourceKind, NewManagedDomain};
 use ferrous_dns_domain::config::DatabaseConfig;
 use ferrous_dns_domain::{
@@ -446,23 +447,17 @@ async fn dump(pool: &SqlitePool) -> BTreeMap<String, Vec<Vec<Option<String>>>> {
     out
 }
 
-/// `text` with every run of more than six fractional-second digits cut to six:
-/// PostgreSQL keeps microseconds, SQLite's RFC 3339 text keeps what chrono wrote.
+/// `text` with every RFC 3339 timestamp at six fractional-second digits: PostgreSQL
+/// keeps microseconds and chrono prints them back as 0, 3 or 6 digits, while SQLite's
+/// text keeps the nine chrono wrote.
 fn to_micros(text: &str) -> String {
-    let mut out = String::with_capacity(text.len());
-    let mut chars = text.chars().peekable();
-    while let Some(c) = chars.next() {
-        out.push(c);
-        if c == '.' {
-            let mut digits = String::new();
-            while let Some(d) = chars.peek().copied().filter(char::is_ascii_digit) {
-                digits.push(d);
-                chars.next();
-            }
-            out.push_str(&digits[..digits.len().min(6)]);
-        }
-    }
-    out
+    let timestamp =
+        Regex::new(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?([+-]\d{2}:\d{2}|Z)").unwrap();
+    timestamp
+        .replace_all(text, |caps: &Captures<'_, str>| {
+            normalize(Some(caps[0].to_string())).unwrap()
+        })
+        .into_owned()
 }
 
 /// What the server reads back through the ports: the adapters' own decoding, which a
