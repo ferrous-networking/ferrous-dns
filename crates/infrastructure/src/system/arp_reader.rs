@@ -3,10 +3,27 @@ use ferrous_dns_application::ports::{ArpReader, ArpTable};
 use ferrous_dns_domain::DomainError;
 use std::net::IpAddr;
 use std::str::FromStr;
+use std::sync::Arc;
 use tokio::fs;
 use tracing::{debug, warn};
 
 use super::netlink_neighbour::read_ipv6_neighbours;
+
+/// Source of the IPv6 neighbour table. `LinuxArpReader` reads through this trait
+/// so tests can inject a fixed table instead of triggering a live netlink read.
+pub trait NeighbourSource: Send + Sync + 'static {
+    fn read(&self) -> Result<ArpTable, DomainError>;
+}
+
+/// The default source: the platform's neighbour read — rtnetlink on Linux, an
+/// empty table on platforms without it.
+struct PlatformNeighbourSource;
+
+impl NeighbourSource for PlatformNeighbourSource {
+    fn read(&self) -> Result<ArpTable, DomainError> {
+        read_ipv6_neighbours()
+    }
+}
 
 /// `ATF_COM` from `<linux/if_arp.h>`: the entry has a resolved hardware address.
 /// Other bits (e.g. `ATF_PERM` for static entries) may be set alongside it.
@@ -82,17 +99,25 @@ fn is_valid_mac(mac: &str) -> bool {
 
 pub struct LinuxArpReader {
     arp_path: String,
+    neighbour_source: Arc<dyn NeighbourSource>,
 }
 
 impl LinuxArpReader {
     pub fn new() -> Self {
-        Self {
-            arp_path: "/proc/net/arp".to_string(),
-        }
+        Self::with_path("/proc/net/arp".to_string())
     }
 
     pub fn with_path(path: String) -> Self {
-        Self { arp_path: path }
+        Self::with_sources(path, Arc::new(PlatformNeighbourSource))
+    }
+
+    /// Builds a reader with an explicit neighbour source, so tests can pin the
+    /// IPv6 half without a live netlink read.
+    pub fn with_sources(arp_path: String, neighbour_source: Arc<dyn NeighbourSource>) -> Self {
+        Self {
+            arp_path,
+            neighbour_source,
+        }
     }
 }
 
@@ -116,7 +141,8 @@ impl ArpReader for LinuxArpReader {
         // The kernel exposes no procfs file for the IPv6 neighbour table, so
         // it is read over rtnetlink instead. Its failure is not fatal: the
         // IPv4 table alone is still useful.
-        let ipv6_table = match tokio::task::spawn_blocking(read_ipv6_neighbours).await {
+        let source = Arc::clone(&self.neighbour_source);
+        let ipv6_table = match tokio::task::spawn_blocking(move || source.read()).await {
             Ok(Ok(table)) => table,
             Ok(Err(e)) => {
                 warn!(error = %e, "Failed to read IPv6 neighbour table");

@@ -9,6 +9,7 @@ use std::io;
 use std::mem::size_of;
 use std::net::{IpAddr, Ipv6Addr};
 use std::os::fd::{FromRawFd, OwnedFd};
+use std::time::Duration;
 
 use ferrous_dns_application::ports::ArpTable;
 use ferrous_dns_domain::DomainError;
@@ -40,6 +41,10 @@ const ALIGN: usize = 4;
 /// this only bounds a single allocation.
 const RECV_BUF_SIZE: usize = 32 * 1024;
 
+/// Upper bound on a single `recv` of the dump. A sane kernel always ends the
+/// dump, but without this a stuck kernel would hang the whole ARP sync.
+const RECV_TIMEOUT: Duration = Duration::from_secs(5);
+
 fn align_up(len: usize) -> usize {
     (len + ALIGN - 1) & !(ALIGN - 1)
 }
@@ -48,6 +53,9 @@ fn align_up(len: usize) -> usize {
 /// Blocking syscalls: call it from `spawn_blocking`.
 pub(crate) fn read_ipv6_neighbours() -> Result<ArpTable, DomainError> {
     let socket = open_socket().map_err(neighbour_io_error)?;
+    socket
+        .set_read_timeout(Some(RECV_TIMEOUT))
+        .map_err(neighbour_io_error)?;
     send_request(&socket, &neighbour_dump_request()).map_err(neighbour_io_error)?;
     read_dump(&socket).map_err(neighbour_io_error)
 }
@@ -112,18 +120,43 @@ fn read_dump(socket: &Socket) -> io::Result<ArpTable> {
         // SAFETY: `socket.recv` initialized the first `n` bytes of `buf`, and
         // `received` is dropped before `buf` is mutated on the next iteration.
         let received = unsafe { init.assume_init_ref() };
-        if parse_neighbour_dump(received, &mut table) {
-            break;
+        match parse_neighbour_dump(received, &mut table)? {
+            DumpState::Continue => {}
+            DumpState::Done => break,
+            DumpState::Failed(code) => {
+                return Err(io::Error::new(
+                    io::ErrorKind::InvalidData,
+                    format!("IPv6 neighbour dump failed with error {code}"),
+                ));
+            }
         }
     }
 
     Ok(table)
 }
 
+/// Outcome of parsing one `recv` batch of a netlink dump.
+enum DumpState {
+    /// The batch held only neighbour messages; read the next batch.
+    Continue,
+    /// The kernel ended the dump cleanly with `NLMSG_DONE`.
+    Done,
+    /// The kernel reported a failure with `NLMSG_ERROR`; carries its error code.
+    Failed(i32),
+}
+
+/// Reads the `error` field of an `nlmsgerr` payload — the first `int` after the
+/// `nlmsghdr` — or 0 when the payload is too short to hold it.
+fn neighbour_error_code(payload: &[u8]) -> i32 {
+    let Some((bytes, _)) = payload.split_first_chunk::<4>() else {
+        return 0;
+    };
+    i32::from_ne_bytes(*bytes)
+}
+
 /// Parses one `recv` batch of rtnetlink messages, inserting every resolved
-/// IPv6 neighbour into `table`. Returns true when the batch ends at the
-/// `NLMSG_DONE` or `NLMSG_ERROR` terminator.
-fn parse_neighbour_dump(buf: &[u8], table: &mut ArpTable) -> bool {
+/// IPv6 neighbour into `table`.
+fn parse_neighbour_dump(buf: &[u8], table: &mut ArpTable) -> io::Result<DumpState> {
     let mut offset = 0;
 
     while offset + NLMSG_HDR_LEN <= buf.len() {
@@ -142,7 +175,15 @@ fn parse_neighbour_dump(buf: &[u8], table: &mut ArpTable) -> bool {
         }
 
         match msg_type {
-            NLMSG_DONE | NLMSG_ERROR => return true,
+            NLMSG_DONE => return Ok(DumpState::Done),
+            NLMSG_ERROR => {
+                let code = neighbour_error_code(&buf[offset + NLMSG_HDR_LEN..end]);
+                return Ok(if code == 0 {
+                    DumpState::Done
+                } else {
+                    DumpState::Failed(code)
+                });
+            }
             libc::RTM_NEWNEIGH => {
                 parse_neighbour_msg(&buf[offset + NLMSG_HDR_LEN..end], table);
             }
@@ -152,7 +193,7 @@ fn parse_neighbour_dump(buf: &[u8], table: &mut ArpTable) -> bool {
         offset = end;
     }
 
-    false
+    Ok(DumpState::Continue)
 }
 
 /// Parses one `RTM_NEWNEIGH` payload — an `ndmsg` header plus attributes — and
@@ -293,7 +334,10 @@ mod tests {
         ));
         buf.extend_from_slice(&done_msg());
 
-        assert!(parse_neighbour_dump(&buf, &mut table));
+        assert!(matches!(
+            parse_neighbour_dump(&buf, &mut table),
+            Ok(DumpState::Done)
+        ));
         assert_eq!(table.len(), 2);
         assert_eq!(
             table.get(&IpAddr::V6(Ipv6Addr::from(dst()))),
@@ -310,7 +354,10 @@ mod tests {
         let mut table = ArpTable::new();
         let buf = neighbour_msg(libc::AF_INET6 as u8, dst(), [0u8; 6]);
 
-        assert!(!parse_neighbour_dump(&buf, &mut table));
+        assert!(matches!(
+            parse_neighbour_dump(&buf, &mut table),
+            Ok(DumpState::Continue)
+        ));
         assert!(table.is_empty());
     }
 
@@ -322,7 +369,10 @@ mod tests {
             &neighbour_payload(libc::AF_INET6 as u8, Some(dst()), None),
         );
 
-        assert!(!parse_neighbour_dump(&buf, &mut table));
+        assert!(matches!(
+            parse_neighbour_dump(&buf, &mut table),
+            Ok(DumpState::Continue)
+        ));
         assert!(table.is_empty());
     }
 
@@ -338,7 +388,10 @@ mod tests {
             ),
         );
 
-        assert!(!parse_neighbour_dump(&buf, &mut table));
+        assert!(matches!(
+            parse_neighbour_dump(&buf, &mut table),
+            Ok(DumpState::Continue)
+        ));
         assert!(table.is_empty());
     }
 
@@ -347,22 +400,39 @@ mod tests {
         let mut table = ArpTable::new();
         let buf = neighbour_msg(libc::AF_INET as u8, dst(), [0xaa; 6]);
 
-        assert!(!parse_neighbour_dump(&buf, &mut table));
+        assert!(matches!(
+            parse_neighbour_dump(&buf, &mut table),
+            Ok(DumpState::Continue)
+        ));
         assert!(table.is_empty());
     }
 
     #[test]
-    fn stops_at_an_error_message() {
+    fn an_error_message_with_a_code_fails_the_dump() {
         let mut table = ArpTable::new();
         let mut buf = neighbour_msg(
             libc::AF_INET6 as u8,
             dst(),
             [0xaa, 0xbb, 0xcc, 0xdd, 0xee, 0xff],
         );
-        buf.extend_from_slice(&nlmsg(NLMSG_ERROR, &[0; 4]));
+        buf.extend_from_slice(&nlmsg(NLMSG_ERROR, &(-1i32).to_ne_bytes()));
 
-        assert!(parse_neighbour_dump(&buf, &mut table));
+        assert!(matches!(
+            parse_neighbour_dump(&buf, &mut table),
+            Ok(DumpState::Failed(-1))
+        ));
         assert_eq!(table.len(), 1);
+    }
+
+    #[test]
+    fn an_error_message_without_a_code_ends_the_dump() {
+        let mut table = ArpTable::new();
+        let buf = nlmsg(NLMSG_ERROR, &[0; 4]);
+
+        assert!(matches!(
+            parse_neighbour_dump(&buf, &mut table),
+            Ok(DumpState::Done)
+        ));
     }
 
     #[test]
@@ -378,7 +448,10 @@ mod tests {
         let mut table = ArpTable::new();
         let buf = nlmsg(libc::RTM_NEWNEIGH, &payload);
 
-        assert!(!parse_neighbour_dump(&buf, &mut table));
+        assert!(matches!(
+            parse_neighbour_dump(&buf, &mut table),
+            Ok(DumpState::Continue)
+        ));
         assert!(table.is_empty());
     }
 
@@ -392,14 +465,20 @@ mod tests {
         buf[..4].copy_from_slice(&9999u32.to_ne_bytes());
 
         let mut table = ArpTable::new();
-        assert!(!parse_neighbour_dump(&buf, &mut table));
+        assert!(matches!(
+            parse_neighbour_dump(&buf, &mut table),
+            Ok(DumpState::Continue)
+        ));
         assert!(table.is_empty());
     }
 
     #[test]
     fn an_empty_batch_parses_nothing() {
         let mut table = ArpTable::new();
-        assert!(!parse_neighbour_dump(&[], &mut table));
+        assert!(matches!(
+            parse_neighbour_dump(&[], &mut table),
+            Ok(DumpState::Continue)
+        ));
         assert!(table.is_empty());
     }
 }
