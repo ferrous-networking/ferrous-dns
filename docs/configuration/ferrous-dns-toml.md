@@ -246,6 +246,7 @@ default_strategy  = "Parallel"
 dnssec_mode       = "Permissive"
 block_private_ptr = true
 block_non_fqdn    = true
+mozilla_canary    = true
 malware_detection_enabled    = true
 rebinding_protection_enabled = true
 local_domain      = "lan"
@@ -262,6 +263,7 @@ qname_case_randomization = false
 | `dnssec_mode` | `str` | `"Permissive"` | DNSSEC enforcement: `"Off"` (no validation), `"Permissive"` (validate + tag, no SERVFAIL), `"Strict"` (SERVFAIL on Bogus or Indeterminate). The legacy `dnssec_enabled` bool is still accepted (`true` → Permissive, `false` → Off) |
 | `block_private_ptr` | `bool` | `true` | Block PTR lookups for private/RFC-1918 IP ranges, except reverse zones a [conditional pool](dns.md#conditional-forwarding) answers |
 | `block_non_fqdn` | `bool` | `false` | Block queries for non-fully-qualified domain names |
+| `mozilla_canary` | `bool` | `false` | Answer Firefox's canary `use-application-dns.net` with NXDOMAIN while blocking is on, so Firefox keeps this resolver instead of switching to DNS over HTTPS; `true` in the shipped file. See [Encrypted DNS bypass](../features/block-services.md#encrypted-dns-bypass) |
 | `malware_detection_enabled` | `bool` | `true` | Master switch for [malware detection](../features/malware-detection.md): when `false`, none of tunneling, DGA, rebinding, NXDomain hijack or response IP detection runs, whatever its own `enabled` says |
 | `rebinding_protection_enabled` | `bool` | `true` | Block responses where a public domain resolves to a private/RFC-1918 IP (DNS rebinding protection); also needs `malware_detection_enabled` |
 | `local_domain` | `str` | `"lan"` | Local domain: short hostnames are qualified with it, and names under it are answered by local records or `local_dns_server`, never the upstream pools; a [conditional pool](dns.md#conditional-forwarding) for the same names takes precedence |

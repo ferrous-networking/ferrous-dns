@@ -160,6 +160,7 @@ Find the real reason before changing anything. Open **Queries**, locate the doma
 | `dns_tunneling`, `dga_detection`, `dns_rebinding`, `nxdomain_hijack`, `response_ip_filter` | One of the five [malware detection](features/malware-detection.md) engines — a heuristic, so this is where false positives live |
 | `non_fqdn` / `private_ptr` | **Never forward non-FQDN queries** or **Never forward reverse lookups for private IP ranges** in **Settings** (`block_non_fqdn` / `block_private_ptr`) |
 | `dns_cookie` | Strict [DNS Cookies](features/security.md#dns-cookies) (`require_valid_cookie`) refused a UDP query without a valid server cookie. The client got `BADCOOKIE` or `REFUSED`, not a block answer |
+| `special_domain` | **Stop Firefox from switching to DNS over HTTPS** in **Settings** (`mozilla_canary`) answered Firefox's canary `use-application-dns.net` with NXDOMAIN. See [Encrypted DNS bypass](features/block-services.md#encrypted-dns-bypass) |
 
 ### Solution
 

@@ -467,7 +467,7 @@ GET /ferrous/api/v1/settings
 
 **Auth:** session or API key · **Returns:** `200` `SettingsDto`
 
-Returns DNS-specific settings (non-FQDN blocking, PTR blocking, local domain).
+Returns DNS-specific settings (non-FQDN blocking, PTR blocking, the Firefox canary, local domain).
 
 ### Update Settings
 
@@ -477,12 +477,13 @@ POST /ferrous/api/v1/settings
 
 **Auth:** session or API key · **Returns:** `200` `ConfigSaveResponse` · **Errors:** `400` invalid setting, `409` no writable config file, `500` the file could not be written
 
-**Full replace** — unlike `POST /ferrous/api/v1/config` (a partial update), this endpoint overwrites the entire DNS settings form. Any field you omit reverts to its default: an omitted `sinkhole_ipv4` clears a previously-set sinkhole, an omitted `block_mode` resets it to `null_ip`. Send the complete object:
+**Full replace** — unlike `POST /ferrous/api/v1/config` (a partial update), this endpoint overwrites the entire DNS settings form. Any field you omit reverts to its default: an omitted `sinkhole_ipv4` clears a previously-set sinkhole, an omitted `block_mode` resets it to `null_ip`. The one exception is `mozilla_canary` ([Firefox canary](features/block-services.md#encrypted-dns-bypass)): omitted, it keeps its value, so a client written before it existed does not turn it off. Send the complete object:
 
 ```json
 {
   "never_forward_non_fqdn": true,
   "never_forward_reverse_lookups": true,
+  "mozilla_canary": true,
   "local_domain": "lan",
   "local_dns_server": "192.168.1.1:53",
   "block_mode": "null_ip",

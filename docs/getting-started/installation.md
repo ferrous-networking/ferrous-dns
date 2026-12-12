@@ -381,6 +381,14 @@ The image no longer sets `RUST_LOG`, which the server never read: the entrypoint
 - A backup import no longer turns authentication or the login lockout off. A backup with either off leaves it on and says so under the import summary, and the response carries the note in a new `warnings` list. Turn authentication off under **Settings > Security**, or set `login_rate_limit_attempts = 0` in `ferrous-dns.toml`, if you mean to.
 - A new custom API token key, or a replacement one, needs at least 32 characters and no space or tab at either end; the API answers `400` otherwise, so a script that sets shorter keys must change. Keys created before keep working.
 
+### Blocked services cover subdomains
+
+A service blocked in **Block Services** used to block only the exact names its rules list: blocking YouTube stopped `youtube.com`, not `www.youtube.com`. Its rules now block each name and its subdomains, as a blocklist reads the same rules, and the iCloud Private Relay rules and about 25 others that blocked nothing now apply. The first start rewrites the rows of every service already blocked, so a group that blocks YouTube loses `www.youtube.com` and the video hosts at once. Check which services each group blocks before upgrading. Custom services are unchanged. See [What a blocked service covers](../features/block-services.md#what-a-blocked-service-covers).
+
+### Firefox canary
+
+The shipped config now answers Firefox's canary `use-application-dns.net` with NXDOMAIN, so Firefox stays on Ferrous DNS instead of switching to DNS over HTTPS on its own. A config file from an earlier release has no `mozilla_canary` key and keeps answering the name as before. To turn it on, switch **Stop Firefox from switching to DNS over HTTPS** on in **Settings**, or add `mozilla_canary = true` under `[dns]`, then restart. See [Encrypted DNS bypass](../features/block-services.md#encrypted-dns-bypass).
+
 ---
 
 ## Platform support
