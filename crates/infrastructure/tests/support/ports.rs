@@ -49,19 +49,20 @@ impl BlockFilterEnginePort for AllowAllFilter {
     fn set_blocking_enabled(&self, _enabled: bool) {}
 }
 
-/// Allows every domain explicitly, as a manual allow rule does, with the
-/// global blocking toggle at `blocking_enabled`; assigns the default group.
-pub struct ExplicitAllowFilter {
+/// Gives every domain the same `decision`, with the global blocking toggle at
+/// `blocking_enabled`; assigns the default group.
+pub struct FixedFilter {
+    pub decision: FilterDecision,
     pub blocking_enabled: bool,
 }
 
 #[async_trait]
-impl BlockFilterEnginePort for ExplicitAllowFilter {
+impl BlockFilterEnginePort for FixedFilter {
     fn resolve_group(&self, _ip: IpAddr) -> i64 {
         0
     }
     fn check(&self, _domain: &str, _group_id: i64) -> FilterDecision {
-        FilterDecision::ExplicitAllow
+        self.decision
     }
     fn explain(&self, _domain: &str, _group_id: i64) -> ferrous_dns_domain::FilterExplanation {
         unimplemented!()

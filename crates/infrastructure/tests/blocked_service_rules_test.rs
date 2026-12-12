@@ -11,7 +11,10 @@ mod backend;
 
 use backend::TestDb;
 use ferrous_dns_application::ports::{BlockFilterEnginePort, FilterDecision, ServiceCatalogPort};
-use ferrous_dns_application::use_cases::{BlockServiceUseCase, SyncBlockedServicesUseCase};
+use ferrous_dns_application::use_cases::{
+    BlockServiceUseCase, CreateCustomServiceUseCase, SyncBlockedServicesUseCase,
+    UpdateCustomServiceUseCase,
+};
 use ferrous_dns_domain::{BlockSource, ServiceDefinition};
 use ferrous_dns_infrastructure::dns::forwarding::HardeningOpts;
 use ferrous_dns_infrastructure::dns::transport::resolver::UpstreamHostResolver;
@@ -105,6 +108,22 @@ fn sync_over(db: &TestDb, catalog: Arc<dyn ServiceCatalogPort>) -> SyncBlockedSe
     SyncBlockedServicesUseCase::new(stores.blocked_service, stores.managed_domain, catalog)
 }
 
+/// The custom service `custom_shop` with one `||domain^` rule per domain.
+fn custom_shop(domains: &[&str]) -> ServiceDefinition {
+    ServiceDefinition {
+        id: Arc::from("custom_shop"),
+        name: Arc::from("Shop"),
+        category_id: Arc::from("custom"),
+        category_name: Arc::from("Custom"),
+        icon_svg: Arc::from(""),
+        rules: domains
+            .iter()
+            .map(|domain| Arc::from(format!("||{domain}^").as_str()))
+            .collect(),
+        is_custom: true,
+    }
+}
+
 /// A `local_dns_server` that answers every A query with `ROUTER_ANSWER` and
 /// every other type with no records.
 async fn spawn_router() -> SocketAddr {
@@ -186,9 +205,9 @@ backend_tests! {
 
         assert_eq!(engine.check("steamcdn-a.akamaihd.net", KIDS), BLOCKED);
         assert_eq!(
-            engine.check("other.akamaihd.net", KIDS),
+            engine.check("sub.steamcdn-a.akamaihd.net", KIDS),
             FilterDecision::Allow,
-            "|x^ names one host, not its CDN"
+            "|x^ names one host, not its subdomains"
         );
     }
 
@@ -240,21 +259,85 @@ backend_tests! {
         seed_block(&db, "custom_shop", "Shop", &["shop.example.test"]).await;
         seed_block(&db, "retired_service", "Retired", &["retired.example.test"]).await;
         let catalog = catalog();
-        catalog.reload_custom(vec![ServiceDefinition {
-            id: Arc::from("custom_shop"),
-            name: Arc::from("Shop"),
-            category_id: Arc::from("custom"),
-            category_name: Arc::from("Custom"),
-            icon_svg: Arc::from(""),
-            rules: vec![Arc::from("||shop.example.test^")],
-            is_custom: true,
-        }]);
+        catalog.reload_custom(vec![custom_shop(&["shop.example.test"])]);
         let before = service_rows(&db).await;
 
         let rewritten = sync_over(&db, catalog).execute().await.expect("sync");
 
         assert_eq!(rewritten, 0);
         assert_eq!(service_rows(&db).await, before);
+    }
+
+    async fn test_the_startup_sync_rewrites_rows_that_differ_at_the_same_count(db: TestDb) {
+        seed_kids(&db).await;
+        seed_block(
+            &db,
+            "custom_shop",
+            "Shop",
+            &["shop.example.test", "old.example.test"],
+        )
+        .await;
+        let catalog = catalog();
+        catalog.reload_custom(vec![custom_shop(&[
+            "shop.example.test",
+            "new.example.test",
+        ])]);
+
+        let rewritten = sync_over(&db, catalog).execute().await.expect("sync");
+
+        assert_eq!(rewritten, 1);
+        let mut domains: Vec<String> = service_rows(&db)
+            .await
+            .into_iter()
+            .map(|(_, d)| d)
+            .collect();
+        domains.sort();
+        assert_eq!(domains, ["new.example.test", "shop.example.test"]);
+    }
+
+    async fn test_editing_a_blocked_custom_service_blocks_its_new_domains(db: TestDb) {
+        seed_kids(&db).await;
+        let engine = engine_over(&db).await;
+        let stores = db.stores();
+        let catalog = catalog();
+        let created =
+            CreateCustomServiceUseCase::new(stores.custom_service.clone(), catalog.clone())
+                .execute("Shop", "Custom", vec!["old.example.test".to_string()])
+                .await
+                .expect("create");
+        BlockServiceUseCase::new(
+            stores.blocked_service.clone(),
+            stores.managed_domain.clone(),
+            stores.group.clone(),
+            engine.clone() as Arc<dyn BlockFilterEnginePort>,
+            catalog.clone(),
+        )
+        .execute(&created.service_id, KIDS)
+        .await
+        .expect("block");
+        assert_eq!(engine.check("old.example.test", KIDS), BLOCKED);
+
+        UpdateCustomServiceUseCase::new(
+            stores.custom_service,
+            catalog,
+            stores.managed_domain,
+            stores.blocked_service,
+            engine.clone() as Arc<dyn BlockFilterEnginePort>,
+        )
+        .execute(
+            &created.service_id,
+            None,
+            None,
+            Some(vec!["new.example.test".to_string()]),
+        )
+        .await
+        .expect("edit");
+
+        assert_eq!(engine.check("new.example.test", KIDS), BLOCKED);
+        assert_eq!(
+            engine.check("old.example.test", KIDS),
+            FilterDecision::Allow
+        );
     }
 
     async fn test_the_public_dns_resolvers_service_blocks_resolver_names_for_its_group(db: TestDb) {

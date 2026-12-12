@@ -1,21 +1,22 @@
 //! Issue #336: with `mozilla_canary` on and blocking on, the Firefox canary
 //! `use-application-dns.net` gets NXDOMAIN from the server itself. Under the
 //! default `null_ip` block mode too, since Firefox reads 0.0.0.0 as an
-//! answer; past a manual allow for the name; and never from the resolver or
-//! its cache. Driven through `DnsServerHandler`, decoding each reply.
+//! answer, even when a blocklist names the canary; past a manual allow for
+//! the name; and never from the resolver, on the slow path, or the cache fast
+//! path. Driven through `DnsServerHandler`, decoding each reply.
 
 #[path = "support/ports.rs"]
 mod ports;
 
 use async_trait::async_trait;
-use ferrous_dns_application::ports::{DnsResolution, DnsResolver};
+use ferrous_dns_application::ports::{DnsResolution, DnsResolver, FilterDecision};
 use ferrous_dns_application::use_cases::HandleDnsQueryUseCase;
 use ferrous_dns_domain::{BlockResponseMode, BlockSource, ClientProtocol, DnsQuery, DomainError};
 use ferrous_dns_infrastructure::dns::server::{BlockPolicy, DnsServerHandler};
 use hickory_proto::op::{Message, MessageType, OpCode, Query, ResponseCode};
 use hickory_proto::rr::{Name, RData, RecordType};
 use hickory_proto::serialize::binary::BinEncodable;
-use ports::{ExplicitAllowFilter, RecordingQueryLog};
+use ports::{FixedFilter, RecordingQueryLog};
 use std::net::{IpAddr, Ipv4Addr};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
@@ -68,12 +69,24 @@ struct Server {
 
 /// A server with a manual allow on every name, under the `null_ip` mode.
 fn server(mozilla_canary: bool, blocking_enabled: bool) -> Server {
+    server_with(
+        FilterDecision::ExplicitAllow,
+        mozilla_canary,
+        blocking_enabled,
+    )
+}
+
+/// A server whose filter gives every name `decision`, under the `null_ip` mode.
+fn server_with(decision: FilterDecision, mozilla_canary: bool, blocking_enabled: bool) -> Server {
     let resolver = Arc::new(Answering::default());
     let log = Arc::new(RecordingQueryLog::default());
     let use_case = Arc::new(
         HandleDnsQueryUseCase::new(
             resolver.clone(),
-            Arc::new(ExplicitAllowFilter { blocking_enabled }),
+            Arc::new(FixedFilter {
+                decision,
+                blocking_enabled,
+            }),
             log.clone(),
         )
         .with_mozilla_canary(mozilla_canary),
@@ -127,6 +140,27 @@ async fn test_the_canary_gets_nxdomain_past_an_allow_under_null_ip() {
         server.resolver.asked.load(Ordering::Relaxed),
         0,
         "neither the cache nor an upstream is asked"
+    );
+}
+
+/// A blocklist that names the canary must not get it the `null_ip` answer.
+#[tokio::test]
+async fn test_the_canary_gets_nxdomain_when_a_blocklist_names_it() {
+    let server = server_with(FilterDecision::Block(BlockSource::Blocklist), true, true);
+
+    let reply = ask(
+        &server,
+        "use-application-dns.net.",
+        RecordType::A,
+        ClientProtocol::Udp,
+    )
+    .await;
+
+    assert_eq!(reply.metadata.response_code, ResponseCode::NXDomain);
+    assert!(reply.answers.is_empty(), "no 0.0.0.0");
+    assert_eq!(
+        server.log.logged()[0].block_source,
+        Some(BlockSource::SpecialDomain)
     );
 }
 

@@ -197,6 +197,20 @@ async fn test_export_includes_block_response_config() {
 }
 
 #[tokio::test]
+async fn test_export_includes_mozilla_canary() {
+    let TestApp {
+        router: app,
+        config,
+        ..
+    } = test_app().await;
+    config.write().await.dns.mozilla_canary = true;
+
+    let (_, json) = do_export(app).await;
+
+    assert_eq!(json["config"]["dns"]["mozilla_canary"], true);
+}
+
+#[tokio::test]
 async fn test_export_includes_groups_from_database() {
     let app = test_app().await.router;
     let (_, json) = do_export(app).await;

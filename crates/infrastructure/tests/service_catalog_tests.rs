@@ -128,14 +128,18 @@ fn test_service_ids_are_unique() {
 }
 
 /// A rule the normalizer drops blocks nothing, so only the forms a managed
-/// domain cannot express may be dropped. A typo (`||slack-files.com ^`) or a
-/// new modifier must fail here instead of shipping inert.
+/// domain cannot express may be dropped: the `$denyallow` and `$dnstype`
+/// modifiers, a `*` inside a label, a regex. A typo (`||slack-files.com ^`)
+/// or another modifier must fail here instead of shipping inert.
 #[test]
 fn test_only_inexpressible_catalog_rules_block_nothing() {
     let catalog = ServiceCatalog::load().unwrap();
     let inexpressible = |rule: &str| {
         let name = rule.trim_start_matches('|').trim_end_matches('^');
-        rule.contains('$') || rule.starts_with('/') || name.trim_start_matches("*.").contains('*')
+        let modifier = rule.split_once('$').map(|(_, modifier)| modifier);
+        modifier.is_some_and(|m| m.starts_with("denyallow=") || m.starts_with("dnstype="))
+            || (modifier.is_none()
+                && (rule.starts_with('/') || name.trim_start_matches("*.").contains('*')))
     };
     let unexpected: Vec<String> = catalog
         .all()

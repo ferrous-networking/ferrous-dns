@@ -606,6 +606,21 @@ async fn test_update_settings_sets_mozilla_canary_and_keeps_it_when_omitted() {
 }
 
 #[tokio::test]
+async fn test_update_config_sets_mozilla_canary() {
+    let pool = create_test_db().await;
+    let app = test_app(pool).await.0.router;
+
+    let (status, _) = post_config(
+        app.clone(),
+        serde_json::json!({ "dns": { "mozilla_canary": true } }),
+    )
+    .await;
+
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(get_config(app).await.1["dns"]["mozilla_canary"], true);
+}
+
+#[tokio::test]
 async fn test_update_settings_rejects_invalid_dns64_prefix() {
     let pool = create_test_db().await;
     let app = test_app(pool).await.0.router;
