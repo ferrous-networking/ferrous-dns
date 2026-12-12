@@ -2,7 +2,8 @@
 //! rules must block the names they cover for that group only: `||x^` the name
 //! and every subdomain, `|x^` the name alone, and a `$dnsrewrite=NXDOMAIN`
 //! rule like its base rule. A block made before a catalog fix catches up at
-//! startup. Driven against a migrated database on each backend.
+//! startup. The Public DNS resolvers service leaves Ferrous DNS's own upstream
+//! lookups alone. Driven against a migrated database on each backend.
 
 #[path = "support/backend.rs"]
 #[macro_use]
@@ -12,15 +13,26 @@ use backend::TestDb;
 use ferrous_dns_application::ports::{BlockFilterEnginePort, FilterDecision, ServiceCatalogPort};
 use ferrous_dns_application::use_cases::{BlockServiceUseCase, SyncBlockedServicesUseCase};
 use ferrous_dns_domain::{BlockSource, ServiceDefinition};
+use ferrous_dns_infrastructure::dns::forwarding::HardeningOpts;
+use ferrous_dns_infrastructure::dns::transport::resolver::UpstreamHostResolver;
 use ferrous_dns_infrastructure::dns::BlockFilterEngine;
 use ferrous_dns_infrastructure::schedule::ScheduleStateStore;
 use ferrous_dns_infrastructure::service_catalog::{CompositeServiceCatalog, ServiceCatalog};
+use hickory_proto::op::{Message, MessageType, OpCode};
+use hickory_proto::rr::rdata::A;
+use hickory_proto::rr::{RData, Record, RecordType as WireType};
+use std::net::{Ipv4Addr, SocketAddr};
 use std::sync::Arc;
+use std::time::Duration;
+use tokio::net::UdpSocket;
 
 const DEFAULT_GROUP_ID: i64 = 1;
 const KIDS: i64 = 2;
 
 const BLOCKED: FilterDecision = FilterDecision::Block(BlockSource::ManagedDomain);
+
+/// What the router answers for every A query.
+const ROUTER_ANSWER: Ipv4Addr = Ipv4Addr::new(192, 0, 2, 53);
 
 async fn seed_kids(db: &TestDb) {
     db.exec(
@@ -91,6 +103,37 @@ async fn seed_block(db: &TestDb, service_id: &str, service_name: &str, domains: 
 fn sync_over(db: &TestDb, catalog: Arc<dyn ServiceCatalogPort>) -> SyncBlockedServicesUseCase {
     let stores = db.stores();
     SyncBlockedServicesUseCase::new(stores.blocked_service, stores.managed_domain, catalog)
+}
+
+/// A `local_dns_server` that answers every A query with `ROUTER_ANSWER` and
+/// every other type with no records.
+async fn spawn_router() -> SocketAddr {
+    let socket = UdpSocket::bind("127.0.0.1:0").await.unwrap();
+    let addr = socket.local_addr().unwrap();
+    tokio::spawn(async move {
+        let mut buf = vec![0u8; 1500];
+        while let Ok((len, peer)) = socket.recv_from(&mut buf).await {
+            let Ok(req) = Message::from_vec(&buf[..len]) else {
+                continue;
+            };
+            let Some(q) = req.queries.first().cloned() else {
+                continue;
+            };
+            let mut resp = Message::new(req.id, MessageType::Response, OpCode::Query);
+            resp.metadata.recursion_desired = req.metadata.recursion_desired;
+            resp.metadata.recursion_available = true;
+            resp.add_query(q.clone());
+            if q.query_type() == WireType::A {
+                resp.add_answer(Record::from_rdata(
+                    q.name().clone(),
+                    300,
+                    RData::A(A(ROUTER_ANSWER)),
+                ));
+            }
+            let _ = socket.send_to(&resp.to_vec().unwrap(), peer).await;
+        }
+    });
+    addr
 }
 
 /// Every service row as `(id, domain)`, in id order.
@@ -212,5 +255,63 @@ backend_tests! {
 
         assert_eq!(rewritten, 0);
         assert_eq!(service_rows(&db).await, before);
+    }
+
+    async fn test_the_public_dns_resolvers_service_blocks_resolver_names_for_its_group(db: TestDb) {
+        let engine = engine_blocking(&db, &["public_dns_resolvers"]).await;
+
+        for name in [
+            "dns.google",
+            "mozilla.cloudflare-dns.com",
+            "dns.quad9.net",
+            "abc123.dns.nextdns.io",
+            "abc123.d.adguard-dns.com",
+        ] {
+            assert_eq!(engine.check(name, KIDS), BLOCKED, "{name}");
+            assert_eq!(
+                engine.check(name, DEFAULT_GROUP_ID),
+                FilterDecision::Allow,
+                "{name} for another group"
+            );
+        }
+        for site in ["quad9.net", "www.google.com", "my.nextdns.io"] {
+            assert_eq!(
+                engine.check(site, KIDS),
+                FilterDecision::Allow,
+                "{site} is the provider's site, not its resolver"
+            );
+        }
+    }
+
+    /// Upstream host names are looked up through `local_dns_server` and the
+    /// system resolver, never through the filter, so blocking the service in
+    /// every group leaves an upstream such as `https://dns.google/dns-query`
+    /// resolving.
+    async fn test_blocking_public_dns_resolvers_everywhere_leaves_upstream_lookups_alone(
+        db: TestDb,
+    ) {
+        let engine = engine_blocking(&db, &["public_dns_resolvers"]).await;
+        let stores = db.stores();
+        BlockServiceUseCase::new(
+            stores.blocked_service,
+            stores.managed_domain,
+            stores.group,
+            engine.clone() as Arc<dyn BlockFilterEnginePort>,
+            catalog(),
+        )
+        .execute("public_dns_resolvers", DEFAULT_GROUP_ID)
+        .await
+        .expect("block for the default group");
+        assert_eq!(engine.check("dns.google", DEFAULT_GROUP_ID), BLOCKED);
+        assert_eq!(engine.check("dns.google", KIDS), BLOCKED);
+
+        let resolver =
+            UpstreamHostResolver::new(Some(spawn_router().await), HardeningOpts::default());
+        let resolved = resolver
+            .resolve_all("dns.google", 443, Duration::from_secs(5))
+            .await
+            .expect("the upstream's name still resolves");
+
+        assert_eq!(resolved.addrs, [SocketAddr::from((ROUTER_ANSWER, 443))]);
     }
 }
