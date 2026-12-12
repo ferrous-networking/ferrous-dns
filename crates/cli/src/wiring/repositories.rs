@@ -7,6 +7,7 @@ use ferrous_dns_application::ports::{
     SessionRepository, UserRepository, WhitelistSourceRepository,
 };
 use ferrous_dns_application::use_cases::custom_services::custom_to_definition;
+use ferrous_dns_application::use_cases::SyncBlockedServicesUseCase;
 use ferrous_dns_domain::config::DatabaseConfig;
 use ferrous_dns_domain::DomainError;
 use ferrous_dns_infrastructure::dns::{
@@ -72,16 +73,6 @@ impl Repositories {
 
         let schedule_state: Arc<dyn ScheduleStatePort> = Arc::new(ScheduleStateStore::new());
 
-        let (block_filter_engine, block_filter_startup) = BlockFilterEngine::start(
-            stores.block_filter,
-            default_group_id,
-            schedule_state.clone(),
-            blocking_enabled,
-            ListCache::beside_database(&db_config.path),
-        )
-        .await?;
-        let block_filter_engine: Arc<dyn BlockFilterEnginePort> = block_filter_engine;
-
         let composite = CompositeServiceCatalog::new(ServiceCatalog::load()?);
         let service_catalog: Arc<dyn ServiceCatalogPort> = Arc::new(composite);
 
@@ -93,6 +84,28 @@ impl Repositories {
                 info!(count = count, "Loaded custom services into catalog");
             }
         }
+
+        // Ahead of the first build, so it compiles the synced rows.
+        let sync = SyncBlockedServicesUseCase::new(
+            stores.blocked_service.clone(),
+            stores.managed_domain.clone(),
+            service_catalog.clone(),
+        );
+        match sync.execute().await {
+            Ok(0) => {}
+            Ok(count) => info!(count, "Updated blocked services to the service catalog"),
+            Err(e) => warn!(error = %e, "Failed to update blocked services to the service catalog"),
+        }
+
+        let (block_filter_engine, block_filter_startup) = BlockFilterEngine::start(
+            stores.block_filter,
+            default_group_id,
+            schedule_state.clone(),
+            blocking_enabled,
+            ListCache::beside_database(&db_config.path),
+        )
+        .await?;
+        let block_filter_engine: Arc<dyn BlockFilterEnginePort> = block_filter_engine;
 
         let safe_search_engine: Arc<dyn SafeSearchEnginePort> =
             SafeSearchEnforcer::new(stores.safe_search_config.clone()).await?;

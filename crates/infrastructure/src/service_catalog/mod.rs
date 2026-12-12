@@ -2,7 +2,7 @@ mod composite;
 
 pub use composite::CompositeServiceCatalog;
 
-use ferrous_dns_domain::{DomainError, ServiceDefinition};
+use ferrous_dns_domain::{DomainError, ManagedDomain, ServiceDefinition};
 use serde::Deserialize;
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -69,28 +69,41 @@ impl ServiceCatalog {
         cats
     }
 
-    /// Converts an AdGuard rule (`||domain^`) to a managed domain pattern.
-    pub fn normalize_rule(rule: &str) -> Option<String> {
-        let trimmed = rule.trim();
-        if trimmed.is_empty() || trimmed.starts_with('!') || trimmed.starts_with('#') {
-            return None;
+    /// The managed domain patterns an AdGuard rule covers: `||x^` is `x` and
+    /// every subdomain of it, `||*.x^` the subdomains only, `|x^` the name
+    /// alone. A `$dnsrewrite=NXDOMAIN` rule blocks like its base rule, answered
+    /// per `block_mode`. A rule no managed domain can express (any other
+    /// modifier, a `*` inside a label, a regex) gives none.
+    pub fn normalize_rule(rule: &str) -> Vec<String> {
+        let rule = match rule.trim().split_once('$') {
+            Some((base, modifiers)) if is_nxdomain_rewrite(modifiers) => base,
+            Some(_) => return Vec::new(),
+            None => rule.trim(),
+        };
+        let (pattern, with_subdomains) = match rule.strip_prefix("||") {
+            Some(pattern) => (pattern, true),
+            None => match rule.strip_prefix('|') {
+                Some(pattern) => (pattern, false),
+                None => return Vec::new(),
+            },
+        };
+        let name = pattern.strip_suffix('^').unwrap_or(pattern);
+        if ManagedDomain::validate_domain(name).is_err() {
+            return Vec::new();
         }
 
-        let stripped = trimmed.strip_prefix("||")?;
-        let domain = stripped.strip_suffix('^').unwrap_or(stripped);
-
-        if domain.is_empty() {
-            return None;
+        if name.starts_with("*.") || !with_subdomains {
+            return vec![name.to_string()];
         }
-
-        if domain.starts_with("*.") {
-            return Some(domain.to_string());
-        }
-
-        if let Some(rest) = domain.strip_prefix('*') {
-            return Some(format!("*.{}", rest));
-        }
-
-        Some(domain.to_string())
+        vec![name.to_string(), format!("*.{name}")]
     }
+}
+
+/// `dnsrewrite=NXDOMAIN;;`, the one modifier whose rule still blocks its name.
+fn is_nxdomain_rewrite(modifiers: &str) -> bool {
+    !modifiers.contains(',')
+        && modifiers
+            .strip_prefix("dnsrewrite=")
+            .and_then(|value| value.split(';').next())
+            .is_some_and(|rcode| rcode.eq_ignore_ascii_case("NXDOMAIN"))
 }

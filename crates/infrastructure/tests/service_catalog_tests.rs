@@ -1,6 +1,7 @@
 use ferrous_dns_application::ports::ServiceCatalogPort;
 use ferrous_dns_domain::ServiceDefinition;
 use ferrous_dns_infrastructure::service_catalog::{CompositeServiceCatalog, ServiceCatalog};
+use std::collections::HashSet;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::thread;
@@ -79,4 +80,75 @@ fn test_reload_custom_replaces_previous_custom_services() {
     let customs: Vec<_> = catalog.all().into_iter().filter(|s| s.is_custom).collect();
     assert_eq!(customs.len(), 1);
     assert_eq!(&*customs[0].id, "custom-new");
+}
+
+#[test]
+fn test_normalize_rule_gives_the_names_each_rule_form_covers() {
+    let cases: [(&str, &[&str]); 12] = [
+        ("||example.com^", &["example.com", "*.example.com"]),
+        ("||example.com", &["example.com", "*.example.com"]),
+        ("||*.example.com^", &["*.example.com"]),
+        ("|host.example.com^", &["host.example.com"]),
+        (
+            "||mask.icloud.com^$dnsrewrite=NXDOMAIN;;",
+            &["mask.icloud.com", "*.mask.icloud.com"],
+        ),
+        ("||amazonaws.com^$dnstype=~CNAME", &[]),
+        ("||qq.com^$denyallow=wx.qq.com|weixin.qq.com", &[]),
+        ("||example.com^$dnsrewrite=NXDOMAIN;;,important", &[]),
+        ("||awsdns-*.com^", &[]),
+        ("/_spotify-connect._tcp.local/", &[]),
+        ("*vod-adaptive.akamaized.net^", &[]),
+        ("! comment", &[]),
+    ];
+    for (rule, expected) in cases {
+        assert_eq!(ServiceCatalog::normalize_rule(rule), expected, "{rule}");
+    }
+}
+
+#[test]
+fn test_a_custom_service_blocks_its_domains_as_typed() {
+    let catalog = CompositeServiceCatalog::new(ServiceCatalog::load().unwrap());
+    catalog.reload_custom(vec![custom("custom-shop")]);
+
+    assert_eq!(
+        catalog.normalized_rules_for("custom-shop"),
+        ["custom-shop.example"],
+        "a typed name stays exact, as in Managed Domains"
+    );
+}
+
+#[test]
+fn test_service_ids_are_unique() {
+    let catalog = ServiceCatalog::load().unwrap();
+    let mut seen = HashSet::new();
+    for service in catalog.all() {
+        assert!(seen.insert(&service.id), "duplicate id {}", service.id);
+    }
+}
+
+/// A rule the normalizer drops blocks nothing, so only the forms a managed
+/// domain cannot express may be dropped. A typo (`||slack-files.com ^`) or a
+/// new modifier must fail here instead of shipping inert.
+#[test]
+fn test_only_inexpressible_catalog_rules_block_nothing() {
+    let catalog = ServiceCatalog::load().unwrap();
+    let inexpressible = |rule: &str| {
+        let name = rule.trim_start_matches('|').trim_end_matches('^');
+        rule.contains('$') || rule.starts_with('/') || name.trim_start_matches("*.").contains('*')
+    };
+    let unexpected: Vec<String> = catalog
+        .all()
+        .iter()
+        .flat_map(|service| {
+            service
+                .rules
+                .iter()
+                .filter(|rule| ServiceCatalog::normalize_rule(rule).is_empty())
+                .filter(|rule| !inexpressible(rule))
+                .map(move |rule| format!("{}: {rule}", service.id))
+        })
+        .collect();
+
+    assert!(unexpected.is_empty(), "{unexpected:#?}");
 }

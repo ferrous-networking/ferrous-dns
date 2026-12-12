@@ -43,7 +43,8 @@ pub use block_filter::{
     GetBlockFilterStatsUseCase, TestDomainUseCase, DEFAULT_BACKTEST_LIMIT,
 };
 pub use blocked_services::{
-    BlockServiceUseCase, GetBlockedServicesUseCase, GetServiceCatalogUseCase, UnblockServiceUseCase,
+    BlockServiceUseCase, GetBlockedServicesUseCase, GetServiceCatalogUseCase,
+    SyncBlockedServicesUseCase, UnblockServiceUseCase,
 };
 pub use blocklist_sources::{
     CreateBlocklistSourceUseCase, DeleteBlocklistSourceUseCase, GetBlocklistSourcesUseCase,

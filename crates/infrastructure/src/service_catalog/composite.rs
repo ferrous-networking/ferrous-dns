@@ -52,14 +52,16 @@ impl ServiceCatalogPort for CompositeServiceCatalog {
     }
 
     fn normalized_rules_for(&self, service_id: &str) -> Vec<String> {
-        if let Some(svc) = self.get_by_id(service_id) {
-            return svc
-                .rules
-                .iter()
-                .filter_map(|r| ServiceCatalog::normalize_rule(r))
-                .collect();
+        let Some(svc) = self.get_by_id(service_id) else {
+            return vec![];
+        };
+        if svc.is_custom {
+            return svc.rules.iter().filter_map(|r| custom_domain(r)).collect();
         }
-        vec![]
+        svc.rules
+            .iter()
+            .flat_map(|r| ServiceCatalog::normalize_rule(r))
+            .collect()
     }
 
     fn reload_custom(&self, custom: Vec<ServiceDefinition>) {
@@ -75,4 +77,12 @@ impl ServiceCatalogPort for CompositeServiceCatalog {
 
         *self.custom.write().unwrap_or_else(|e| e.into_inner()) = next;
     }
+}
+
+/// A custom service's domain as its owner typed it: a name blocks that name
+/// alone and `*.x` the subdomains, as in Managed Domains. Its rules are the
+/// domains wrapped as `||domain^` (`custom_to_definition`).
+fn custom_domain(rule: &str) -> Option<String> {
+    let domain = rule.strip_prefix("||")?;
+    Some(domain.strip_suffix('^').unwrap_or(domain).to_string())
 }

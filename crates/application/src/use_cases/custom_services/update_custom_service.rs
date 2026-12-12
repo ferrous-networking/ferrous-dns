@@ -7,6 +7,7 @@ use crate::ports::{
     BlockFilterEnginePort, BlockedServiceRepository, CustomServiceRepository,
     ManagedDomainRepository, ServiceCatalogPort,
 };
+use crate::use_cases::blocked_services::service_rows;
 
 pub struct UpdateCustomServiceUseCase {
     custom_repo: Arc<dyn CustomServiceRepository>,
@@ -52,21 +53,18 @@ impl UpdateCustomServiceUseCase {
             .update(service_id, name, category_name, domains)
             .await?;
 
-        if domains_changed {
-            self.rebuild_managed_domains(service_id, &updated).await?;
-        }
-
         self.reload_catalog().await;
+
+        if domains_changed {
+            self.rebuild_managed_domains(service_id).await?;
+        }
 
         info!(service_id = %service_id, "Custom service updated");
         Ok(updated)
     }
 
-    async fn rebuild_managed_domains(
-        &self,
-        service_id: &str,
-        updated: &CustomService,
-    ) -> Result<(), DomainError> {
+    /// Runs after [`Self::reload_catalog`], so the rows come from the edit.
+    async fn rebuild_managed_domains(&self, service_id: &str) -> Result<(), DomainError> {
         let blocked = self.blocked_service_repo.get_all_blocked().await?;
         let groups_with_service: Vec<i64> = blocked
             .into_iter()
@@ -79,18 +77,12 @@ impl UpdateCustomServiceUseCase {
                 .delete_by_service(service_id, group_id)
                 .await?;
 
-            let service_name = updated.name.to_string();
-            let normalized: Vec<(String, String)> = updated
-                .domains
-                .iter()
-                .map(|d| {
-                    let name = format!("[{}] {}", service_name, d);
-                    (name, d.to_string())
-                })
-                .collect();
-
             self.managed_domain_repo
-                .bulk_create_for_service(service_id, group_id, normalized)
+                .bulk_create_for_service(
+                    service_id,
+                    group_id,
+                    service_rows(self.catalog.as_ref(), service_id),
+                )
                 .await?;
         }
 
