@@ -467,6 +467,7 @@ default_strategy = "Parallel"              # "Parallel" or "Sequential"
 dnssec_mode      = "Permissive"            # Validate DNSSEC signatures
 block_private_ptr = true                   # Block PTR lookups for RFC-1918 ranges
 block_non_fqdn   = true                    # Block non-FQDN queries
+mozilla_canary   = true                    # NXDOMAIN for Firefox's DoH canary, so Firefox keeps this resolver
 mdns_enabled     = false                   # Name clients after their mDNS announcements (UDP 5353, needs host networking in Docker)
 local_domain     = "lan"                   # Local domain suffix
 local_dns_server = "10.0.0.1:53"           # Router — PTR/hostname/upstream resolution

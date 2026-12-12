@@ -441,6 +441,25 @@
                         @click="settings.never_forward_reverse_lookups=!settings.never_forward_reverse_lookups"></button>
             </div>
 
+            <div class="setting-row">
+                <div style="flex:1;margin-right:24px">
+                    <div style="display:flex;align-items:center;gap:8px;margin-bottom:6px">
+                        <i data-lucide="globe-lock" style="width:20px;height:20px;color:var(--color-primary)"></i>
+                        <h4 class="card-subtitle">Stop Firefox from switching to DNS over HTTPS</h4>
+                    </div>
+                    <p class="card-desc" style="margin:0">Answers Firefox's canary domain
+                        <code style="padding:2px 6px;background:var(--bg-tertiary);border-radius:4px">use-application-dns.net</code>
+                        with "no such domain" while blocking is on, so Firefox keeps using this server instead of
+                        sending its queries to a public resolver over DNS over HTTPS.</p>
+                    <p class="text-hint" style="margin:8px 0 0">A user who turns DNS over HTTPS on in Firefox's own
+                        settings is not affected. Block the <strong>Public DNS resolvers</strong> service in Block
+                        Services to stop that too.</p>
+                </div>
+                <button type="button" class="switch" role="switch" aria-label="Stop Firefox from switching to DNS over HTTPS"
+                        :class="{on: !!settings.mozilla_canary}" :aria-checked="String(!!settings.mozilla_canary)"
+                        @click="settings.mozilla_canary=!settings.mozilla_canary"></button>
+            </div>
+
             <div style="padding:16px 0">
                 <div style="display:flex;align-items:flex-start;justify-content:space-between;margin-bottom:16px">
                     <div style="flex:1;margin-right:24px">

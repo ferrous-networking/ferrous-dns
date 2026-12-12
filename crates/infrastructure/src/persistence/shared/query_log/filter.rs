@@ -59,7 +59,7 @@ pub(crate) fn reply_kind_sql(block_mode: BlockResponseMode, dialect: SqlDialect)
     format!(
         "CASE
             WHEN {blocked_row} THEN CASE
-                WHEN q.block_source = 'nxdomain_hijack' THEN 'NXDOMAIN'
+                WHEN q.block_source IN ('nxdomain_hijack', 'special_domain') THEN 'NXDOMAIN'
                 WHEN q.block_source = 'dns_cookie' THEN CASE
                     WHEN q.response_status = 'REFUSED' THEN 'REFUSED' ELSE 'OTHER' END
                 WHEN q.response_status = 'RATE_LIMITED' THEN 'REFUSED'

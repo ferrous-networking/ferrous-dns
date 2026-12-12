@@ -98,6 +98,26 @@ fn test_config_deserialization_with_all_fields() {
 }
 
 #[test]
+fn test_mozilla_canary_is_off_unless_the_config_turns_it_on() {
+    // An upgraded config has no key and keeps answering the canary as before.
+    let upgraded: DnsConfig = toml::from_str("query_timeout = 3").unwrap();
+    assert!(!upgraded.mozilla_canary);
+
+    let turned_on: DnsConfig = toml::from_str("mozilla_canary = true").unwrap();
+    assert!(turned_on.mozilla_canary);
+}
+
+#[test]
+fn test_the_shipped_config_turns_mozilla_canary_on() {
+    // New installs, the Docker image's first-run copy included, start from it.
+    let shipped: toml::Value = toml::from_str(include_str!("../../../ferrous-dns.toml")).unwrap();
+    assert_eq!(
+        shipped["dns"].get("mozilla_canary"),
+        Some(&toml::Value::Boolean(true))
+    );
+}
+
+#[test]
 fn test_removed_cache_max_refresh_per_sec_key_is_ignored() {
     // Config files written before this key was retired must keep loading.
     let toml_str = r#"

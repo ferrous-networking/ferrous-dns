@@ -52,6 +52,7 @@ impl BlockedServiceRepository for SqliteBlockedServiceRepository {
             service_id: Arc::from(service_id),
             group_id,
             created_at: Some(now),
+            rules_fingerprint: None,
         })
     }
 
@@ -113,5 +114,24 @@ impl BlockedServiceRepository for SqliteBlockedServiceRepository {
             .map_err(db_err("Failed to delete all blocked services for service"))?;
 
         Ok(result.rows_affected())
+    }
+
+    #[instrument(skip(self))]
+    async fn set_rules_fingerprint(
+        &self,
+        service_id: &str,
+        group_id: i64,
+        fingerprint: &str,
+    ) -> Result<(), DomainError> {
+        sqlx::query(
+            "UPDATE blocked_services SET rules_fingerprint = ? WHERE service_id = ? AND group_id = ?",
+        )
+        .bind(fingerprint)
+        .bind(service_id)
+        .bind(group_id)
+        .execute(&self.pool)
+        .await
+        .map_err(db_err("Failed to record blocked service rules"))?;
+        Ok(())
     }
 }

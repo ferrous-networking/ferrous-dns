@@ -24,7 +24,7 @@ DNS query: graph.facebook.com
          │                    └─ No override → continue
          ▼
   4. Check blocked services ─► is "facebook" blocked for "Kids"?
-         │                     ├─ YES → BLOCK (NXDOMAIN)
+         │                     ├─ YES → BLOCK (answered as block_mode says)
          │                     └─ NO  → continue
          ▼
   5. Normal blocking pipeline (blocklists, substring rules, CNAME cloaking…)
@@ -39,19 +39,24 @@ Block Services work **on top of** the standard [Blocking & Filtering](blocking-f
 
 ## Service Catalog
 
-The built-in catalog contains hundreds of services organized into categories. Each service maps to a set of domain rules that are maintained and updated automatically.
+The built-in catalog contains over a hundred services organized into categories. Each service maps to a set of domain rules that ship with Ferrous DNS and are updated with each release.
 
 ### Categories
 
-| Category | Examples | Use Case |
-|:---------|:---------|:---------|
-| **Advertising** | Google Ads, DoubleClick, Facebook Ads, Amazon Ads | Remove ads network-wide |
-| **Analytics & Tracking** | Google Analytics, Mixpanel, Hotjar, Segment, Amplitude | Reduce tracking |
-| **Social Media** | Facebook/Instagram, TikTok, Twitter/X, Snapchat, Pinterest, Reddit | Parental controls, productivity |
-| **Telemetry** | Microsoft telemetry, Apple telemetry, Windows Update telemetry | Privacy |
-| **Adult Content** | Adult content domains | Parental controls |
-| **Gambling** | Online gambling platforms | Parental controls, compliance |
-| **Video Streaming** | Netflix, YouTube, Disney+, Twitch | Bandwidth management, parental controls |
+| Category | Examples |
+|:---------|:---------|
+| **AI** | ChatGPT, Claude, Copilot, DeepSeek, Gemini |
+| **CDN** | Cloudflare |
+| **Dating** | Tinder, Plenty of Fish |
+| **Gambling** | Betano, Betfair, Betway |
+| **Gaming** | Battle.net, Epic Games, Roblox, Steam |
+| **Hosting** | Box, Dropbox, Imgur |
+| **Messengers** | Microsoft Teams, Signal, Slack, WhatsApp |
+| **Privacy** | iCloud Private Relay, Proton, Public DNS resolvers |
+| **Shopping** | AliExpress, Amazon, eBay |
+| **Social Networks** | Discord, Facebook, Instagram, Reddit, TikTok |
+| **Software** | Google Play Store, Nvidia |
+| **Streaming** | Netflix, Twitch, YouTube |
 
 ### Viewing the Catalog
 
@@ -68,24 +73,41 @@ The built-in catalog contains hundreds of services organized into categories. Ea
     curl http://localhost:8080/ferrous/api/v1/services/catalog
 
     # Get a specific service
-    curl http://localhost:8080/ferrous/api/v1/services/catalog/google-ads
+    curl http://localhost:8080/ferrous/api/v1/services/catalog/icloud_private_relay
     ```
 
     Response:
     ```json
     {
-      "id": "google-ads",
-      "name": "Google Ads",
-      "category_id": "advertising",
-      "category_name": "Advertising",
+      "id": "icloud_private_relay",
+      "name": "iCloud Private Relay",
+      "category_id": "privacy",
+      "category_name": "Privacy",
+      "icon_svg": "<svg …>",
       "rules": [
-        "||googleads.g.doubleclick.net^",
-        "||pagead2.googlesyndication.com^",
-        "||adservice.google.com^"
+        "||mask.icloud.com^$dnsrewrite=NXDOMAIN;;",
+        "||mask-h2.icloud.com^$dnsrewrite=NXDOMAIN;;",
+        "||mask-canary.icloud.com^$dnsrewrite=NXDOMAIN;;"
       ],
       "is_custom": false
     }
     ```
+
+### What a blocked service covers {#what-a-blocked-service-covers}
+
+Catalog rules use the AdGuard syntax. Blocking a service turns each rule into rows of **DNS Filter → Managed Domains** for that group, named after the service:
+
+| Rule | Blocks |
+|:-----|:-------|
+| <code>&#124;&#124;example.com^</code> | `example.com` and every subdomain of it, as a blocklist reads the same rule |
+| <code>&#124;&#124;*.example.com^</code> | The subdomains of `example.com` only |
+| <code>&#124;host.example.com^</code> | `host.example.com` only |
+| <code>&#124;&#124;example.com^$dnsrewrite=NXDOMAIN;;</code> | The same as <code>&#124;&#124;example.com^</code>, answered as `block_mode` says |
+| Any other modifier (`$denyallow`, `$dnstype`), a `*` inside a label, a `/regex/` | Nothing: a managed domain cannot express it |
+
+- **Shared CDN and hosting names stay exact.** Amazon lists `cloudfront.net` and its hosting and mail platforms (Elastic Beanstalk, Amplify, Global Accelerator, SES, AWS China), and Cloudflare lists `cloudflare.net`, `pages.dev` and `workers.dev`, as the name alone. Every site and mail domain those platforms serve has a name under them, and [CNAME cloaking](blocking-filtering.md) checks the names an answer's CNAME chain goes through, so a subdomain rule would block those sites too.
+- **Custom services block their domains as typed.** `example.com` blocks that name only; add `*.example.com` for its subdomains, as in Managed Domains.
+- **A release that changes a service's rules updates existing blocks.** Each block remembers the rows it last wrote. At startup, before the first answer, Ferrous DNS rewrites the blocks whose service now gives other rows. A block whose rules did not change keeps its rows as you left them in Managed Domains, edits and deletions included.
 
 ---
 
@@ -180,16 +202,71 @@ If the built-in catalog doesn't cover a service you want to block, create a cust
 
 ---
 
+## Encrypted DNS bypass {#encrypted-dns-bypass}
+
+A browser or app that sends its queries to a public resolver over DNS over HTTPS (DoH) or DNS over TLS (DoT) skips Ferrous DNS: no blocklists, no Safe Search, no query log. Ferrous DNS cannot see that traffic, since to the network it is ordinary HTTPS. It can do what other DNS filters do: keep Firefox from switching, and stop the resolvers' names from resolving.
+
+### Firefox canary
+
+With `mozilla_canary = true` under `[dns]` (**Settings → Stop Firefox from switching to DNS over HTTPS**), Ferrous DNS answers `use-application-dns.net` with NXDOMAIN while blocking is on. Firefox looks that name up before it turns DoH on by default, and stays on the network's resolver when the name does not resolve.
+
+- The answer is NXDOMAIN whatever `block_mode` says: Firefox would read `0.0.0.0` as an address.
+- No allow rule lifts it. Turn the setting off instead. While blocking is paused (`[blocking] enabled = false`, or the Pi-hole API's `POST /api/dns/blocking`), the name resolves as any other.
+- The Query Log shows these queries as blocked, with source **Special Domain**. The Pi-hole API reports them as `SPECIAL_DOMAIN`.
+- The shipped `ferrous-dns.toml` turns it on. A config file without the key, such as one from an earlier release, keeps it off.
+- It does not reach a user who turns DoH on in Firefox's own settings, or a policy that does. Block the resolvers' names, below, for that.
+
+Chrome and Edge switch to DoH only when the system's resolver is a provider they know, so a resolver at a LAN address needs nothing more.
+
+### Public DNS resolvers service
+
+The **Public DNS resolvers** service, in the Privacy category, lists the DoH and DoT host names of the major public resolvers: Google, Cloudflare, Quad9, NextDNS, AdGuard DNS, OpenDNS, CleanBrowsing, Control D, DNS4EU, CIRA Canadian Shield and others, including the ones Firefox ships (`mozilla.cloudflare-dns.com`, `firefox.dns.nextdns.io`). Block it for a group like any service. A client in that group then cannot look those names up, which stops an app that finds its resolver by name.
+
+!!! warning "Ferrous DNS's own upstream servers"
+    Ferrous DNS looks up the host names in its upstream URLs outside the filter: through **Local DNS server** first, then the host's system resolver (see [How hostnames are resolved](upstream-management.md#hostname-resolution)). Blocking this service leaves them alone, unless the host itself resolves through Ferrous DNS and no Local DNS server is set. The system lookup is then a filtered query from the host's own address. If that address's group blocks the service, an upstream such as `https://dns.google/dns-query` gets the block answer the next time its name is looked up. Set **Local DNS server**, or keep the host in a group that does not block the service.
+
+### What this does not stop
+
+- **A resolver reached by IP address**, such as `https://1.1.1.1/dns-query` or `tls://8.8.8.8:853`, asks Ferrous DNS for nothing. Only the firewall can stop it.
+- **VPNs, Tor and proxies** carry DNS inside their tunnel. Block **iCloud Private Relay** for Apple devices.
+- **Every other DoH server.** The service lists the major resolvers, not every endpoint. For thousands more, add HaGeZi's *DoH/VPN/TOR/Proxy Bypass* list from [hagezi/dns-blocklists](https://github.com/hagezi/dns-blocklists) as a blocklist source, in its adblock format.
+
+On the router, refuse plain DNS that bypasses Ferrous DNS and encrypted DNS to known resolvers, from every LAN host but Ferrous DNS itself, whose own upstreams may be among them. An nftables sketch, with the LAN on `lan0`, Ferrous DNS at `192.168.1.2`, and `doh_v4` holding resolver addresses (HaGeZi and [dibdot/DoH-IP-blocklists](https://github.com/dibdot/DoH-IP-blocklists) publish lists of them):
+
+```nft
+table inet dns_bypass {
+    set doh_v4 {
+        type ipv4_addr
+        elements = { 1.1.1.1, 1.0.0.1, 8.8.8.8, 8.8.4.4, 9.9.9.9, 149.112.112.112 }
+    }
+
+    chain forward {
+        type filter hook forward priority filter; policy accept;
+        # Ferrous DNS reaches its own upstreams
+        iifname "lan0" ip saddr 192.168.1.2 accept
+        # Plain DNS from the LAN goes to Ferrous DNS only
+        iifname "lan0" meta l4proto { tcp, udp } th dport 53 reject
+        # DoT and DoQ
+        iifname "lan0" meta l4proto { tcp, udp } th dport 853 reject
+        # DoH and DoH over HTTP/3 to known resolvers
+        iifname "lan0" ip daddr @doh_v4 meta l4proto { tcp, udp } th dport 443 reject
+    }
+}
+```
+
+On OPNsense the same takes a host or URL-table alias of resolver addresses and, on the LAN interface, a **pass** rule for Ferrous DNS's own address first, then three **block** rules: TCP/UDP to port 53, TCP/UDP to port 853, and TCP/UDP to the alias on port 443. Add IPv6 counterparts in both.
+
+---
+
 ## Per-Group Examples
 
 Different groups can have completely independent blocking policies:
 
 | Group | Blocked Services | Result |
 |:------|:----------------|:-------|
-| **Kids** | Social Media, Adult Content, Gambling, Video Streaming | No distractions, age-appropriate |
-| **Work** | Advertising, Analytics & Tracking | Clean browsing, privacy |
-| **IoT** | Telemetry, Analytics & Tracking, Advertising | Reduce phone-home traffic |
-| **Guest** | Adult Content, Gambling | Basic content filtering |
+| **Kids** | Social Networks, Dating, Gambling, Streaming, Public DNS resolvers | No distractions, and no way around the filter by name |
+| **Work** | Gaming, Streaming | Fewer distractions |
+| **Guest** | Dating, Gambling | Basic content filtering |
 | **Default** | *(none)* | No service blocking, only global blocklists |
 
 !!! note "Default Group"

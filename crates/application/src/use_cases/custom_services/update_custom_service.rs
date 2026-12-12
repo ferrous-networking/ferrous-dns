@@ -7,6 +7,7 @@ use crate::ports::{
     BlockFilterEnginePort, BlockedServiceRepository, CustomServiceRepository,
     ManagedDomainRepository, ServiceCatalogPort,
 };
+use crate::use_cases::blocked_services::{rows_fingerprint, service_rows};
 
 pub struct UpdateCustomServiceUseCase {
     custom_repo: Arc<dyn CustomServiceRepository>,
@@ -52,21 +53,21 @@ impl UpdateCustomServiceUseCase {
             .update(service_id, name, category_name, domains)
             .await?;
 
-        if domains_changed {
-            self.rebuild_managed_domains(service_id, &updated).await?;
-        }
+        self.reload_catalog().await?;
 
-        self.reload_catalog().await;
+        if domains_changed {
+            self.rebuild_managed_domains(service_id).await?;
+        }
 
         info!(service_id = %service_id, "Custom service updated");
         Ok(updated)
     }
 
-    async fn rebuild_managed_domains(
-        &self,
-        service_id: &str,
-        updated: &CustomService,
-    ) -> Result<(), DomainError> {
+    /// Runs after [`Self::reload_catalog`], so the rows come from the edit.
+    async fn rebuild_managed_domains(&self, service_id: &str) -> Result<(), DomainError> {
+        let rows = service_rows(self.catalog.as_ref(), service_id)
+            .ok_or_else(|| DomainError::CustomServiceNotFound(service_id.to_string()))?;
+        let fingerprint = rows_fingerprint(&rows);
         let blocked = self.blocked_service_repo.get_all_blocked().await?;
         let groups_with_service: Vec<i64> = blocked
             .into_iter()
@@ -79,18 +80,11 @@ impl UpdateCustomServiceUseCase {
                 .delete_by_service(service_id, group_id)
                 .await?;
 
-            let service_name = updated.name.to_string();
-            let normalized: Vec<(String, String)> = updated
-                .domains
-                .iter()
-                .map(|d| {
-                    let name = format!("[{}] {}", service_name, d);
-                    (name, d.to_string())
-                })
-                .collect();
-
             self.managed_domain_repo
-                .bulk_create_for_service(service_id, group_id, normalized)
+                .bulk_create_for_service(service_id, group_id, rows.clone())
+                .await?;
+            self.blocked_service_repo
+                .set_rules_fingerprint(service_id, group_id, &fingerprint)
                 .await?;
         }
 
@@ -101,10 +95,10 @@ impl UpdateCustomServiceUseCase {
         Ok(())
     }
 
-    async fn reload_catalog(&self) {
-        if let Ok(all) = self.custom_repo.get_all().await {
-            let defs: Vec<_> = all.iter().map(custom_to_definition).collect();
-            self.catalog.reload_custom(defs);
-        }
+    async fn reload_catalog(&self) -> Result<(), DomainError> {
+        let all = self.custom_repo.get_all().await?;
+        let defs: Vec<_> = all.iter().map(custom_to_definition).collect();
+        self.catalog.reload_custom(defs);
+        Ok(())
     }
 }

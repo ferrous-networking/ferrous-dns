@@ -274,4 +274,4 @@ servers = [
 ]
 ```
 
-This avoids bootstrap DNS dependency issues — Ferrous DNS uses the system resolver once at startup to resolve upstream hostnames, then caches the IPs internally.
+Ferrous DNS looks these names up through **Local DNS server** first, then the system resolver, and again whenever an answer's TTL runs out; see [How hostnames are resolved](upstream-management.md#hostname-resolution). A host that resolves through Ferrous DNS itself needs **Local DNS server** set, and should not block the **Public DNS resolvers** service for its own group: see [Encrypted DNS bypass](block-services.md#encrypted-dns-bypass).

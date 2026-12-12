@@ -257,6 +257,38 @@ async fn summary_does_not_count_local_dns_answers_as_forwarded() {
 }
 
 #[tokio::test]
+async fn summary_counts_firefox_canary_answers_as_special_domain() {
+    let pool = helpers::create_test_db().await;
+    for _ in 0..2 {
+        helpers::insert_query(
+            &pool,
+            "use-application-dns.net",
+            "10.0.0.1",
+            true,
+            false,
+            Some("special_domain"),
+        )
+        .await;
+    }
+    helpers::insert_query(
+        &pool,
+        "ads.test",
+        "10.0.0.1",
+        true,
+        false,
+        Some("blocklist"),
+    )
+    .await;
+
+    let app = helpers::create_pihole_test_app(pool).await;
+    let json = get_json(app, "/stats/summary").await;
+
+    assert_eq!(json["queries"]["status"]["SPECIAL_DOMAIN"], 2);
+    assert_eq!(json["queries"]["status"]["GRAVITY"], 1);
+    assert_eq!(json["queries"]["blocked"], 3);
+}
+
+#[tokio::test]
 async fn history_returns_array_under_history_key_in_pihole_v6_format() {
     let pool = helpers::create_test_db().await;
     let app = helpers::create_pihole_test_app(pool).await;

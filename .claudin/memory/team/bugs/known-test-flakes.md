@@ -1,6 +1,6 @@
 ---
 name: known-test-flakes
-description: Tests that failed once and passed on rerun — open and unfiled: the hour-boundary rollup test, the flush-at-:00 edge and the free_port port race; fixed: UDP-pool runtime race + TCP reconnect bound (#377), a spawn-timed live test (#389), clock-named temp configs (#406); plus the two rules they taught
+description: Rerun first — open: hour-boundary rollup, flush at :00, the free_port race, UDP→TCP port reuse; fixed ones (copy round trip at whole ms, #435) and the two rules
 type: project
 paths:
   - crates/infrastructure/tests/query_log_hour_rollup_job_test.rs
@@ -8,7 +8,10 @@ paths:
   - crates/infrastructure/tests/conditional_forwarding_test.rs
   - crates/infrastructure/tests/upstream_rcode_test.rs
   - crates/infrastructure/tests/dns_transport_test.rs
+  - crates/infrastructure/tests/local_forwarder_spoofing_test.rs
+  - crates/infrastructure/tests/database_copy_test.rs
   - crates/cli/tests/server_process/mod.rs
+  - crates/cli/tests/ipv4_only_kernel_live_test.rs
   - crates/cli/tests/startup_filtering_live_test.rs
   - crates/infrastructure/src/repositories/query_log_repository/rollup.rs
   - crates/infrastructure/src/dns/transport/udp_pool.rs
@@ -29,6 +32,8 @@ paths:
   - `healthcheck_test.rs`: once on each of the #354 and #355 branches (2026-11-01). `test_healthcheck_exits_1_while_the_dns_port_is_taken` failed in 3 of 8 local full runs on 11-05 (twice in a row on #371), and in 2 of 10 solo runs on `main` (`10a78b33`) on 11-13. `test_health_reports_ok_and_the_version_while_dns_listens` got `503 {"status":"unavailable"}` twice on 11-13, which fits the DNS port being taken.
   - `dual_stack_bind_live_test.rs` `test_ipv4_bind_address_still_refuses_ipv6` (11-13, local `make ci`, never on GitHub CI): something answered "DNS over TCP on ::1" at the handed-out port, likely another test's dual-stack server. On #387's branch (11-11) a parallel run got an empty HTTP response once; likely the same race, not confirmed.
   - `startup_filtering_live_test.rs` `test_a_shutdown_during_the_startup_hold_closes_the_database` (#411's Test job, 2026-11-23, a pip-only bump whose main run was green): `ConnectionReset` at `add_blocklist_source` (`:187`) 48 ms after `running 4 tests`, before `start_with`'s 100 ms poll. Its first connect hit a listener that held the web port before the binary bound it. The likely holder is another parallel test's `free_port` probe listener, closed with the POST still in its accept queue (a listener closed with a queued connection resets it, checked); the holder is inferred. `gh run rerun --failed` was green on 2026-11-25.
+  - `ipv4_only_kernel_live_test.rs` `test_auto_fallback_covers_dot_doq_and_doh_without_kernel_ipv6` (#434's Test job, 2026-12-10 UTC, a web-only PR): the `FALLBACK_LINE` assert at `:168` failed with an **empty** server log. `start_with` returns once the web port accepts, so something else answered that port before the binary had written a line. Green in a local full run on the same branch on 2026-12-09.
+- **UDP→TCP port reuse.** `local_forwarder_spoofing_test.rs` `truncated_answer_is_retried_over_tcp` got `AddrInUse` at `:114` on #433's Test (PostgreSQL 18) job (2026-12-10; the PR only touched the ARP reader, and the Linux stable and PostgreSQL 15 jobs of the same run passed). The fake upstream binds UDP `127.0.0.1:0` (`:58`), then binds TCP on the same port number; only the UDP side was reserved, so a parallel test's TCP socket can already hold it. Fix shape: bind the TCP listener on `:0` first and the UDP socket on its port, retrying on `AddrInUse`.
 
 **Repro:** none on demand for the open ones, since they depend on timing. For the two clock cases, run the tests with the clock just before a boundary (:59:59).
 
@@ -51,3 +56,8 @@ paths:
   - Fix: `helpers::empty_config_file(prefix)` names the file after the pid and a process-wide `AtomicU64`. With the counter frozen (`load` instead of `fetch_add`), 15 tests fail; restored, 5 runs in a row passed.
 
 **Why not fixed:** each open one showed up during work on another PR and was out of that PR's scope.
+
+**Fixed in #435 (merged as `42c51346`, 2026-12-10):**
+- `database_copy_test.rs` `test_copy_sqlite_to_postgres_and_back_round_trips` failed on #435's Test (PostgreSQL 15) job: `last_synced_at` read `…44.166000+00:00` from SQLite, `…44.166+00:00` from PostgreSQL.
+  - Cause: `to_micros` only cut fractions past six digits. SQLite keeps chrono's nine; PostgreSQL keeps microseconds and chrono prints them back with 0/3/6 digits, so a timestamp whose microseconds fall on a whole millisecond (~1 in 1000) mismatched. A test-helper bug; both stores return valid RFC 3339.
+  - Fix: every RFC 3339 timestamp in the compared text goes through `normalize` (parse, print at `SecondsFormat::Micros`). The seed now syncs at `.166000123` and `.000000456` so the edge runs every time (`c1593c2a` was red on it); a PostgreSQL read shifted by 1 µs still fails the test.

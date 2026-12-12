@@ -19,4 +19,12 @@ pub trait BlockedServiceRepository: Send + Sync {
     async fn get_all_blocked(&self) -> Result<Vec<BlockedService>, DomainError>;
 
     async fn delete_all_for_service(&self, service_id: &str) -> Result<u64, DomainError>;
+
+    /// Records the digest of the rows just written for the block.
+    async fn set_rules_fingerprint(
+        &self,
+        service_id: &str,
+        group_id: i64,
+        fingerprint: &str,
+    ) -> Result<(), DomainError>;
 }

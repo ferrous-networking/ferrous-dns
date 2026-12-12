@@ -35,6 +35,9 @@ pub enum BlockSource {
     PrivatePtr = 12,
     /// Strict DNS Cookies refused a UDP query without a valid server cookie.
     DnsCookie = 13,
+    /// A name the server answers NXDOMAIN itself, whatever `block_mode` says:
+    /// the Firefox canary (`mozilla_canary`).
+    SpecialDomain = 14,
 }
 
 impl BlockSource {
@@ -54,6 +57,7 @@ impl BlockSource {
             BlockSource::NonFqdn => "non_fqdn",
             BlockSource::PrivatePtr => "private_ptr",
             BlockSource::DnsCookie => "dns_cookie",
+            BlockSource::SpecialDomain => "special_domain",
         }
     }
 
@@ -74,12 +78,13 @@ impl BlockSource {
             | BlockSource::RateLimit
             | BlockSource::NonFqdn
             | BlockSource::PrivatePtr
-            | BlockSource::DnsCookie => false,
+            | BlockSource::DnsCookie
+            | BlockSource::SpecialDomain => false,
         }
     }
 
     /// Every variant, indexed by its `u8` code.
-    pub const ALL: [BlockSource; 14] = [
+    pub const ALL: [BlockSource; 15] = [
         BlockSource::Blocklist,
         BlockSource::ManagedDomain,
         BlockSource::RegexFilter,
@@ -94,6 +99,7 @@ impl BlockSource {
         BlockSource::NonFqdn,
         BlockSource::PrivatePtr,
         BlockSource::DnsCookie,
+        BlockSource::SpecialDomain,
     ];
 
     pub fn from_u8(v: u8) -> Option<Self> {

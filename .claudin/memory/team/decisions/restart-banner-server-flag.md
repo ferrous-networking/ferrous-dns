@@ -4,6 +4,7 @@ description: Why the "restart required" banner is driven by a sticky in-memory s
 type: project
 scope: config/restart-banner
 impact: functional
+verified: 2026-12-09
 ---
 
 **Decision:** The web UI's "Configuration saved. Restart the server to apply changes."
@@ -18,9 +19,19 @@ a new process starts with the flag cleared, which is exactly when the banner mus
 
 **What changes for a teammate:** any new handler that saves a setting which only takes
 effect after a restart must call `state.mark_restart_pending()` (today: `update_config`,
-`update_settings` and the two TLS handlers). Do not "improve" the banner to clear itself
+`update_settings`, the two TLS handlers and `/config/import`). Do not "improve" the banner to clear itself
 when a value is reverted — see Rejected. The stale `ferrous_config_saved_at` key left in
 users' browsers is inert by design; nothing reads it.
+
+**Backup import (#306, `676b0093`, 2026-10-23):** `/config/import` was missed at first and raised no
+banner. `ImportSummary.restart_required` (`ImportConfigUseCase`,
+`crates/application/src/use_cases/backup/import.rs`) is now true when the restored config differs from the
+running one, compared as serde JSON like `config_differs`, pools included, because the imported
+config takes effect only after a restart. The handler (`crates/api/src/handlers/backup.rs`) marks the
+restart, and `settings.js` reads `restart_required` even when `success` is false (a partial import).
+So that an unchanged re-import raises no banner, the import keeps the running
+`dnssec_mode`/`dnssec_enabled` when the backup's mode equals the effective one: a backup always
+names the mode, a config file often doesn't.
 
 **Rejected:**
 - *Diffing the live config against the boot config* — local records, users and backup import
@@ -29,4 +40,3 @@ users' browsers is inert by design; nothing reads it.
 - *A client-side boot id* — the banner would still be tracked per browser.
 
 **Evidence:** issue #234, PR #236 (commit `6961b73`), plan `enchanted-tinkering-kahn.md`.
-Known gap left out of scope: [[backup-import-no-restart-flag]].

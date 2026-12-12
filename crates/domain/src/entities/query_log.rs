@@ -427,6 +427,7 @@ impl QueryLog {
     /// | Logged                                         | Kind |
     /// |------------------------------------------------|------|
     /// | blocked as an NXDOMAIN hijack                  | `NxDomain` |
+    /// | answered as a special domain                   | `NxDomain` |
     /// | refused by strict DNS Cookies (`dns_cookie`)    | `Refused` for `REFUSED`, `Other` for `BADCOOKIE` |
     /// | rate limited (`RATE_LIMITED`)                  | `Refused` |
     /// | rate limited by truncation (`RATE_LIMITED_TC`) | `Other` |
@@ -447,7 +448,9 @@ impl QueryLog {
         let is_address_query = matches!(self.record_type, RecordType::A | RecordType::AAAA);
         if self.blocked {
             return match (self.block_source, self.response_status) {
-                (Some(BlockSource::NxdomainHijack), _) => ReplyKind::NxDomain,
+                (Some(BlockSource::NxdomainHijack | BlockSource::SpecialDomain), _) => {
+                    ReplyKind::NxDomain
+                }
                 (Some(BlockSource::DnsCookie), Some("REFUSED")) => ReplyKind::Refused,
                 (Some(BlockSource::DnsCookie), _) => ReplyKind::Other,
                 (_, Some("RATE_LIMITED")) => ReplyKind::Refused,

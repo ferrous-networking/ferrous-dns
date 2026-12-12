@@ -92,6 +92,7 @@ pub async fn get_config(State(state): State<AppState>) -> Json<ConfigResponse> {
             cache_max_ttl: config.dns.cache_max_ttl,
             block_non_fqdn: config.dns.block_non_fqdn,
             block_private_ptr: config.dns.block_private_ptr,
+            mozilla_canary: config.dns.mozilla_canary,
             local_domain: config.dns.local_domain.clone(),
             local_dns_server: config.dns.local_dns_server.clone(),
             mdns_enabled: config.dns.mdns_enabled,

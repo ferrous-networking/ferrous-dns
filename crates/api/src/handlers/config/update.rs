@@ -272,6 +272,9 @@ fn apply_config_update(cfg: &mut Config, request: UpdateConfigRequest) -> Result
         if let Some(v) = dns.block_private_ptr {
             cfg.dns.block_private_ptr = v;
         }
+        if let Some(v) = dns.mozilla_canary {
+            cfg.dns.mozilla_canary = v;
+        }
         if let Some(v) = dns.local_domain {
             cfg.dns.local_domain = non_empty(v);
         }
@@ -515,6 +518,9 @@ fn apply_response_ip_filter_update(
 fn apply_settings(cfg: &mut Config, request: SettingsDto) -> Result<(), String> {
     cfg.dns.block_non_fqdn = request.never_forward_non_fqdn;
     cfg.dns.block_private_ptr = request.never_forward_reverse_lookups;
+    if let Some(v) = request.mozilla_canary {
+        cfg.dns.mozilla_canary = v;
+    }
     cfg.dns.local_domain = non_empty(request.local_domain);
     cfg.dns.local_dns_server = local_dns_server(request.local_dns_server)?;
     cfg.blocking.block_mode = request.block_mode.parse()?;

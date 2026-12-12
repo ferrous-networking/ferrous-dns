@@ -51,11 +51,15 @@ async fn post_config(app: Router, body: serde_json::Value) -> (StatusCode, Value
 }
 
 async fn get_config(app: Router) -> (StatusCode, Value) {
+    get_json(app, "/config").await
+}
+
+async fn get_json(app: Router, uri: &str) -> (StatusCode, Value) {
     let response = app
         .oneshot(
             Request::builder()
                 .method("GET")
-                .uri("/config")
+                .uri(uri)
                 .body(Body::empty())
                 .unwrap(),
         )
@@ -570,6 +574,59 @@ async fn test_update_settings_enables_dns64_and_persists() {
     // And reflected back through GET /config (response DTO mapping).
     let (_, json) = get_config(app).await;
     assert_eq!(json["dns64"]["enabled"], true);
+}
+
+#[tokio::test]
+async fn test_update_settings_sets_mozilla_canary_and_keeps_it_when_omitted() {
+    let pool = create_test_db().await;
+    let (TestApp { router: app, .. }, path) = test_app(pool).await;
+    let settings = |canary: Option<bool>| {
+        let mut body = serde_json::json!({
+            "never_forward_non_fqdn": false,
+            "never_forward_reverse_lookups": false,
+        });
+        if let Some(canary) = canary {
+            body["mozilla_canary"] = canary.into();
+        }
+        body
+    };
+
+    let (status, _) = post_settings(app.clone(), settings(Some(true))).await;
+    assert_eq!(status, StatusCode::OK);
+    let written = std::fs::read_to_string(&path).unwrap();
+    assert!(written.contains("mozilla_canary = true"), "{written}");
+    assert_eq!(
+        get_config(app.clone()).await.1["dns"]["mozilla_canary"],
+        true
+    );
+
+    let (status, _) = post_settings(app.clone(), settings(None)).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(
+        get_config(app.clone()).await.1["dns"]["mozilla_canary"],
+        true,
+        "a client that does not send the key leaves it alone"
+    );
+    assert_eq!(
+        get_json(app, "/settings").await.1["mozilla_canary"],
+        true,
+        "the Settings page reads it from here"
+    );
+}
+
+#[tokio::test]
+async fn test_update_config_sets_mozilla_canary() {
+    let pool = create_test_db().await;
+    let app = test_app(pool).await.0.router;
+
+    let (status, _) = post_config(
+        app.clone(),
+        serde_json::json!({ "dns": { "mozilla_canary": true } }),
+    )
+    .await;
+
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(get_config(app).await.1["dns"]["mozilla_canary"], true);
 }
 
 #[tokio::test]

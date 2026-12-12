@@ -7,6 +7,7 @@ use ferrous_dns_application::ports::{
     SessionRepository, UserRepository, WhitelistSourceRepository,
 };
 use ferrous_dns_application::use_cases::custom_services::custom_to_definition;
+use ferrous_dns_application::use_cases::SyncBlockedServicesUseCase;
 use ferrous_dns_domain::config::DatabaseConfig;
 use ferrous_dns_domain::DomainError;
 use ferrous_dns_infrastructure::dns::{
@@ -62,6 +63,22 @@ async fn default_group_id(groups: &dyn GroupRepository) -> Result<i64, DomainErr
     }))
 }
 
+/// Rewrites the rows of the blocked services the catalog changed since they
+/// were written. Runs before the block filter's first build, so it compiles
+/// them; a failure is logged and the rows stay as they were.
+async fn sync_blocked_services(stores: &Stores, catalog: Arc<dyn ServiceCatalogPort>) {
+    let sync = SyncBlockedServicesUseCase::new(
+        stores.blocked_service.clone(),
+        stores.managed_domain.clone(),
+        catalog,
+    );
+    match sync.execute().await {
+        Ok(0) => {}
+        Ok(count) => info!(count, "Updated blocked services to the service catalog"),
+        Err(e) => warn!(error = %e, "Failed to update blocked services to the service catalog"),
+    }
+}
+
 impl Repositories {
     pub async fn new(
         stores: Stores,
@@ -71,16 +88,6 @@ impl Repositories {
         let default_group_id = default_group_id(stores.group.as_ref()).await?;
 
         let schedule_state: Arc<dyn ScheduleStatePort> = Arc::new(ScheduleStateStore::new());
-
-        let (block_filter_engine, block_filter_startup) = BlockFilterEngine::start(
-            stores.block_filter,
-            default_group_id,
-            schedule_state.clone(),
-            blocking_enabled,
-            ListCache::beside_database(&db_config.path),
-        )
-        .await?;
-        let block_filter_engine: Arc<dyn BlockFilterEnginePort> = block_filter_engine;
 
         let composite = CompositeServiceCatalog::new(ServiceCatalog::load()?);
         let service_catalog: Arc<dyn ServiceCatalogPort> = Arc::new(composite);
@@ -93,6 +100,18 @@ impl Repositories {
                 info!(count = count, "Loaded custom services into catalog");
             }
         }
+
+        sync_blocked_services(&stores, service_catalog.clone()).await;
+
+        let (block_filter_engine, block_filter_startup) = BlockFilterEngine::start(
+            stores.block_filter,
+            default_group_id,
+            schedule_state.clone(),
+            blocking_enabled,
+            ListCache::beside_database(&db_config.path),
+        )
+        .await?;
+        let block_filter_engine: Arc<dyn BlockFilterEnginePort> = block_filter_engine;
 
         let safe_search_engine: Arc<dyn SafeSearchEnginePort> =
             SafeSearchEnforcer::new(stores.safe_search_config.clone()).await?;

@@ -387,6 +387,7 @@ fn write_config(doc: &mut toml_edit::DocumentMut, config: &Config) -> Result<(),
         );
         set_val(t, "block_private_ptr", config.dns.block_private_ptr);
         set_val(t, "block_non_fqdn", config.dns.block_non_fqdn);
+        set_val(t, "mozilla_canary", config.dns.mozilla_canary);
         set_val(t, "mdns_enabled", config.dns.mdns_enabled);
         set_val(
             t,

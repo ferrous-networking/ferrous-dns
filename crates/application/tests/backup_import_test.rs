@@ -301,6 +301,36 @@ fn import_with(
     )
 }
 
+/// A backup made before `mozilla_canary` existed keeps this server's value;
+/// a newer one restores its own.
+#[tokio::test]
+async fn test_import_restores_mozilla_canary_only_when_the_backup_has_it() {
+    for (in_backup, expected) in [(None, true), (Some(false), false)] {
+        let mut here = Config::default();
+        here.dns.mozilla_canary = true;
+        let config = Arc::new(RwLock::new(here));
+        let import = import_with(
+            config.clone(),
+            Arc::default(),
+            Arc::new(NullConfigFilePersistence),
+        );
+        let mut snapshot = snapshot_with_sources(&[]);
+        snapshot.config.dns.mozilla_canary = in_backup;
+
+        let summary = import
+            .execute(snapshot, ImportOptions::default())
+            .await
+            .unwrap();
+
+        assert!(summary.config_updated, "{:?}", summary.errors);
+        assert_eq!(
+            config.read().await.dns.mozilla_canary,
+            expected,
+            "backup: {in_backup:?}"
+        );
+    }
+}
+
 /// Mirrors the API config-update test: a writer that does not take the config
 /// writer lock (a local-record or password change) lands while the import is
 /// saving, and must survive it.

@@ -105,4 +105,23 @@ impl BlockedServiceRepository for PostgresBlockedServiceRepository {
 
         Ok(result.rows_affected())
     }
+
+    #[instrument(skip(self))]
+    async fn set_rules_fingerprint(
+        &self,
+        service_id: &str,
+        group_id: i64,
+        fingerprint: &str,
+    ) -> Result<(), DomainError> {
+        sqlx::query(
+            "UPDATE blocked_services SET rules_fingerprint = $1 WHERE service_id = $2 AND group_id = $3",
+        )
+        .bind(fingerprint)
+        .bind(service_id)
+        .bind(group_id)
+        .execute(&self.pool)
+        .await
+        .map_err(db_err("Failed to record blocked service rules"))?;
+        Ok(())
+    }
 }

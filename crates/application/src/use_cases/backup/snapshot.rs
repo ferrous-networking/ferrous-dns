@@ -89,6 +89,9 @@ pub struct SnapshotDnsConfig {
     pub cache_max_ttl: u32,
     pub block_non_fqdn: bool,
     pub block_private_ptr: bool,
+    /// Absent from older backups; `None` keeps the target's value.
+    #[serde(default)]
+    pub mozilla_canary: Option<bool>,
     #[serde(default)]
     pub mdns_enabled: bool,
     pub local_domain: Option<String>,

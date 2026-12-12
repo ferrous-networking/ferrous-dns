@@ -4,6 +4,7 @@ description: Why each cache entry arms its own refresh timer (branch fix/cache-p
 type: project
 scope: cache/refresh
 impact: structural
+verified: 2026-12-09
 ---
 
 Branch `fix/cache-per-entry-refresh-timer` (2026-10-12/13, opened as a PR on 2026-10-13) replaced the 60 s refresh scan and its pacer ([[cache-adaptive-refresh-pacer]]). It came from Viudes's v0.9.22 report that hot names left the cache before their refresh.
@@ -31,9 +32,11 @@ Branch `fix/cache-per-entry-refresh-timer` (2026-10-12/13, opened as a PR on 202
 - In the same branch:
   - an Indeterminate refresh keeps the entry; only Bogus removes it, a regression from #265;
   - L1 hits are batched onto the L2 record ≤ 1×/s per thread, and a replaced L1 copy hands its batch to the caller. Before, a hot L1 name looked idle to the access window and to HitRate eviction.
+- A renewal resets `inserted_at_secs` (`refresh_record_of`, `storage.rs`), so the listing's `cached_at` and the Cache Control TIME column show the last renewal, not the first insert. `docs/api.md` does not say so (checked 2026-12-09).
+- Related cleanups, all done: the stale "L1 hits are not counted" wording (HIT tooltip, `docs/api.md`, the `hits` doc comments) by #342 (`f2988a90`); the dead knobs `cache_adaptive_thresholds` and `cache_lfuk_history_size` retired by #361 (`8d32dcb4`, #320), dropped at load by `legacy.rs` `drop_retired_keys`. `cache_min_hit_rate` and `cache_min_frequency` only rank candidates; eligibility is the access window plus the due rule.
 
 **How to apply:**
 - Never put a per-insert wake or a fixed rate back on this path ([[cache-refresh-maximize-coverage]]).
-- A test that fires a timer must use the one the cache armed, read from the inbox via `tests/support/refresh.rs`. A hand-built `ScheduledRefresh` is stale by design.
+- A test that fires a timer must use the one the cache armed, read from the inbox with `wire_timers`/`drain` in `crates/infrastructure/tests/support/refresh.rs`. A hand-built `ScheduledRefresh` is stale by design.
 - Keep `CachedRecord` at 128 bytes; `cache_record_layout_test.rs` pins it.
 - Measure with the `cache_ops` bench (`crates/infrastructure/benches/`). A/B it against a baseline binary, run alternately in both orders: back-to-back criterion runs drift ±5% here.
