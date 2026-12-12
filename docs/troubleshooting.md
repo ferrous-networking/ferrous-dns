@@ -166,7 +166,7 @@ Find the real reason before changing anything. Open **Queries**, locate the doma
 
 Click **Allow** next to the domain in the query log, or add it under **DNS Filter > Managed Domains** with the `allow` action. A rule applies to one group: the query log button writes it into the group of the client on that row, and in **DNS Filter** you pick the group, which must be the blocked client's.
 
-That single step covers every row in the table above except `non_fqdn` / `private_ptr`, which only turning the setting off lifts, and `dns_cookie`: an RFC 7873 client retries with the server cookie that came with `BADCOOKIE`, and one without cookie support needs `require_valid_cookie = false` or a stream transport. An explicit allow is the highest-priority verdict in the pipeline: it overrules downloaded blocklists, schedule windows, blocked services, and all five detection engines. It applies from the next query — no restart.
+That single step covers every row in the table above except `non_fqdn` / `private_ptr` and `special_domain`, which only turning the setting off lifts, and `dns_cookie`: an RFC 7873 client retries with the server cookie that came with `BADCOOKIE`, and one without cookie support needs `require_valid_cookie = false` or a stream transport. An explicit allow is the highest-priority verdict in the pipeline: it overrules downloaded blocklists, schedule windows, blocked services, and all five detection engines. It applies from the next query — no restart.
 
 The `group_id` in the request below is the client's group, as `GET /ferrous/api/v1/queries` reports it on the row (`1` is the default group, **Protected**):
 

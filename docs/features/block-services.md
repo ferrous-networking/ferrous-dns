@@ -105,9 +105,9 @@ Catalog rules use the AdGuard syntax. Blocking a service turns each rule into ro
 | <code>&#124;&#124;example.com^$dnsrewrite=NXDOMAIN;;</code> | The same as <code>&#124;&#124;example.com^</code>, answered as `block_mode` says |
 | Any other modifier (`$denyallow`, `$dnstype`), a `*` inside a label, a `/regex/` | Nothing: a managed domain cannot express it |
 
-- **Shared CDN and hosting names stay exact.** Amazon lists `cloudfront.net`, and Cloudflare lists `cloudflare.net`, `pages.dev` and `workers.dev`, as the name alone. Every site those platforms serve has a name under them, and [CNAME cloaking](blocking-filtering.md) checks the names an answer's CNAME chain goes through, so a subdomain rule would block those sites too.
+- **Shared CDN and hosting names stay exact.** Amazon lists `cloudfront.net` and its hosting and mail platforms (Elastic Beanstalk, Amplify, Global Accelerator, SES, AWS China), and Cloudflare lists `cloudflare.net`, `pages.dev` and `workers.dev`, as the name alone. Every site and mail domain those platforms serve has a name under them, and [CNAME cloaking](blocking-filtering.md) checks the names an answer's CNAME chain goes through, so a subdomain rule would block those sites too.
 - **Custom services block their domains as typed.** `example.com` blocks that name only; add `*.example.com` for its subdomains, as in Managed Domains.
-- **A release that changes a service's rules updates existing blocks.** At startup, Ferrous DNS compares the rows of every blocked service with its current rules and rewrites the ones that differ, before the first answer.
+- **A release that changes a service's rules updates existing blocks.** Each block remembers the rows it last wrote. At startup, before the first answer, Ferrous DNS rewrites the blocks whose service now gives other rows. A block whose rules did not change keeps its rows as you left them in Managed Domains, edits and deletions included.
 
 ---
 
@@ -231,7 +231,7 @@ The **Public DNS resolvers** service, in the Privacy category, lists the DoH and
 - **VPNs, Tor and proxies** carry DNS inside their tunnel. Block **iCloud Private Relay** for Apple devices.
 - **Every other DoH server.** The service lists the major resolvers, not every endpoint. For thousands more, add HaGeZi's *DoH/VPN/TOR/Proxy Bypass* list from [hagezi/dns-blocklists](https://github.com/hagezi/dns-blocklists) as a blocklist source, in its adblock format.
 
-On the router, send all plain DNS to Ferrous DNS and drop encrypted DNS to known resolvers. An nftables sketch, with the LAN on `lan0`, Ferrous DNS at `192.168.1.2`, and `doh_v4` holding resolver addresses (HaGeZi and [dibdot/DoH-IP-blocklists](https://github.com/dibdot/DoH-IP-blocklists) publish lists of them):
+On the router, refuse plain DNS that bypasses Ferrous DNS and encrypted DNS to known resolvers, from every LAN host but Ferrous DNS itself, whose own upstreams may be among them. An nftables sketch, with the LAN on `lan0`, Ferrous DNS at `192.168.1.2`, and `doh_v4` holding resolver addresses (HaGeZi and [dibdot/DoH-IP-blocklists](https://github.com/dibdot/DoH-IP-blocklists) publish lists of them):
 
 ```nft
 table inet dns_bypass {
@@ -242,8 +242,10 @@ table inet dns_bypass {
 
     chain forward {
         type filter hook forward priority filter; policy accept;
+        # Ferrous DNS reaches its own upstreams
+        iifname "lan0" ip saddr 192.168.1.2 accept
         # Plain DNS from the LAN goes to Ferrous DNS only
-        iifname "lan0" ip saddr != 192.168.1.2 meta l4proto { tcp, udp } th dport 53 reject
+        iifname "lan0" meta l4proto { tcp, udp } th dport 53 reject
         # DoT and DoQ
         iifname "lan0" meta l4proto { tcp, udp } th dport 853 reject
         # DoH and DoH over HTTP/3 to known resolvers
@@ -252,7 +254,7 @@ table inet dns_bypass {
 }
 ```
 
-On OPNsense the same takes a host or URL-table alias of resolver addresses and three **block** rules on the LAN interface: TCP/UDP to port 53 from any source but Ferrous DNS, TCP/UDP to port 853, and TCP/UDP to the alias on port 443. Add IPv6 counterparts in both.
+On OPNsense the same takes a host or URL-table alias of resolver addresses and, on the LAN interface, a **pass** rule for Ferrous DNS's own address first, then three **block** rules: TCP/UDP to port 53, TCP/UDP to port 853, and TCP/UDP to the alias on port 443. Add IPv6 counterparts in both.
 
 ---
 

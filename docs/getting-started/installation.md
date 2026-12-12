@@ -383,7 +383,7 @@ The image no longer sets `RUST_LOG`, which the server never read: the entrypoint
 
 ### Blocked services cover subdomains
 
-A service blocked in **Block Services** used to block only the exact names its rules list: blocking YouTube stopped `youtube.com`, not `www.youtube.com`. Its rules now block each name and its subdomains, as a blocklist reads the same rules, and the iCloud Private Relay rules and about 25 others that blocked nothing now apply. The first start rewrites the rows of every service already blocked, so a group that blocks YouTube loses `www.youtube.com` and the video hosts at once. Check which services each group blocks before upgrading. Custom services are unchanged. See [What a blocked service covers](../features/block-services.md#what-a-blocked-service-covers).
+A service blocked in **Block Services** used to block only the exact names its rules list: blocking YouTube stopped `youtube.com`, not `www.youtube.com`. Its rules now block each name and its subdomains, as a blocklist reads the same rules, and the iCloud Private Relay rules and about 25 others that blocked nothing now apply. The first start rewrites the rows of every service already blocked, so a group that blocks YouTube loses `www.youtube.com` and the video hosts at once. That one rewrite also undoes any edit made to those rows in **DNS Filter → Managed Domains**, such as a disabled or deleted row; later starts leave them alone until a release changes the service's rules. Check which services each group blocks before upgrading. Custom services block the same names as before. See [What a blocked service covers](../features/block-services.md#what-a-blocked-service-covers).
 
 ### Firefox canary
 
