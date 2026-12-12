@@ -22,7 +22,6 @@ ipnetwork = "0.21"
 tokio.workspace = true
 async-trait.workspace = true
 sqlx.workspace = true
-hickory-server.workspace = true
 hickory-proto.workspace = true
 tracing.workspace = true
 fastrand.workspace = true

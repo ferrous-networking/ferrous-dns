@@ -28,17 +28,14 @@ ferrous-dns-api = { path = "crates/api" }
 ferrous-dns-api-pihole = { path = "crates/api-pihole" }
 
 tokio = { version = "1", features = ["full"] }
-tokio-util = "0.7"
 rayon = "1"
 fastrand = "2.0"
 getrandom = "0.4"
 lru = "0.19.0"
 ahash = "0.8"
-bloomfilter = "3.0.1"
 arc-swap = "1.7"
 aho-corasick = "1.1"
 fancy-regex = "0.21.0"
-hostname = "0.4"
 async-trait = "0.1"
 axum = { version = "0.8.8", features = ["macros", "multipart"] }
 tower = "0.5.3"
@@ -52,7 +49,6 @@ anyhow = "1.0.102"
 clap = { version = "4", features = ["derive"] }
 sqlx = { version = "0.9.1", features = ["runtime-tokio", "sqlite", "postgres", "migrate", "macros", "chrono", "tls-rustls-ring-webpki"], default-features = false }
 chrono = "0.4.44"
-hickory-server = "=0.26.4"
 hickory-proto = { version = "=0.26.4", features = ["dnssec-ring"] }
 toml = "1.0.6"
 toml_edit = "0.25.4"
@@ -134,9 +130,6 @@ debug = true
 opt-level = 2
 
 [profile.dev.package.hickory-proto]
-opt-level = 3
-
-[profile.dev.package.hickory-server]
 opt-level = 3
 
 [profile.dev.package.dashmap]
