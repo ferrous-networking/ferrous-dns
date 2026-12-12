@@ -221,6 +221,7 @@ impl DnsServices {
         .with_rate_limiter(rate_limiter)
         .with_upstream_limit(MAX_UPSTREAM_BOUND_QUERIES, upstream_shed)
         .with_dnssec_enforcement(config.dns.effective_dnssec_mode().enforces())
+        .with_mozilla_canary(config.dns.mozilla_canary)
         .with_query_logging(config.database.log_queries);
 
         if config.dns.rebinding_protection_active() {

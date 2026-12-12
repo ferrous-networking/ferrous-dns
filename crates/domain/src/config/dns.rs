@@ -77,6 +77,13 @@ pub struct DnsConfig {
 
     pub block_non_fqdn: bool,
 
+    /// Answer the Firefox canary `use-application-dns.net` with NXDOMAIN while
+    /// blocking is on, so Firefox does not turn DNS over HTTPS on by default
+    /// and keep its queries away from this server. Off when the key is
+    /// missing, so an upgrade keeps answering it as before; the shipped
+    /// `ferrous-dns.toml` turns it on.
+    pub mozilla_canary: bool,
+
     pub mdns_enabled: bool,
 
     pub local_domain: Option<String>,
@@ -153,6 +160,7 @@ impl Default for DnsConfig {
             cache_max_ttl: 86_400,
             block_private_ptr: true,
             block_non_fqdn: false,
+            mozilla_canary: false,
             mdns_enabled: false,
             local_domain: None,
             local_dns_server: None,

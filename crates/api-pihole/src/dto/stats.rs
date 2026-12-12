@@ -105,6 +105,7 @@ impl QueryStatusCounts {
             "REGEX" => &mut self.regex,
             "DENYLIST" => &mut self.denylist,
             "GRAVITY_CNAME" => &mut self.gravity_cname,
+            "SPECIAL_DOMAIN" => &mut self.special_domain,
             _ => &mut self.unknown,
         };
         *slot += count;

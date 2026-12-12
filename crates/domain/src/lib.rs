@@ -48,3 +48,4 @@ pub use value_objects::dns_request::{DnsRequest, EdnsCookie};
 pub use value_objects::forwarded_client::forwarded_client_ip;
 pub use value_objects::nat64::Nat64Prefix;
 pub use value_objects::query_filters::{FqdnFilter, PrivateIpFilter};
+pub use value_objects::special_domains::{is_mozilla_canary, MOZILLA_CANARY_DOMAIN};

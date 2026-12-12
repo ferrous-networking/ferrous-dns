@@ -153,6 +153,7 @@ pub(crate) fn blocked_status(source: Option<BlockSource>) -> &'static str {
         Some(BlockSource::RegexFilter) => "REGEX",
         Some(BlockSource::ManagedDomain) => "DENYLIST",
         Some(BlockSource::CnameCloaking) => "GRAVITY_CNAME",
+        Some(BlockSource::SpecialDomain) => "SPECIAL_DOMAIN",
         Some(
             BlockSource::Blocklist
             | BlockSource::Schedule

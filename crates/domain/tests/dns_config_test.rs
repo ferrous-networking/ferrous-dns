@@ -98,6 +98,16 @@ fn test_config_deserialization_with_all_fields() {
 }
 
 #[test]
+fn test_mozilla_canary_is_off_unless_the_config_turns_it_on() {
+    // An upgraded config has no key and keeps answering the canary as before.
+    let upgraded: DnsConfig = toml::from_str("query_timeout = 3").unwrap();
+    assert!(!upgraded.mozilla_canary);
+
+    let shipped: DnsConfig = toml::from_str("mozilla_canary = true").unwrap();
+    assert!(shipped.mozilla_canary);
+}
+
+#[test]
 fn test_removed_cache_max_refresh_per_sec_key_is_ignored() {
     // Config files written before this key was retired must keep loading.
     let toml_str = r#"

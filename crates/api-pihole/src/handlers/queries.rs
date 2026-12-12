@@ -144,7 +144,7 @@ fn given(value: &Option<String>) -> Option<&str> {
 /// configuration. Statuses Ferrous never reports select nothing.
 fn select_status(selection: &mut Selection, status: &str) -> Result<(), QueriesError> {
     match ftl_name(&FTL_QUERY_STATUSES, status, "Requested status is invalid")? {
-        "GRAVITY" | "REGEX" | "DENYLIST" | "GRAVITY_CNAME" => {
+        "GRAVITY" | "REGEX" | "DENYLIST" | "GRAVITY_CNAME" | "SPECIAL_DOMAIN" => {
             selection.restrict_category("blocked")
         }
         "FORWARDED" => selection.restrict_category("upstream"),

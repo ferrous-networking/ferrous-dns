@@ -49,6 +49,47 @@ impl BlockFilterEnginePort for AllowAllFilter {
     fn set_blocking_enabled(&self, _enabled: bool) {}
 }
 
+/// Allows every domain explicitly, as a manual allow rule does, with the
+/// global blocking toggle at `blocking_enabled`; assigns the default group.
+pub struct ExplicitAllowFilter {
+    pub blocking_enabled: bool,
+}
+
+#[async_trait]
+impl BlockFilterEnginePort for ExplicitAllowFilter {
+    fn resolve_group(&self, _ip: IpAddr) -> i64 {
+        0
+    }
+    fn check(&self, _domain: &str, _group_id: i64) -> FilterDecision {
+        FilterDecision::ExplicitAllow
+    }
+    fn explain(&self, _domain: &str, _group_id: i64) -> ferrous_dns_domain::FilterExplanation {
+        unimplemented!()
+    }
+    fn match_candidate(
+        &self,
+        _domains: &[String],
+        _list_lines: &[String],
+        _regexes: &[String],
+    ) -> Result<Vec<bool>, DomainError> {
+        unimplemented!()
+    }
+    fn store_cname_decision(&self, _domain: &str, _group_id: i64, _ttl_secs: u64) {}
+    async fn reload(&self) -> Result<(), DomainError> {
+        Ok(())
+    }
+    async fn load_client_groups(&self) -> Result<(), DomainError> {
+        Ok(())
+    }
+    fn compiled_domain_count(&self) -> usize {
+        0
+    }
+    fn is_blocking_enabled(&self) -> bool {
+        self.blocking_enabled
+    }
+    fn set_blocking_enabled(&self, _enabled: bool) {}
+}
+
 /// Drops every logged query.
 pub struct NoopQueryLog;
 

@@ -15,10 +15,10 @@ use crate::ports::{
     ResponseIpFilterStore, SafeSearchEnginePort, TunnelingFlagStore,
 };
 use ferrous_dns_domain::{
-    BlockSource, ClientProtocol, CookieStatus, DgaDetectionAction, DgaDetectionConfig, DnsQuery,
-    DnsRequest, DnssecStatus, DomainError, EdnsCookie, Nat64Prefix, NxdomainHijackAction,
-    NxdomainHijackConfig, QueryLog, QuerySource, RecordType, ResponseIpFilterAction,
-    ResponseIpFilterConfig, TunnelingAction, TunnelingDetectionConfig,
+    is_mozilla_canary, BlockSource, ClientProtocol, CookieStatus, DgaDetectionAction,
+    DgaDetectionConfig, DnsQuery, DnsRequest, DnssecStatus, DomainError, EdnsCookie, Nat64Prefix,
+    NxdomainHijackAction, NxdomainHijackConfig, QueryLog, QuerySource, RecordType,
+    ResponseIpFilterAction, ResponseIpFilterConfig, TunnelingAction, TunnelingDetectionConfig,
 };
 use lru::LruCache;
 use std::cell::RefCell;
@@ -79,6 +79,7 @@ pub struct HandleDnsQueryUseCase {
     cookie_guard: Option<DnsCookieGuard>,
     upstream_admission: Option<UpstreamAdmission>,
     dnssec_enforce: bool,
+    mozilla_canary: bool,
     dns64_prefix: Option<Ipv6Addr>,
     log_queries: bool,
 }
@@ -110,6 +111,7 @@ impl HandleDnsQueryUseCase {
             cookie_guard: None,
             upstream_admission: None,
             dnssec_enforce: false,
+            mozilla_canary: false,
             dns64_prefix: None,
             log_queries: true,
         }
@@ -120,6 +122,19 @@ impl HandleDnsQueryUseCase {
     pub fn with_dnssec_enforcement(mut self, enforce: bool) -> Self {
         self.dnssec_enforce = enforce;
         self
+    }
+
+    /// Honors `[dns] mozilla_canary`: while blocking is on, the Firefox canary
+    /// gets NXDOMAIN from the server itself, so Firefox keeps this resolver.
+    pub fn with_mozilla_canary(mut self, enabled: bool) -> Self {
+        self.mozilla_canary = enabled;
+        self
+    }
+
+    /// Whether `domain` is the Firefox canary and the server answers it.
+    #[inline]
+    fn answers_mozilla_canary(&self, domain: &str) -> bool {
+        self.mozilla_canary && is_mozilla_canary(domain) && self.block_filter.is_blocking_enabled()
     }
 
     /// Honors `[database] log_queries`. When `false`, every query-log write is
@@ -553,6 +568,11 @@ impl HandleDnsQueryUseCase {
             return None;
         }
 
+        // Never answered from the cache, even by a copy cached while blocking was off.
+        if self.answers_mozilla_canary(domain) {
+            return None;
+        }
+
         let group_id = self.block_filter.resolve_group(client_ip);
 
         let filter_decision = self.block_filter.check(domain, group_id);
@@ -887,6 +907,19 @@ impl HandleDnsQueryUseCase {
                 });
                 return Err(DomainError::DnsCookieInvalid);
             }
+        }
+
+        // Ahead of the filter, so no allow lifts it, and never resolved, so no
+        // upstream answer for it gets cached. `NxDomain` is answered as such
+        // whatever `block_mode` says: Firefox reads a 0.0.0.0 as an answer.
+        if self.answers_mozilla_canary(&request.domain) {
+            self.log(&QueryLog {
+                blocked: true,
+                response_status: Some("NXDOMAIN"),
+                block_source: Some(BlockSource::SpecialDomain),
+                ..self.base_query_log(request, elapsed_us(), group_id)
+            });
+            return Err(DomainError::NxDomain);
         }
 
         // The filter runs ahead of the heuristic detectors for two reasons: an

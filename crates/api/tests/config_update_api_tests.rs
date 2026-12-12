@@ -573,6 +573,39 @@ async fn test_update_settings_enables_dns64_and_persists() {
 }
 
 #[tokio::test]
+async fn test_update_settings_sets_mozilla_canary_and_keeps_it_when_omitted() {
+    let pool = create_test_db().await;
+    let (TestApp { router: app, .. }, path) = test_app(pool).await;
+    let settings = |canary: Option<bool>| {
+        let mut body = serde_json::json!({
+            "never_forward_non_fqdn": false,
+            "never_forward_reverse_lookups": false,
+        });
+        if let Some(canary) = canary {
+            body["mozilla_canary"] = canary.into();
+        }
+        body
+    };
+
+    let (status, _) = post_settings(app.clone(), settings(Some(true))).await;
+    assert_eq!(status, StatusCode::OK);
+    let written = std::fs::read_to_string(&path).unwrap();
+    assert!(written.contains("mozilla_canary = true"), "{written}");
+    assert_eq!(
+        get_config(app.clone()).await.1["dns"]["mozilla_canary"],
+        true
+    );
+
+    let (status, _) = post_settings(app.clone(), settings(None)).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(
+        get_config(app).await.1["dns"]["mozilla_canary"],
+        true,
+        "a client that does not send the key leaves it alone"
+    );
+}
+
+#[tokio::test]
 async fn test_update_settings_rejects_invalid_dns64_prefix() {
     let pool = create_test_db().await;
     let app = test_app(pool).await.0.router;

@@ -146,6 +146,7 @@
             settings: {
                 never_forward_non_fqdn: false,
                 never_forward_reverse_lookups: false,
+                mozilla_canary: false,
                 local_domain: '',
                 local_dns_server: '',
                 block_mode: 'null_ip',

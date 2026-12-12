@@ -86,6 +86,7 @@ pub struct DnsConfigResponse {
     pub cache_max_ttl: u32,
     pub block_non_fqdn: bool,
     pub block_private_ptr: bool,
+    pub mozilla_canary: bool,
     pub local_domain: Option<String>,
     pub local_dns_server: Option<String>,
     pub mdns_enabled: bool,
@@ -418,6 +419,7 @@ pub struct DnsConfigUpdate {
     pub cache_max_ttl: Option<u32>,
     pub block_non_fqdn: Option<bool>,
     pub block_private_ptr: Option<bool>,
+    pub mozilla_canary: Option<bool>,
     pub local_domain: Option<String>,
     pub local_dns_server: Option<String>,
     pub mdns_enabled: Option<bool>,
@@ -528,6 +530,11 @@ pub struct SettingsDto {
 
     pub never_forward_reverse_lookups: bool,
 
+    /// `[dns] mozilla_canary`. Optional, so a client that does not know it
+    /// leaves it as it is.
+    #[serde(default)]
+    pub mozilla_canary: Option<bool>,
+
     #[serde(default)]
     pub local_domain: String,
 
@@ -558,6 +565,7 @@ impl From<&Config> for SettingsDto {
         SettingsDto {
             never_forward_non_fqdn: config.dns.block_non_fqdn,
             never_forward_reverse_lookups: config.dns.block_private_ptr,
+            mozilla_canary: Some(config.dns.mozilla_canary),
             local_domain: config.dns.local_domain.clone().unwrap_or_default(),
             local_dns_server: config.dns.local_dns_server.clone().unwrap_or_default(),
             block_mode: config.blocking.block_mode.as_str().to_string(),

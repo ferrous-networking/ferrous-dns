@@ -453,6 +453,7 @@
                 if (query.block_source === 'non_fqdn') return 'Non-FQDN';
                 if (query.block_source === 'private_ptr') return 'Private PTR';
                 if (query.block_source === 'dns_cookie') return 'DNS Cookie';
+                if (query.block_source === 'special_domain') return 'Special Domain';
                 if (query.block_source === 'cname_cloaking') return 'CNAME Cloaking';
                 if (query.block_source === 'schedule') return 'Schedule';
                 if (query.block_source === 'rate_limit') return 'Rate Limited';
@@ -548,10 +549,10 @@
                 return query.domain.replace(/\.$/, '');
             },
 
-            // A managed allow cannot lift block_non_fqdn / block_private_ptr or a
-            // strict DNS Cookie refusal.
+            // A managed allow cannot lift block_non_fqdn / block_private_ptr, a
+            // strict DNS Cookie refusal or the Firefox canary.
             isFilterRefused(query) {
-                return ['non_fqdn', 'private_ptr', 'dns_cookie'].includes(query.block_source);
+                return ['non_fqdn', 'private_ptr', 'dns_cookie', 'special_domain'].includes(query.block_source);
             },
 
             isRateLimited(query) {

@@ -878,6 +878,7 @@ async fn reply_filter_selects_exactly_the_rows_of_that_reply_type() {
             (true, Some("blocklist")),
             (true, Some("nxdomain_hijack")),
             (true, Some("dns_cookie")),
+            (true, Some("special_domain")),
         ] {
             for record_type in ["A", "AAAA", "TXT"] {
                 for answers in [None, Some("1.2.3.4")] {
@@ -963,6 +964,52 @@ async fn dns_cookie_refusals_report_the_rcode_the_client_got() {
     assert_eq!(entry(&json, "badcookie.test")["reply"]["type"], "OTHER");
     assert_eq!(entry(&json, "refused.test")["status"], "GRAVITY");
     assert_eq!(entry(&json, "refused.test")["reply"]["type"], "REFUSED");
+}
+
+/// The Firefox canary is answered NXDOMAIN whatever `block_mode` says, and FTL
+/// reports it as a special domain.
+#[tokio::test]
+async fn the_firefox_canary_reports_a_special_domain_answered_nxdomain() {
+    let pool = helpers::create_test_db().await;
+    insert_row(
+        &pool,
+        Row {
+            domain: "use-application-dns.net",
+            record_type: Some("A"),
+            blocked: true,
+            block_source: Some("special_domain"),
+            response_status: Some("NXDOMAIN"),
+            ..Default::default()
+        },
+    )
+    .await;
+    insert_row(
+        &pool,
+        Row {
+            domain: "allowed.test",
+            ..Default::default()
+        },
+    )
+    .await;
+    let app = helpers::create_pihole_test_app_with_config(pool, |c| {
+        c.blocking.block_mode = BlockResponseMode::NullIp
+    })
+    .await;
+
+    let (_, json) = get(&app, "/queries").await;
+    let canary = entry(&json, "use-application-dns.net");
+    assert_eq!(canary["status"], "SPECIAL_DOMAIN");
+    assert_eq!(canary["reply"]["type"], "NXDOMAIN");
+
+    let (status, json) = get(&app, "/queries?status=SPECIAL_DOMAIN").await;
+    assert_eq!(status, StatusCode::OK);
+    let domains: Vec<&str> = json["queries"]
+        .as_array()
+        .expect("queries")
+        .iter()
+        .filter_map(|q| q["domain"].as_str())
+        .collect();
+    assert_eq!(domains, ["use-application-dns.net"]);
 }
 
 #[tokio::test]
