@@ -10,6 +10,7 @@
 mod backend;
 
 use backend::TestDb;
+use ferrous_dns_application::ports::ManagedDomainUpdate;
 use ferrous_dns_application::ports::{BlockFilterEnginePort, FilterDecision, ServiceCatalogPort};
 use ferrous_dns_application::use_cases::{
     BlockServiceUseCase, CreateCustomServiceUseCase, SyncBlockedServicesUseCase,
@@ -110,9 +111,15 @@ fn sync_over(db: &TestDb, catalog: Arc<dyn ServiceCatalogPort>) -> SyncBlockedSe
 
 /// The custom service `custom_shop` with one `||domain^` rule per domain.
 fn custom_shop(domains: &[&str]) -> ServiceDefinition {
+    custom("custom_shop", "Shop", domains)
+}
+
+/// A custom service with one `||domain^` rule per domain, as
+/// `custom_to_definition` writes them.
+fn custom(id: &str, name: &str, domains: &[&str]) -> ServiceDefinition {
     ServiceDefinition {
-        id: Arc::from("custom_shop"),
-        name: Arc::from("Shop"),
+        id: Arc::from(id),
+        name: Arc::from(name),
         category_id: Arc::from("custom"),
         category_name: Arc::from("Custom"),
         icon_svg: Arc::from(""),
@@ -156,7 +163,7 @@ async fn spawn_router() -> SocketAddr {
 }
 
 /// Every service row as `(id, domain)`, in id order.
-async fn service_rows(db: &TestDb) -> Vec<(i64, String)> {
+async fn stored_service_rows(db: &TestDb) -> Vec<(i64, String)> {
     let mut rows: Vec<(i64, String)> = db
         .stores()
         .managed_domain
@@ -216,11 +223,25 @@ backend_tests! {
 
         assert_eq!(engine.check("amazon.com", KIDS), BLOCKED);
         assert_eq!(engine.check("www.amazon.com", KIDS), BLOCKED);
+        // Platforms whose subdomains are their customers' sites and mail
+        // (Elastic Beanstalk, Amplify, Global Accelerator, AWS China, SES DKIM).
         for apex in [
             "cloudfront.net",
             "cloudflare.net",
             "pages.dev",
             "workers.dev",
+            "elasticbeanstalk.com",
+            "amplifyapp.com",
+            "awsglobalaccelerator.com",
+            "amazonses.com",
+            "awsapps.cn",
+            "awsapps.com.cn",
+            "amazonaws.cn",
+            "amazonaws.com.cn",
+            "amazonaws-china.com",
+            "cloudfront.cn",
+            "cloudfront-cn.net",
+            "cloudfront-test.cn",
         ] {
             assert_eq!(engine.check(apex, KIDS), BLOCKED, "{apex}");
             let third_party = format!("site.{apex}");
@@ -246,12 +267,94 @@ backend_tests! {
 
     async fn test_the_startup_sync_leaves_a_synced_block_alone(db: TestDb) {
         engine_blocking(&db, &["youtube"]).await;
-        let before = service_rows(&db).await;
+        let before = stored_service_rows(&db).await;
 
         let rewritten = sync_over(&db, catalog()).execute().await.expect("sync");
 
         assert_eq!(rewritten, 0);
-        assert_eq!(service_rows(&db).await, before, "same rows, same ids");
+        assert_eq!(
+            stored_service_rows(&db).await,
+            before,
+            "same rows, same ids"
+        );
+    }
+
+    /// Service rows are editable in Managed Domains; a start must not undo
+    /// what the user did to them while the catalog stayed the same.
+    async fn test_the_startup_sync_keeps_a_users_edits_to_service_rows(db: TestDb) {
+        engine_blocking(&db, &["youtube"]).await;
+        let managed = db.stores().managed_domain;
+        let rows = managed.get_all().await.expect("rows");
+        let id_of = |domain: &str| {
+            rows.iter()
+                .find(|row| &*row.domain == domain)
+                .and_then(|row| row.id)
+                .expect(domain)
+        };
+        managed
+            .delete(id_of("youtubekids.com"))
+            .await
+            .expect("delete");
+        managed
+            .update(
+                id_of("ytimg.com"),
+                ManagedDomainUpdate {
+                    enabled: Some(false),
+                    ..Default::default()
+                },
+            )
+            .await
+            .expect("disable");
+        let before = stored_service_rows(&db).await;
+
+        let rewritten = sync_over(&db, catalog()).execute().await.expect("sync");
+
+        assert_eq!(rewritten, 0, "the catalog did not change since the block");
+        assert_eq!(
+            stored_service_rows(&db).await,
+            before,
+            "the deleted row stays deleted"
+        );
+        let ytimg = managed
+            .get_all()
+            .await
+            .expect("rows")
+            .into_iter()
+            .find(|row| &*row.domain == "ytimg.com")
+            .expect("ytimg.com");
+        assert!(!ytimg.enabled, "the disabled row stays disabled");
+    }
+
+    /// Row names are `[Service] domain` and unique per group, so a custom
+    /// service named like a built-in one loses its colliding rows. The sync
+    /// must still settle instead of rewriting both at every start.
+    async fn test_the_startup_sync_settles_when_two_services_share_a_name(db: TestDb) {
+        seed_kids(&db).await;
+        let engine = engine_over(&db).await;
+        let catalog = catalog();
+        catalog.reload_custom(vec![custom("custom_youtube", "YouTube", &["youtube.com"])]);
+        let stores = db.stores();
+        let block = BlockServiceUseCase::new(
+            stores.blocked_service,
+            stores.managed_domain,
+            stores.group,
+            engine as Arc<dyn BlockFilterEnginePort>,
+            catalog.clone(),
+        );
+        for service in ["youtube", "custom_youtube"] {
+            block.execute(service, KIDS).await.expect(service);
+        }
+
+        sync_over(&db, catalog.clone())
+            .execute()
+            .await
+            .expect("first start");
+        let rewritten = sync_over(&db, catalog)
+            .execute()
+            .await
+            .expect("second start");
+
+        assert_eq!(rewritten, 0, "a second start rewrites nothing");
     }
 
     async fn test_the_startup_sync_keeps_custom_and_unknown_services_rows(db: TestDb) {
@@ -260,12 +363,12 @@ backend_tests! {
         seed_block(&db, "retired_service", "Retired", &["retired.example.test"]).await;
         let catalog = catalog();
         catalog.reload_custom(vec![custom_shop(&["shop.example.test"])]);
-        let before = service_rows(&db).await;
+        let before = stored_service_rows(&db).await;
 
         let rewritten = sync_over(&db, catalog).execute().await.expect("sync");
 
         assert_eq!(rewritten, 0);
-        assert_eq!(service_rows(&db).await, before);
+        assert_eq!(stored_service_rows(&db).await, before);
     }
 
     async fn test_the_startup_sync_rewrites_rows_that_differ_at_the_same_count(db: TestDb) {
@@ -286,7 +389,7 @@ backend_tests! {
         let rewritten = sync_over(&db, catalog).execute().await.expect("sync");
 
         assert_eq!(rewritten, 1);
-        let mut domains: Vec<String> = service_rows(&db)
+        let mut domains: Vec<String> = stored_service_rows(&db)
             .await
             .into_iter()
             .map(|(_, d)| d)

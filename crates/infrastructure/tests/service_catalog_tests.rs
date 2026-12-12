@@ -118,6 +118,22 @@ fn test_a_custom_service_blocks_its_domains_as_typed() {
     );
 }
 
+/// Custom domains are not validated, and a `*shop.test` typed before this
+/// release blocked `*.shop.test`; reading it as anything else would unblock
+/// it at the next start.
+#[test]
+fn test_a_custom_service_wildcard_without_a_dot_keeps_its_meaning() {
+    let catalog = CompositeServiceCatalog::new(ServiceCatalog::load().unwrap());
+    let mut shop = custom("custom-shop");
+    shop.rules = vec![Arc::from("||*shop.example^"), Arc::from("||*.cdn.example^")];
+    catalog.reload_custom(vec![shop]);
+
+    assert_eq!(
+        catalog.normalized_rules_for("custom-shop"),
+        ["*.shop.example", "*.cdn.example"]
+    );
+}
+
 #[test]
 fn test_service_ids_are_unique() {
     let catalog = ServiceCatalog::load().unwrap();
