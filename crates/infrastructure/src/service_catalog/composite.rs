@@ -81,8 +81,13 @@ impl ServiceCatalogPort for CompositeServiceCatalog {
 
 /// A custom service's domain as its owner typed it: a name blocks that name
 /// alone and `*.x` the subdomains, as in Managed Domains. Its rules are the
-/// domains wrapped as `||domain^` (`custom_to_definition`).
+/// domains wrapped as `||domain^` (`custom_to_definition`). Custom domains are
+/// not validated, and a `*x` typed before has always meant `*.x`.
 fn custom_domain(rule: &str) -> Option<String> {
-    let domain = rule.strip_prefix("||")?;
-    Some(domain.strip_suffix('^').unwrap_or(domain).to_string())
+    let rule = rule.strip_prefix("||")?;
+    let domain = rule.strip_suffix('^').unwrap_or(rule);
+    match domain.strip_prefix('*') {
+        Some(rest) if !rest.starts_with('.') => Some(format!("*.{rest}")),
+        _ => Some(domain.to_string()),
+    }
 }
