@@ -233,6 +233,11 @@ async fn seed(db: &TestDb) {
         .await
         .unwrap();
     stores
+        .blocked_service
+        .set_rules_fingerprint("youtube", kids, "0123456789abcdef")
+        .await
+        .unwrap();
+    stores
         .custom_service
         .create("svc", "Service", "Custom", &["a.example".to_string()])
         .await
@@ -498,7 +503,15 @@ async fn read_through_ports(db: &TestDb) -> Vec<String> {
                 .await
                 .unwrap()
                 .iter()
-                .map(|b| (b.id, &b.service_id, b.group_id, &b.created_at))
+                .map(|b| {
+                    (
+                        b.id,
+                        &b.service_id,
+                        b.group_id,
+                        &b.created_at,
+                        &b.rules_fingerprint,
+                    )
+                })
                 .collect::<Vec<_>>()
         ),
         format!("{:?}", s.safe_search_config.get_all().await.unwrap()),

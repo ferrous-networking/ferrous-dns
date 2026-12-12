@@ -63,6 +63,22 @@ async fn default_group_id(groups: &dyn GroupRepository) -> Result<i64, DomainErr
     }))
 }
 
+/// Rewrites the rows of the blocked services the catalog changed since they
+/// were written. Runs before the block filter's first build, so it compiles
+/// them; a failure is logged and the rows stay as they were.
+async fn sync_blocked_services(stores: &Stores, catalog: Arc<dyn ServiceCatalogPort>) {
+    let sync = SyncBlockedServicesUseCase::new(
+        stores.blocked_service.clone(),
+        stores.managed_domain.clone(),
+        catalog,
+    );
+    match sync.execute().await {
+        Ok(0) => {}
+        Ok(count) => info!(count, "Updated blocked services to the service catalog"),
+        Err(e) => warn!(error = %e, "Failed to update blocked services to the service catalog"),
+    }
+}
+
 impl Repositories {
     pub async fn new(
         stores: Stores,
@@ -85,17 +101,7 @@ impl Repositories {
             }
         }
 
-        // Ahead of the first build, so it compiles the synced rows.
-        let sync = SyncBlockedServicesUseCase::new(
-            stores.blocked_service.clone(),
-            stores.managed_domain.clone(),
-            service_catalog.clone(),
-        );
-        match sync.execute().await {
-            Ok(0) => {}
-            Ok(count) => info!(count, "Updated blocked services to the service catalog"),
-            Err(e) => warn!(error = %e, "Failed to update blocked services to the service catalog"),
-        }
+        sync_blocked_services(&stores, service_catalog.clone()).await;
 
         let (block_filter_engine, block_filter_startup) = BlockFilterEngine::start(
             stores.block_filter,

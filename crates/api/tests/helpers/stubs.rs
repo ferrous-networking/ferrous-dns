@@ -72,6 +72,14 @@ impl BlockedServiceRepository for NullBlockedServiceRepository {
     async fn delete_all_for_service(&self, _service_id: &str) -> Result<u64, DomainError> {
         Ok(0)
     }
+    async fn set_rules_fingerprint(
+        &self,
+        _service_id: &str,
+        _group_id: i64,
+        _fingerprint: &str,
+    ) -> Result<(), DomainError> {
+        Ok(())
+    }
 }
 
 pub struct NullCustomServiceRepository;

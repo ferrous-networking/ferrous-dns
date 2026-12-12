@@ -1,4 +1,4 @@
-use super::service_rows;
+use super::{rows_fingerprint, service_rows};
 use crate::use_cases::groups::require_group;
 use ferrous_dns_domain::{BlockedService, DomainError};
 use std::sync::Arc;
@@ -40,11 +40,9 @@ impl BlockServiceUseCase {
         service_id: &str,
         group_id: i64,
     ) -> Result<BlockedService, DomainError> {
-        if self.catalog.get_by_id(service_id).is_none() {
-            return Err(DomainError::ServiceNotFoundInCatalog(
-                service_id.to_string(),
-            ));
-        }
+        let rows = service_rows(self.catalog.as_ref(), service_id)
+            .ok_or_else(|| DomainError::ServiceNotFoundInCatalog(service_id.to_string()))?;
+        let fingerprint = rows_fingerprint(&rows);
 
         require_group(self.group_repo.as_ref(), group_id).await?;
 
@@ -55,11 +53,10 @@ impl BlockServiceUseCase {
 
         let count = self
             .managed_domain_repo
-            .bulk_create_for_service(
-                service_id,
-                group_id,
-                service_rows(self.catalog.as_ref(), service_id),
-            )
+            .bulk_create_for_service(service_id, group_id, rows)
+            .await?;
+        self.blocked_service_repo
+            .set_rules_fingerprint(service_id, group_id, &fingerprint)
             .await?;
 
         info!(

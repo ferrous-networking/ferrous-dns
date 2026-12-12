@@ -1,6 +1,5 @@
-use super::service_rows;
+use super::{rows_fingerprint, service_rows};
 use ferrous_dns_domain::DomainError;
-use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 use tracing::instrument;
 
@@ -29,41 +28,21 @@ impl SyncBlockedServicesUseCase {
         }
     }
 
-    /// Rewrites the rows of each blocked service whose domains differ from
-    /// what the catalog gives, leaving the rest (and their ids) alone, and
-    /// returns how many service-and-group pairs it rewrote. A service the
-    /// catalog no longer has keeps its rows.
+    /// Rewrites the rows of each block whose service the catalog now turns
+    /// into other rows than it last wrote, and returns how many blocks it
+    /// rewrote. A block whose rows are unchanged keeps them as the user left
+    /// them in Managed Domains, and a service the catalog no longer has keeps
+    /// its rows. The digest is recorded only once the rows are written, so a
+    /// block left half-written is redone at the next start.
     #[instrument(skip(self))]
     pub async fn execute(&self) -> Result<usize, DomainError> {
-        let blocked = self.blocked_service_repo.get_all_blocked().await?;
-        if blocked.is_empty() {
-            return Ok(0);
-        }
-
-        let mut stored: HashMap<(Arc<str>, i64), HashSet<Arc<str>>> = HashMap::new();
-        for row in self.managed_domain_repo.get_all().await? {
-            if let Some(service_id) = row.service_id {
-                stored
-                    .entry((service_id, row.group_id))
-                    .or_default()
-                    .insert(row.domain);
-            }
-        }
-
         let mut rewritten = 0;
-        for block in blocked {
-            if self.catalog.get_by_id(&block.service_id).is_none() {
+        for block in self.blocked_service_repo.get_all_blocked().await? {
+            let Some(rows) = service_rows(self.catalog.as_ref(), &block.service_id) else {
                 continue;
-            }
-            let rows = service_rows(self.catalog.as_ref(), &block.service_id);
-            let expected: HashSet<&str> = rows.iter().map(|(_, domain)| domain.as_str()).collect();
-            let in_sync = stored
-                .get(&(Arc::clone(&block.service_id), block.group_id))
-                .map_or(expected.is_empty(), |current| {
-                    current.len() == expected.len()
-                        && current.iter().all(|domain| expected.contains(&**domain))
-                });
-            if in_sync {
+            };
+            let fingerprint = rows_fingerprint(&rows);
+            if block.rules_fingerprint.as_deref() == Some(fingerprint.as_str()) {
                 continue;
             }
 
@@ -72,6 +51,9 @@ impl SyncBlockedServicesUseCase {
                 .await?;
             self.managed_domain_repo
                 .bulk_create_for_service(&block.service_id, block.group_id, rows)
+                .await?;
+            self.blocked_service_repo
+                .set_rules_fingerprint(&block.service_id, block.group_id, &fingerprint)
                 .await?;
             rewritten += 1;
         }

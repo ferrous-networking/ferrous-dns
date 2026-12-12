@@ -263,6 +263,11 @@ backend_tests! {
         let engine = engine_over(&db).await;
         assert_eq!(engine.check("www.youtube.com", KIDS), BLOCKED);
         assert_eq!(engine.check("youtubekids.com", KIDS), BLOCKED);
+        assert_eq!(
+            sync_over(&db, catalog()).execute().await.expect("sync"),
+            0,
+            "rewritten once"
+        );
     }
 
     async fn test_the_startup_sync_leaves_a_synced_block_alone(db: TestDb) {
@@ -357,30 +362,48 @@ backend_tests! {
         assert_eq!(rewritten, 0, "a second start rewrites nothing");
     }
 
+    /// Blocks from before the digest existed are rewritten once; a custom
+    /// service's rows come back as typed, and a service the catalog no longer
+    /// has keeps its rows.
     async fn test_the_startup_sync_keeps_custom_and_unknown_services_rows(db: TestDb) {
         seed_kids(&db).await;
         seed_block(&db, "custom_shop", "Shop", &["shop.example.test"]).await;
         seed_block(&db, "retired_service", "Retired", &["retired.example.test"]).await;
         let catalog = catalog();
         catalog.reload_custom(vec![custom_shop(&["shop.example.test"])]);
-        let before = stored_service_rows(&db).await;
 
         let rewritten = sync_over(&db, catalog).execute().await.expect("sync");
 
-        assert_eq!(rewritten, 0);
-        assert_eq!(stored_service_rows(&db).await, before);
+        assert_eq!(rewritten, 1, "the custom block, which had no digest yet");
+        let mut domains: Vec<String> = stored_service_rows(&db)
+            .await
+            .into_iter()
+            .map(|(_, d)| d)
+            .collect();
+        domains.sort();
+        assert_eq!(domains, ["retired.example.test", "shop.example.test"]);
     }
 
-    async fn test_the_startup_sync_rewrites_rows_that_differ_at_the_same_count(db: TestDb) {
+    async fn test_the_startup_sync_rewrites_a_block_whose_catalog_rules_changed(db: TestDb) {
         seed_kids(&db).await;
-        seed_block(
-            &db,
-            "custom_shop",
-            "Shop",
-            &["shop.example.test", "old.example.test"],
-        )
-        .await;
+        let engine = engine_over(&db).await;
         let catalog = catalog();
+        catalog.reload_custom(vec![custom_shop(&[
+            "shop.example.test",
+            "old.example.test",
+        ])]);
+        let stores = db.stores();
+        BlockServiceUseCase::new(
+            stores.blocked_service,
+            stores.managed_domain,
+            stores.group,
+            engine as Arc<dyn BlockFilterEnginePort>,
+            catalog.clone(),
+        )
+        .execute("custom_shop", KIDS)
+        .await
+        .expect("block");
+        // The same number of rows, one of them different.
         catalog.reload_custom(vec![custom_shop(&[
             "shop.example.test",
             "new.example.test",

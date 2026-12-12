@@ -79,9 +79,11 @@ pub(crate) struct BlockedServiceRow<T> {
     pub service_id: String,
     pub group_id: i64,
     pub created_at: T,
+    pub rules_fingerprint: Option<String>,
 }
 
-pub(crate) const BLOCKED_SERVICE_COLUMNS: &str = "id, service_id, group_id, created_at";
+pub(crate) const BLOCKED_SERVICE_COLUMNS: &str =
+    "id, service_id, group_id, created_at, rules_fingerprint";
 
 pub(crate) fn row_to_blocked_service<T: StoredTime>(
     BlockedServiceRow {
@@ -89,6 +91,7 @@ pub(crate) fn row_to_blocked_service<T: StoredTime>(
         service_id,
         group_id,
         created_at,
+        rules_fingerprint,
     }: BlockedServiceRow<T>,
 ) -> BlockedService {
     BlockedService {
@@ -96,6 +99,7 @@ pub(crate) fn row_to_blocked_service<T: StoredTime>(
         service_id: arc(service_id),
         group_id,
         created_at: Some(created_at.into_text()),
+        rules_fingerprint: rules_fingerprint.map(arc),
     }
 }
 
