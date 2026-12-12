@@ -1,6 +1,6 @@
 ---
 name: runtime-verification-recipe
-description: Minimal standalone config and steps to run ferrous-dns locally for runtime verification — required TOML tables, enum casing, migrations symlink, main×branch, stopping instances safely, auth-off curl, a local list source; links to the UI-session and fake-upstream recipes
+description: Run the binary for a runtime check — minimal TOML, enum casing, main×branch, safe stops, auth-off curl, local lists
 type: project
 ---
 
@@ -49,6 +49,7 @@ No `migrations` symlink is needed. The migrator is embedded at build time (`sqlx
 **Verifying blocklist behaviour:**
 - Query with `dig @127.0.0.1 -p 15353 <domain>`. Under the default `block_mode = "null_ip"`, a blocked name answers `0.0.0.0` with `EDE 15 (Blocked)`.
 - The trustworthy "my list actually loaded" signal is the `Fetched blocklist source url=…` log line, **not** the `exact=` count in `Block index compiled`. A 224k-entry HaGeZi list logs `exact=0`, because its entries parse as wildcards.
+- The log's `wildcards=` is a rule count. An adblock `||domain^` line (`ParsedEntry::DomainAndSubdomains` in `compiler.rs`) becomes an exact entry and a suffix rule, so it shows under both `exact=` and `wildcards=`. The dashboard's Blocked Domains card (`total_blocked_domains`) counts it once: exact entries plus the suffix rules with no exact entry, since #297 (`e2136494`, v0.9.24). Before, the card summed both and read 5.12M for 2.79M distinct names (Viudes's lab lists, 2026-10-18).
 - A source whose URL 404s is only `warn!`-logged, and the reload still reports success. Always check for the fetch line per URL. See [[issue-216-blocklist-sync]].
 - **A list with no internet:** serve a generated hosts file with `python3 -m http.server <port> --bind 127.0.0.1` and add it with `POST /ferrous/api/v1/blocklist-sources {"name","url","group_ids":[1],"enabled":true}`. On 2026-11-15 a debug build compiled 200k entries in about 0.5 s.
 - Each rebuild logs `Block filter reload completed`, so counting that line in each instance's log compares rebuilds main × branch.

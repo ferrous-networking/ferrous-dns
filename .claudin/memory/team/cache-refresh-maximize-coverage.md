@@ -2,6 +2,7 @@
 name: cache-refresh-maximize-coverage
 description: Optimistic refresh must renew every eligible entry ahead of expiry — never cap total refresh throughput with a fixed rate; bound concurrency instead
 type: feedback
+verified: 2026-12-09
 ---
 
 The cache's stated design goal is **maximum renewal coverage and maximum hit rate**: every

@@ -30,6 +30,8 @@ impact: functional
 
 **Evidence:** live run on 2026-11-12, release builds, i9-9900KF, a UDP probe every 10 ms from the spawn.
 
+The gap was found on 2026-11-04 while measuring for the operations guide (#363, issue #318): the server answered 0.17 s after start, and `pagead2.googlesyndication.com` resolved to its real address for about 0.2 s after the first passing health check. Branch commits: red `3c98053b`, hold `fc94ddb6`, list cache `9e153767`, docs `a91f114c`. To check for a regression, `dig` a blocked name in a tight loop from the moment the process launches and compare the answers with the `Block index compiled` log line.
+
 | Case | main | branch |
 |---|---|---|
 | HaGeZi Pro from GitHub, restart | first answer at 0.02–0.05 s, unfiltered; 29–32 unfiltered answers; in force at 0.32–0.36 s | first answer at 0.13–0.19 s, filtered; 0 unfiltered |

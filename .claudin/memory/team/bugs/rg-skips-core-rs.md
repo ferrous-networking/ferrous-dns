@@ -2,6 +2,7 @@
 name: rg-skips-core-rs
 description: ripgrep and the Grep tool silently skip crates/infrastructure/src/dns/resolver/core.rs (CoreResolver) because .gitignore has `core.*`
 type: project
+paths: .gitignore, crates/infrastructure/src/dns/resolver/core.rs
 ---
 
 `.gitignore` lines 313-314 ignore `core` and `core.*` (core dumps). ripgrep applies
