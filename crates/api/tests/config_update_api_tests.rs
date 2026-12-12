@@ -51,11 +51,15 @@ async fn post_config(app: Router, body: serde_json::Value) -> (StatusCode, Value
 }
 
 async fn get_config(app: Router) -> (StatusCode, Value) {
+    get_json(app, "/config").await
+}
+
+async fn get_json(app: Router, uri: &str) -> (StatusCode, Value) {
     let response = app
         .oneshot(
             Request::builder()
                 .method("GET")
-                .uri("/config")
+                .uri(uri)
                 .body(Body::empty())
                 .unwrap(),
         )
@@ -599,9 +603,14 @@ async fn test_update_settings_sets_mozilla_canary_and_keeps_it_when_omitted() {
     let (status, _) = post_settings(app.clone(), settings(None)).await;
     assert_eq!(status, StatusCode::OK);
     assert_eq!(
-        get_config(app).await.1["dns"]["mozilla_canary"],
+        get_config(app.clone()).await.1["dns"]["mozilla_canary"],
         true,
         "a client that does not send the key leaves it alone"
+    );
+    assert_eq!(
+        get_json(app, "/settings").await.1["mozilla_canary"],
+        true,
+        "the Settings page reads it from here"
     );
 }
 

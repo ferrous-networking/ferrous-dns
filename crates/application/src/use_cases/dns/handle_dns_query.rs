@@ -911,8 +911,9 @@ impl HandleDnsQueryUseCase {
 
         // Ahead of the filter: a blocklist that names the canary would get it
         // answered per `block_mode`, and Firefox reads a 0.0.0.0 as an answer.
-        // `NxDomain` is answered as such whatever `block_mode` says. Never
-        // resolved, so no upstream answer for it gets cached.
+        // `NxDomain` is answered as such whatever `block_mode` says, and no
+        // allow lifts it. Never resolved, so no upstream answer for it gets
+        // cached.
         if self.answers_mozilla_canary(&request.domain) {
             self.log(&QueryLog {
                 blocked: true,

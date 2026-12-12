@@ -75,10 +75,11 @@ impl ServiceCatalog {
     /// per `block_mode`. A rule no managed domain can express (any other
     /// modifier, a `*` inside a label, a regex) gives none.
     pub fn normalize_rule(rule: &str) -> Vec<String> {
-        let rule = match rule.trim().split_once('$') {
+        let rule = rule.trim();
+        let rule = match rule.split_once('$') {
             Some((base, modifiers)) if is_nxdomain_rewrite(modifiers) => base,
             Some(_) => return Vec::new(),
-            None => rule.trim(),
+            None => rule,
         };
         let (pattern, with_subdomains) = match rule.strip_prefix("||") {
             Some(pattern) => (pattern, true),
