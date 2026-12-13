@@ -2,6 +2,7 @@
 name: web-tls-secure-cookie-invariant
 description: The session cookie's Secure flag must follow the transport actually serving, never the [server.web_tls] enabled config flag
 type: feedback
+verified: 2026-12-12
 ---
 
 `AppState.tls_enabled` must be derived from whether the web TLS material actually loaded, never from the `[server.web_tls] enabled` config flag.

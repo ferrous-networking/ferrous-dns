@@ -2,6 +2,7 @@
 name: deadlock-tests-need-timeout-guard
 description: Regression-test a deadlock behind a thread plus recv_timeout, never by calling the code directly — a hang blocks CI instead of failing it
 type: feedback
+verified: 2026-12-12
 ---
 
 A test that calls deadlocking code directly hangs the test binary: CI burns its
@@ -25,9 +26,9 @@ fn run_with_deadlock_guard<F: FnOnce() + Send + 'static>(label: &str, f: F) {
 
 Put the subject in an `Arc`, clone it into the closure, and assert on the outer
 handle after the guard returns. Precedents in the repo:
-`crates/infrastructure/tests/cache_eviction_fallback_test.rs` (the whole file,
-issue #228), `local_record_nodata_test.rs:296`,
-`cache_layer_inflight_toctou_test.rs:368`.
+`crates/infrastructure/tests/cache_eviction_deadlock_test.rs` (the whole file,
+issue #228), `local_record_nodata_test.rs:292`,
+`cache_layer_inflight_toctou_test.rs:254`.
 
 Cache-specific gotcha when asserting afterwards: `cache.get()` can be served by
 the thread-local L1 and mask a removal from the backing map. Assert on

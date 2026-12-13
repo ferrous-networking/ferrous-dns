@@ -4,6 +4,7 @@ description: The Pi-hole v6 compat API serves integrations, not the Pi-hole web 
 type: project
 scope: api-pihole
 impact: rejected
+verified: 2026-12-12
 ---
 
 **Decision:** the Pi-hole v6 compat layer (`crates/api-pihole`) targets integrations: dashboards, exporters, home automation and scripts. These FTL routes stay deliberately unserved:
@@ -36,4 +37,4 @@ Every other FTL route is served with FTL's exact shapes. The decision was approv
 - **Serving `/teleporter` in Ferrous's own backup format.** Clients parse Pi-hole's archive.
 - **Rejected for #288:** honouring `until` on `/stats/database/*`, and serving `/history/database*`. Both would need a `period_hours` → `from/until` change across about 6 `QueryLogRepository` methods × 8 implementors, for no known client.
 
-**Evidence:** plan `.claudin/plans/proud-swimming-mccarthy.md`; issue #288; branch `feat/pihole-v6-backlog`, not yet pushed as of 2026-10-14.
+**Evidence:** issue #288; PR #290 (`346721e`, merged 2026-10-15). The plan behind it (`proud-swimming-mccarthy`) is no longer in the repo.

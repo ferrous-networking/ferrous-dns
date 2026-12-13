@@ -2,14 +2,15 @@
 name: alpine-xshow-drops-inline-display
 description: Alpine's x-show removes the inline display property when it shows an element, so x-show on a style="display:grid" div renders as block (pool editor layout bug)
 type: project
+verified: 2026-12-12
 paths: web/static/settings.html
 ---
 
 **Symptom:** in Settings > DNS Advanced, a pool with domains shows "Client groups" and "Internal zone" stacked instead of in two columns.
 
-**Where:** `web/static/settings.html:821`, which has `<div x-show="hasDomains(pool)" style="display:grid;grid-template-columns:1fr 1fr;...">`. It came in with #291.
+**Where:** first seen in `web/static/settings.html`, a pool row's `<div x-show="hasDomains(pool)" style="display:grid;grid-template-columns:1fr 1fr;...">`, which came in with #291.
 
-**Cause:** Alpine 3.13.5's x-show calls `el.style.removeProperty("display")` when it shows an element, including on the first render (see `vendor/alpinejs-3.13.5.min.js`). An inline `display:grid` or `display:flex` on the same element is therefore lost. This is the only element in `web/static` that combines the two.
+**Cause:** Alpine 3.13.5's x-show calls `el.style.removeProperty("display")` when it shows an element, including on the first render (see `vendor/alpinejs-3.13.5.min.js`). An inline `display:grid` or `display:flex` on the same element is therefore lost. No element in `web/static` combines the two as of 2026-12-12.
 
 **Fix pattern:** put `x-show` on a wrapper div and keep the grid on an inner div, or move the grid into a CSS class.
 
