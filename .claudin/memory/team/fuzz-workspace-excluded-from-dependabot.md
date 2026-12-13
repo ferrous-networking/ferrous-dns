@@ -2,6 +2,7 @@
 name: fuzz-workspace-excluded-from-dependabot
 description: fuzz/ is a separate Cargo workspace Dependabot never updates, so any version pinned in both it and the root manifest breaks every dependency-group bump
 type: project
+verified: 2026-12-12
 ---
 
 `fuzz/Cargo.toml` declares its own `[workspace]` (it needs nightly + libFuzzer,
@@ -14,7 +15,7 @@ That bit on PR #221 (2026-09-07): the group bump moved the workspace pin to
 Because the fuzz crate also depends on `ferrous-dns-infrastructure` by path,
 Cargo saw two irreconcilable exact requirements and all five fuzz targets failed
 to build with "failed to select a version for `hickory-proto`". Since
-`fuzz-short` gates the `CI Success` job (`.github/workflows/ci.yml:409`), the
+`fuzz-short` gates the `CI Success` job (`ci-success` lists it in `needs` in `.github/workflows/ci.yml`), the
 whole PR went red even though fmt, clippy, tests, build and audit were green.
 
 **Why:** an exact pin duplicated across two independently resolved workspaces

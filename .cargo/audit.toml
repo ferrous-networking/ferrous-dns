@@ -6,16 +6,6 @@
 
 [advisories]
 ignore = [
-    # RUSTSEC-2023-0071 — Marvin Attack timing sidechannel in `rsa`.
-    # The attack recovers an RSA *private* key by timing decryption or signing.
-    # `rsa` 0.10.0-rc.19 is linked through `webauthn-rs` (via `crypto-glue`),
-    # which only verifies RS256 passkey signatures with the credential's public
-    # key; the server holds no RSA private key, so there is nothing to leak.
-    # The fixed release, `rsa` 0.10.0, is out of reach until `crypto-glue`
-    # (0.2.2) stops asking for the `sha2` feature that release removed. Not
-    # applicable here.
-    "RUSTSEC-2023-0071",
-
     # RUSTSEC-2024-0436 — `paste` is unmaintained (informational, no CVE).
     # `paste` is a compile-time-only proc-macro pulled transitively by
     # `utoipa-axum` (already on its latest release, 0.2.0, which still depends
