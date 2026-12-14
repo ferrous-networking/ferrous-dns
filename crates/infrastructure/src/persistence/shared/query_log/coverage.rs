@@ -56,9 +56,9 @@ impl Coverage {
     }
 
     /// Whether hours from `first_open` on are held, which a clock running ahead closed
-    /// too early.
+    /// too early. The empty range holds nothing, so it never does.
     pub fn holds_open_hours(self, first_open: i64) -> bool {
-        self.until > first_open
+        self.since < self.until && self.until > first_open
     }
 
     /// The coverage once the hours from `first_open` on are given back.
