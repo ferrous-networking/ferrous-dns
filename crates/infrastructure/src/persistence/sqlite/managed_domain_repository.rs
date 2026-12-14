@@ -4,12 +4,12 @@ use crate::persistence::shared::write_errors;
 use crate::persistence::shared::{contains_pattern, db_err, sql_ts};
 use crate::persistence::sqlite::sql_now;
 use async_trait::async_trait;
-use chrono::{DateTime, Utc};
 use ferrous_dns_application::ports::{
     BulkManagedDomain, CreateManyOutcome, ManagedDomainRepository, ManagedDomainUpdate,
     NewManagedDomain,
 };
 use ferrous_dns_domain::{DomainError, ManagedDomain};
+use jiff::Timestamp;
 use sqlx::{AssertSqlSafe, Sqlite, SqlitePool, Transaction};
 use tracing::instrument;
 
@@ -49,7 +49,7 @@ impl BulkCreateStore for BulkCreate<'_> {
         &mut self,
         rule: &NewManagedDomain,
         name: &str,
-        expires_at: Option<DateTime<Utc>>,
+        expires_at: Option<Timestamp>,
     ) -> Result<Option<ManagedDomain>, sqlx::Error> {
         sqlx::query_as::<_, ManagedDomainRow>(AssertSqlSafe(format!(
             "INSERT INTO managed_domains (name, domain, action, group_id, comment, enabled, created_at, updated_at, expires_at)

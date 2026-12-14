@@ -1,18 +1,18 @@
 //! Managed-domain rules both stores share: the stored expiry and the bulk import.
 
 use super::{db_err, parse_db_action, write_errors};
-use chrono::{DateTime, Utc};
 use ferrous_dns_application::ports::{BulkManagedDomain, CreateManyOutcome, NewManagedDomain};
 use ferrous_dns_domain::{DomainError, ManagedDomain};
+use jiff::{SignedDuration, Timestamp};
 use std::collections::{hash_map::Entry, HashMap, HashSet};
 use std::time::Duration;
 
 /// The stored expiry `expires_in` from now, to the second.
-pub(crate) fn expiry_after(expires_in: Duration) -> Result<DateTime<Utc>, DomainError> {
-    chrono::Duration::from_std(expires_in)
+pub(crate) fn expiry_after(expires_in: Duration) -> Result<Timestamp, DomainError> {
+    SignedDuration::try_from(expires_in)
         .ok()
-        .and_then(|d| Utc::now().checked_add_signed(d))
-        .and_then(|at| DateTime::from_timestamp(at.timestamp(), 0))
+        .and_then(|d| Timestamp::now().checked_add(d).ok())
+        .map(|at| Timestamp::from_second(at.as_second()).unwrap_or(at))
         .ok_or_else(|| DomainError::InvalidManagedDomain("Expiry is out of range".to_string()))
 }
 
@@ -37,7 +37,7 @@ pub(crate) trait BulkCreateStore {
         &mut self,
         rule: &NewManagedDomain,
         name: &str,
-        expires_at: Option<DateTime<Utc>>,
+        expires_at: Option<Timestamp>,
     ) -> Result<Option<ManagedDomain>, sqlx::Error>;
 }
 

@@ -4,13 +4,14 @@ use crate::persistence::shared::mappers::{
 };
 use crate::persistence::shared::write_errors;
 use async_trait::async_trait;
-use chrono::{DateTime, Utc};
 use ferrous_dns_application::ports::CustomServiceRepository;
 use ferrous_dns_domain::{CustomService, DomainError};
+use jiff::Timestamp;
+use jiff_sqlx::ToSqlx;
 use sqlx::{AssertSqlSafe, PgPool};
 use tracing::instrument;
 
-type CustomServiceRow = mappers::CustomServiceRow<DateTime<Utc>>;
+type CustomServiceRow = mappers::CustomServiceRow<jiff_sqlx::Timestamp>;
 
 pub struct PostgresCustomServiceRepository {
     pool: PgPool,
@@ -32,7 +33,7 @@ impl CustomServiceRepository for PostgresCustomServiceRepository {
         category_name: &str,
         domains: &[String],
     ) -> Result<CustomService, DomainError> {
-        let now = Utc::now();
+        let now = Timestamp::now();
 
         let row = sqlx::query_as::<_, CustomServiceRow>(
             AssertSqlSafe(format!("INSERT INTO custom_services (service_id, name, category_name, domains, created_at, updated_at)
@@ -43,8 +44,8 @@ impl CustomServiceRepository for PostgresCustomServiceRepository {
         .bind(name)
         .bind(category_name)
         .bind(domains_to_json(domains)?)
-        .bind(now)
-        .bind(now)
+        .bind(now.to_sqlx())
+        .bind(now.to_sqlx())
         .fetch_one(&self.pool)
         .await
         .map_err(write_errors::custom_service("Failed to create custom service", service_id))?;
@@ -104,7 +105,7 @@ impl CustomServiceRepository for PostgresCustomServiceRepository {
         .bind(&name)
         .bind(&category_name)
         .bind(&domains_json)
-        .bind(Utc::now())
+        .bind(Timestamp::now().to_sqlx())
         .bind(service_id)
         .fetch_optional(&self.pool)
         .await

@@ -3,10 +3,10 @@
 use super::pg_text;
 use super::pools::{connect_options, migrate, MIGRATOR};
 use crate::persistence::copy::{fingerprint_sql, read_err, ColumnKind, CopyEnd, Table, Value};
-use chrono::{DateTime, Utc};
 use ferrous_dns_domain::DomainError;
 use futures::stream::BoxStream;
 use futures::StreamExt;
+use jiff_sqlx::ToSqlx;
 use sqlx::postgres::{PgArguments, PgConnection, PgRow, Postgres};
 use sqlx::query::Query;
 use sqlx::{AssertSqlSafe, Column, ConnectOptions, Connection, Row, TypeInfo};
@@ -95,9 +95,9 @@ fn read_value(row: &PgRow, i: usize, table: &str) -> Result<Value, DomainError> 
             .map_err(err)?
             .map(Value::Text),
         "TIMESTAMPTZ" => row
-            .try_get::<Option<DateTime<Utc>>, _>(i)
+            .try_get::<Option<jiff_sqlx::Timestamp>, _>(i)
             .map_err(err)?
-            .map(Value::Time),
+            .map(|at| Value::Time(at.to_jiff())),
         other => {
             return Err(read_err(
                 table,
@@ -120,13 +120,13 @@ fn bind_value<'q>(
         (Value::Null, ColumnKind::Real) => query.bind(Option::<f64>::None),
         (Value::Null, ColumnKind::Bool) => query.bind(Option::<bool>::None),
         (Value::Null, ColumnKind::Text) => query.bind(Option::<String>::None),
-        (Value::Null, ColumnKind::Time) => query.bind(Option::<DateTime<Utc>>::None),
+        (Value::Null, ColumnKind::Time) => query.bind(Option::<jiff_sqlx::Timestamp>::None),
         (Value::Int(v), _) => query.bind(v),
         (Value::Real(v), _) => query.bind(v),
         (Value::Bool(v), _) => query.bind(v),
         // PostgreSQL text cannot hold U+0000; the server's writer stores U+FFFD too.
         (Value::Text(v), _) => query.bind(pg_text(&v).into_owned()),
-        (Value::Time(at), _) => query.bind(at),
+        (Value::Time(at), _) => query.bind(at.to_sqlx()),
     }
 }
 

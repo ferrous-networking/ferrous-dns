@@ -1055,10 +1055,12 @@ async fn summary_gravity_last_update_is_the_newest_list_download() {
     let (status, json) = helpers::send(app, "GET", "/stats/summary").await;
 
     assert_eq!(status, StatusCode::OK);
-    let newest = chrono::NaiveDateTime::parse_from_str("2026-10-02 08:30:00", "%Y-%m-%d %H:%M:%S")
+    let newest = jiff::civil::DateTime::strptime("%Y-%m-%d %H:%M:%S", "2026-10-02 08:30:00")
         .expect("valid timestamp")
-        .and_utc()
-        .timestamp();
+        .to_zoned_datetime(jiff::tz::TimeZone::UTC)
+        .unwrap()
+        .timestamp()
+        .as_second();
     assert_eq!(json["gravity"]["last_update"], newest);
 }
 

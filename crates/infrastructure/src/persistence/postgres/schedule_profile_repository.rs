@@ -4,14 +4,14 @@ use crate::persistence::shared::mappers::{
 };
 use crate::persistence::shared::write_errors;
 use async_trait::async_trait;
-use chrono::{DateTime, NaiveTime, Utc};
-use chrono_tz::Tz;
 use ferrous_dns_application::ports::ScheduleProfileRepository;
 use ferrous_dns_domain::{DomainError, ScheduleAction, ScheduleProfile, TimeSlot};
+use jiff::{civil::Time, tz::TimeZone, Timestamp};
+use jiff_sqlx::ToSqlx;
 use sqlx::{AssertSqlSafe, PgPool};
 
-type ProfileRow = mappers::ScheduleProfileRow<DateTime<Utc>>;
-type SlotRow = mappers::TimeSlotRow<DateTime<Utc>>;
+type ProfileRow = mappers::ScheduleProfileRow<jiff_sqlx::Timestamp>;
+type SlotRow = mappers::TimeSlotRow<jiff_sqlx::Timestamp>;
 
 pub struct PostgresScheduleProfileRepository {
     pool: PgPool,
@@ -28,10 +28,10 @@ impl ScheduleProfileRepository for PostgresScheduleProfileRepository {
     async fn create(
         &self,
         name: String,
-        timezone: Tz,
+        timezone: TimeZone,
         comment: Option<String>,
     ) -> Result<ScheduleProfile, DomainError> {
-        let now = Utc::now();
+        let now = Timestamp::now();
 
         let row = sqlx::query_as::<_, ProfileRow>(AssertSqlSafe(format!(
             "INSERT INTO schedule_profiles (name, timezone, comment, created_at, updated_at)
@@ -39,10 +39,10 @@ impl ScheduleProfileRepository for PostgresScheduleProfileRepository {
              RETURNING {SCHEDULE_PROFILE_COLUMNS}"
         )))
         .bind(&name)
-        .bind(timezone.name())
+        .bind(timezone.iana_name().unwrap_or_default())
         .bind(&comment)
-        .bind(now)
-        .bind(now)
+        .bind(now.to_sqlx())
+        .bind(now.to_sqlx())
         .fetch_one(&self.pool)
         .await
         .map_err(write_errors::schedule_profile(
@@ -82,7 +82,7 @@ impl ScheduleProfileRepository for PostgresScheduleProfileRepository {
         &self,
         id: i64,
         name: Option<String>,
-        timezone: Option<Tz>,
+        timezone: Option<TimeZone>,
         comment: Option<String>,
     ) -> Result<ScheduleProfile, DomainError> {
         let row = sqlx::query_as::<_, ProfileRow>(AssertSqlSafe(format!(
@@ -95,9 +95,9 @@ impl ScheduleProfileRepository for PostgresScheduleProfileRepository {
              RETURNING {SCHEDULE_PROFILE_COLUMNS}"
         )))
         .bind(&name)
-        .bind(timezone.map(Tz::name))
+        .bind(timezone.map(|tz| tz.iana_name().unwrap_or_default().to_owned()))
         .bind(&comment)
-        .bind(Utc::now())
+        .bind(Timestamp::now().to_sqlx())
         .bind(id)
         .fetch_optional(&self.pool)
         .await
@@ -142,8 +142,8 @@ impl ScheduleProfileRepository for PostgresScheduleProfileRepository {
         &self,
         profile_id: i64,
         days: u8,
-        start_time: NaiveTime,
-        end_time: NaiveTime,
+        start_time: Time,
+        end_time: Time,
         action: ScheduleAction,
     ) -> Result<TimeSlot, DomainError> {
         let row = sqlx::query_as::<_, SlotRow>(AssertSqlSafe(format!(
@@ -153,10 +153,10 @@ impl ScheduleProfileRepository for PostgresScheduleProfileRepository {
         )))
         .bind(profile_id)
         .bind(i64::from(days))
-        .bind(start_time.format(TimeSlot::TIME_FORMAT).to_string())
-        .bind(end_time.format(TimeSlot::TIME_FORMAT).to_string())
+        .bind(start_time.strftime(TimeSlot::TIME_FORMAT).to_string())
+        .bind(end_time.strftime(TimeSlot::TIME_FORMAT).to_string())
         .bind(action.to_str())
-        .bind(Utc::now())
+        .bind(Timestamp::now().to_sqlx())
         .fetch_one(&self.pool)
         .await
         .map_err(write_errors::time_slot(

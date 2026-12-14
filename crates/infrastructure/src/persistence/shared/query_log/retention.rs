@@ -2,8 +2,8 @@
 //! writes.
 
 use crate::persistence::shared::db_err;
-use chrono::{DateTime, TimeDelta, Utc};
 use ferrous_dns_domain::DomainError;
+use jiff::{SignedDuration, Timestamp};
 use std::time::{Duration, Instant};
 use tracing::info;
 
@@ -24,7 +24,7 @@ pub(crate) trait RetentionStore {
 
     /// Deletes up to [`RETENTION_BATCH_ROWS`] rows logged before `cutoff`; returns how
     /// many it deleted.
-    async fn delete_rows_before(&self, cutoff: DateTime<Utc>) -> Result<u64, sqlx::Error>;
+    async fn delete_rows_before(&self, cutoff: Timestamp) -> Result<u64, sqlx::Error>;
 }
 
 /// Deletes the Query Log rows older than `days`, rollups first, then the raw rows in
@@ -34,7 +34,10 @@ pub(crate) async fn delete_older_than(
     days: u32,
 ) -> Result<u64, DomainError> {
     // A retention reaching past the calendar's start means no row is old enough.
-    let Some(cutoff) = Utc::now().checked_sub_signed(TimeDelta::days(i64::from(days))) else {
+    // A day here is exactly 86_400 seconds, as `TimeDelta::days` was.
+    let Ok(cutoff) =
+        Timestamp::now().checked_sub(SignedDuration::from_secs(i64::from(days) * 86_400))
+    else {
         return Ok(0);
     };
 
@@ -42,7 +45,7 @@ pub(crate) async fn delete_older_than(
     // raw rows, so they stay exact while the batches below delete them. A bucket
     // straddling the cutoff goes whole, so `days = 0` clears everything.
     store
-        .prune_rollups_before(cutoff.timestamp())
+        .prune_rollups_before(cutoff.as_second())
         .await
         .map_err(db_err("Failed to prune query log rollups"))?;
 

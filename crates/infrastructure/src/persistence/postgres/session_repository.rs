@@ -1,7 +1,8 @@
 use crate::persistence::shared::mappers::{self, row_to_session, SESSION_COLUMNS};
 
 use async_trait::async_trait;
-use chrono::{DateTime, Utc};
+use jiff::Timestamp;
+use jiff_sqlx::ToSqlx;
 use sqlx::{AssertSqlSafe, PgPool};
 use tracing::instrument;
 
@@ -22,7 +23,7 @@ impl PostgresSessionRepository {
     }
 }
 
-type SessionRow = mappers::SessionRow<DateTime<Utc>>;
+type SessionRow = mappers::SessionRow<jiff_sqlx::Timestamp>;
 
 #[async_trait]
 impl SessionRepository for PostgresSessionRepository {
@@ -39,9 +40,9 @@ impl SessionRepository for PostgresSessionRepository {
         .bind(session.ip_address.as_ref())
         .bind(session.user_agent.as_ref())
         .bind(session.remember_me)
-        .bind(parse_input_ts(&session.created_at)?)
-        .bind(parse_input_ts(&session.last_seen_at)?)
-        .bind(parse_input_ts(&session.expires_at)?)
+        .bind(parse_input_ts(&session.created_at)?.to_sqlx())
+        .bind(parse_input_ts(&session.last_seen_at)?.to_sqlx())
+        .bind(parse_input_ts(&session.expires_at)?.to_sqlx())
         .execute(&self.pool)
         .await
         .map_err(db_err("Failed to create session"))?;
@@ -66,7 +67,7 @@ impl SessionRepository for PostgresSessionRepository {
     #[instrument(skip(self))]
     async fn update_last_seen(&self, id: &str) -> Result<(), DomainError> {
         sqlx::query("UPDATE auth_sessions SET last_seen_at = $1 WHERE id = $2")
-            .bind(Utc::now())
+            .bind(Timestamp::now().to_sqlx())
             .bind(id)
             .execute(&self.pool)
             .await
@@ -90,7 +91,7 @@ impl SessionRepository for PostgresSessionRepository {
     #[instrument(skip(self))]
     async fn delete_expired(&self) -> Result<u64, DomainError> {
         let result = sqlx::query("DELETE FROM auth_sessions WHERE expires_at < $1")
-            .bind(Utc::now())
+            .bind(Timestamp::now().to_sqlx())
             .execute(&self.pool)
             .await
             .map_err(db_err("Failed to delete expired sessions"))?;
@@ -120,7 +121,7 @@ impl SessionRepository for PostgresSessionRepository {
             AssertSqlSafe(format!("SELECT {SESSION_COLUMNS}
              FROM auth_sessions WHERE expires_at >= $1 ORDER BY date_trunc('second', last_seen_at) DESC")),
         )
-        .bind(Utc::now())
+        .bind(Timestamp::now().to_sqlx())
         .fetch_all(&self.read_pool)
         .await
         .map_err(db_err("Failed to get active sessions"))?;

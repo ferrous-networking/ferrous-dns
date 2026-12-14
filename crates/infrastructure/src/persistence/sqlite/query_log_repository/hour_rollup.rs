@@ -10,7 +10,7 @@ use crate::persistence::shared::query_log::buckets::HOUR_SECS;
 use crate::persistence::shared::query_log::coverage::{first_open_hour, Coverage};
 use crate::persistence::shared::query_log::hour_rollup::HourRollupStore;
 use crate::persistence::shared::sql_ts;
-use chrono::{DateTime, Utc};
+use jiff::Timestamp;
 use sqlx::{AssertSqlSafe, Executor, Sqlite, SqliteConnection, SqlitePool};
 
 /// Rows per insert: four binds each, within SQLite's 999-variable floor.
@@ -56,7 +56,7 @@ async fn replace_coverage(
 }
 
 fn first_open_hour_now() -> i64 {
-    first_open_hour(Utc::now().timestamp())
+    first_open_hour(Timestamp::now().as_second())
 }
 
 /// A window ending now, split for the hourly rollups: raw rows in `[cutoff, lead_end)`
@@ -73,14 +73,14 @@ pub(super) struct HourSplit {
 /// between cannot move the coverage under it.
 pub(super) async fn split_hours<'e, E>(
     executor: E,
-    start: DateTime<Utc>,
+    start: Timestamp,
 ) -> Result<HourSplit, sqlx::Error>
 where
     E: Executor<'e, Database = Sqlite>,
 {
     let span = read_coverage(executor)
         .await?
-        .split(start.timestamp(), first_open_hour_now());
+        .split(start.as_second(), first_open_hour_now());
     Ok(HourSplit {
         cutoff: sql_ts(start),
         lead_end: bucket_ts(span.from)?,

@@ -3,11 +3,13 @@
 //! take the hours they hold and the raw rows around them (`split_hours`). The coverage
 //! rules are in `shared::query_log::coverage`.
 
+use super::super::whole_second;
 use super::PostgresQueryLogRepository;
 use crate::persistence::shared::query_log::buckets::{bucket_time, HOUR_SECS};
 use crate::persistence::shared::query_log::coverage::{first_open_hour, Coverage};
 use crate::persistence::shared::query_log::hour_rollup::HourRollupStore;
-use chrono::{DateTime, Utc};
+use jiff::Timestamp;
+use jiff_sqlx::ToSqlx;
 use sqlx::{AssertSqlSafe, Executor, PgConnection, Postgres};
 
 async fn read_coverage<'e, E>(executor: E) -> Result<Coverage, sqlx::Error>
@@ -48,31 +50,31 @@ async fn replace_coverage(
 }
 
 fn first_open_hour_now() -> i64 {
-    first_open_hour(Utc::now().timestamp())
+    first_open_hour(Timestamp::now().as_second())
 }
 
 /// A window ending now, split for the hourly rollups: raw rows in `[cutoff, lead_end)`
 /// and from `tail_start` on, buckets in `[from, until)`.
 pub(super) struct HourSplit {
-    pub cutoff: DateTime<Utc>,
-    pub lead_end: DateTime<Utc>,
+    pub cutoff: Timestamp,
+    pub lead_end: Timestamp,
     pub from: i64,
     pub until: i64,
-    pub tail_start: DateTime<Utc>,
+    pub tail_start: Timestamp,
 }
 
 /// Run the read that binds the split on the same transaction, so a retention run in
 /// between cannot move the coverage under it.
 pub(super) async fn split_hours<'e, E>(
     executor: E,
-    start: DateTime<Utc>,
+    start: Timestamp,
 ) -> Result<HourSplit, sqlx::Error>
 where
     E: Executor<'e, Database = Postgres>,
 {
     let span = read_coverage(executor)
         .await?
-        .split(start.timestamp(), first_open_hour_now());
+        .split(whole_second(start).as_second(), first_open_hour_now());
     Ok(HourSplit {
         cutoff: start,
         lead_end: bucket_time(span.from)?,
@@ -153,8 +155,8 @@ impl HourRollupStore for PostgresQueryLogRepository {
                  GROUP BY 2, 3"
             )))
             .bind(hour)
-            .bind(from)
-            .bind(until)
+            .bind(from.to_sqlx())
+            .bind(until.to_sqlx())
             .execute(&mut *tx)
             .await?;
         }

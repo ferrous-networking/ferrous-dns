@@ -2,10 +2,12 @@ use crate::persistence::shared::db_err;
 use crate::persistence::shared::mappers::{
     self, row_to_safe_search_config, SAFE_SEARCH_CONFIG_COLUMNS,
 };
+use crate::persistence::shared::rfc3339;
 use crate::persistence::shared::write_errors;
 use async_trait::async_trait;
 use ferrous_dns_application::ports::SafeSearchConfigRepository;
 use ferrous_dns_domain::{DomainError, SafeSearchConfig, SafeSearchEngine, YouTubeMode};
+use jiff::Timestamp;
 use sqlx::{AssertSqlSafe, SqlitePool};
 
 type ConfigRow = mappers::SafeSearchConfigRow<String>;
@@ -63,7 +65,7 @@ impl SafeSearchConfigRepository for SqliteSafeSearchConfigRepository {
         enabled: bool,
         youtube_mode: YouTubeMode,
     ) -> Result<SafeSearchConfig, DomainError> {
-        let now = chrono::Utc::now().to_rfc3339();
+        let now = rfc3339(Timestamp::now());
 
         let row = sqlx::query_as::<_, ConfigRow>(
             AssertSqlSafe(format!("INSERT INTO safe_search_configs (group_id, engine, enabled, youtube_mode, created_at, updated_at)

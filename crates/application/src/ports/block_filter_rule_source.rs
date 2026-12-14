@@ -1,6 +1,6 @@
 use async_trait::async_trait;
-use chrono::{DateTime, Utc};
 use ferrous_dns_domain::DomainError;
+use jiff::Timestamp;
 
 /// An enabled blocklist source, as a block build reads it.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -51,7 +51,7 @@ pub trait BlockFilterRuleSource: Send + Sync {
     /// Enabled managed domains that have not expired at `now`.
     async fn active_managed_domains(
         &self,
-        now: DateTime<Utc>,
+        now: Timestamp,
     ) -> Result<Vec<FilterRuleRecord>, DomainError>;
     /// Enabled regex filters.
     async fn enabled_regex_filters(&self) -> Result<Vec<FilterRuleRecord>, DomainError>;

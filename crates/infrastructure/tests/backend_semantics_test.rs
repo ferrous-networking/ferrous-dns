@@ -9,17 +9,22 @@ mod backend;
 use backend::TestDb;
 use ferrous_dns_application::ports::{PageAt, TimeGranularity};
 use ferrous_dns_domain::{DomainAction, QueryLogFilter};
+use jiff::{
+    civil::{Date, DateTime},
+    tz::TimeZone,
+    SignedDuration, Timestamp,
+};
 
 /// `YYYY-MM-DD HH:MM:SS`, as SQLite's `datetime()` writes it.
 fn is_sql_timestamp(text: &str) -> bool {
-    chrono::NaiveDateTime::parse_from_str(text, "%Y-%m-%d %H:%M:%S").is_ok()
+    DateTime::strptime("%Y-%m-%d %H:%M:%S", text).is_ok()
 }
 
 async fn log_row(db: &TestDb, domain: &str, client_ip: &str) {
     db.exec(
         "INSERT INTO query_log (domain, record_type, client_ip, blocked, cache_hit, query_source, created_at)
          VALUES (?, 'A', ?, ?, ?, 'client', ?)",
-        args![domain, client_ip, false, false, chrono::Utc::now()],
+        args![domain, client_ip, false, false, Timestamp::now()],
     )
     .await;
 }
@@ -28,7 +33,7 @@ async fn log_row(db: &TestDb, domain: &str, client_ip: &str) {
 /// what it counted; retries if the read slipped into the next second.
 async fn count_in_one_second<F, Fut>(
     db: &TestDb,
-    row_at: impl Fn(chrono::DateTime<chrono::Utc>) -> chrono::DateTime<chrono::Utc>,
+    row_at: impl Fn(Timestamp) -> Timestamp,
     read: F,
 ) -> u64
 where
@@ -36,12 +41,11 @@ where
     Fut: std::future::Future<Output = u64>,
 {
     for _ in 0..5 {
-        let into_second = chrono::Utc::now().timestamp_subsec_millis();
-        tokio::time::sleep(std::time::Duration::from_millis(u64::from(
-            1_050 - into_second.min(1_000),
-        )))
-        .await;
-        let now = chrono::Utc::now();
+        let into_second = Timestamp::now().subsec_millisecond();
+        let delay =
+            u64::try_from(1_050 - into_second.min(1_000)).expect("the delay stays positive");
+        tokio::time::sleep(std::time::Duration::from_millis(delay)).await;
+        let now = Timestamp::now();
         db.exec("DELETE FROM query_log", args![]).await;
         db.exec(
             "INSERT INTO query_log (domain, record_type, client_ip, blocked, cache_hit, query_source, created_at)
@@ -50,7 +54,7 @@ where
         )
         .await;
         let counted = read().await;
-        if chrono::Utc::now().timestamp() == now.timestamp() {
+        if Timestamp::now().as_second() == now.as_second() {
             return counted;
         }
     }
@@ -58,12 +62,8 @@ where
 }
 
 /// The second `now - delta` falls in, whole: where SQLite's text cutoff starts.
-fn cutoff_second(
-    now: chrono::DateTime<chrono::Utc>,
-    delta: chrono::TimeDelta,
-) -> chrono::DateTime<chrono::Utc> {
-    use chrono::SubsecRound;
-    (now - delta).trunc_subsecs(0)
+fn cutoff_second(now: Timestamp, delta: SignedDuration) -> Timestamp {
+    Timestamp::from_second((now - delta).as_second()).unwrap()
 }
 
 backend_tests! {
@@ -74,7 +74,7 @@ backend_tests! {
         let repo = db.stores().query_log;
         let since = count_in_one_second(
             &db,
-            |now| cutoff_second(now, chrono::TimeDelta::seconds(600)),
+            |now| cutoff_second(now, SignedDuration::from_secs(600)),
             || async { repo.count_queries_since(600).await.unwrap() },
         )
         .await;
@@ -86,7 +86,7 @@ backend_tests! {
         };
         let paged = count_in_one_second(
             &db,
-            |now| cutoff_second(now, chrono::TimeDelta::hours(1)),
+            |now| cutoff_second(now, SignedDuration::from_secs(3_600)),
             || async {
                 repo.get_recent_paged(10, PageAt::Offset(0), 1.0, &filter)
                     .await
@@ -194,9 +194,9 @@ async fn test_hour_buckets_ignore_the_session_timezone() {
         .get_timeline(24.0, TimeGranularity::Hour)
         .await
         .unwrap();
-    let this_hour = chrono::DateTime::from_timestamp(logged_at - logged_at.rem_euclid(3_600), 0)
+    let this_hour = Timestamp::from_second(logged_at - logged_at.rem_euclid(3_600))
         .unwrap()
-        .format("%Y-%m-%d %H:%M:%S")
+        .strftime("%Y-%m-%d %H:%M:%S")
         .to_string();
     assert_eq!(
         buckets
@@ -220,22 +220,21 @@ async fn test_hour_buckets_ignore_the_session_timezone() {
 /// A session time zone whose daylight saving time began an hour ago: a day back from
 /// now in it is 23 hours. Standard time is UTC, so the rule needs only today's date.
 fn zone_whose_dst_began_an_hour_ago() -> String {
-    use chrono::{Datelike, Timelike};
-    let start = chrono::Utc::now() - chrono::TimeDelta::hours(1);
+    let start =
+        (Timestamp::now() - SignedDuration::from_secs(3_600)).to_zoned_datetime(TimeZone::UTC);
     // POSIX `n` counts days from 0 and counts 29 February. DST ends two days later,
     // in the next year when that passes 31 December, which POSIX reads as a season
     // spanning the new year.
-    let days_in_year = if start.date_naive().leap_year() {
+    let days_in_year = if Date::new(start.date().year(), 2, 29).is_ok() {
         366
     } else {
         365
     };
+    let day = i32::from(start.date().day_of_year()) - 1;
     format!(
-        "XST0XDT-1,{}/{},{}/{}",
-        start.ordinal0(),
-        start.hour(),
-        (start.ordinal0() + 2) % days_in_year,
-        start.hour()
+        "XST0XDT-1,{day}/{hour},{}/{hour}",
+        (day + 2) % days_in_year,
+        hour = start.hour(),
     )
 }
 
@@ -255,7 +254,7 @@ async fn test_active_clients_window_ignores_daylight_saving() {
     assert_eq!(shift, 23 * 3_600, "the zone makes a day 23 hours long");
     db.exec(
         "INSERT INTO clients (ip_address, last_seen) VALUES ('192.0.2.30', ?)",
-        args![chrono::Utc::now() - chrono::TimeDelta::minutes(23 * 60 + 30)],
+        args![Timestamp::now() - SignedDuration::from_secs((23 * 60 + 30) * 60)],
     )
     .await;
 

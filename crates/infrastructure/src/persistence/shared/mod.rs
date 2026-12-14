@@ -5,16 +5,25 @@ pub(crate) mod mappers;
 pub mod query_log;
 pub(crate) mod write_errors;
 
-use chrono::{DateTime, Utc};
 use ferrous_dns_domain::{DomainAction, DomainError};
+use jiff::{
+    fmt::strtime::BrokenDownTime, fmt::temporal::DateTimeParser, tz::Offset, SignedDuration,
+    Timestamp,
+};
 use std::borrow::Cow;
 use tracing::{error, warn};
 
 /// Column format every repository writes timestamps in; SQLite's `datetime()` emits the same shape.
 const SQL_TS_FORMAT: &str = "%Y-%m-%d %H:%M:%S";
 
-pub(crate) fn sql_ts(t: DateTime<Utc>) -> String {
-    t.format(SQL_TS_FORMAT).to_string()
+pub(crate) fn sql_ts(t: Timestamp) -> String {
+    t.strftime(SQL_TS_FORMAT).to_string()
+}
+
+/// `t` as the RFC 3339 UTC text (`...Z`, trimmed fraction) the RFC-3339 columns hold.
+/// Rows written earlier end in `+00:00`; [`parse_ts`] reads both.
+pub(crate) fn rfc3339(t: Timestamp) -> String {
+    t.to_string()
 }
 
 /// A value for one placeholder of SQL written for both stores; each store binds it
@@ -23,36 +32,33 @@ pub(crate) fn sql_ts(t: DateTime<Utc>) -> String {
 pub enum Bind<'a> {
     Text(Cow<'a, str>),
     Int(i64),
-    Time(DateTime<Utc>),
+    Time(Timestamp),
 }
 
 /// Reads a timestamp in either text form the stores write: [`SQL_TS_FORMAT`] in UTC,
 /// or RFC 3339.
-pub fn parse_ts(text: &str) -> Option<DateTime<Utc>> {
-    chrono::NaiveDateTime::parse_from_str(text, SQL_TS_FORMAT)
-        .map(|naive| naive.and_utc())
+pub fn parse_ts(text: &str) -> Option<Timestamp> {
+    BrokenDownTime::parse(SQL_TS_FORMAT, text)
         .ok()
-        .or_else(|| {
-            DateTime::parse_from_rfc3339(text)
-                .ok()
-                .map(|at| at.with_timezone(&Utc))
-        })
+        .and_then(|t| t.to_datetime().ok())
+        .and_then(|dt| Offset::UTC.to_timestamp(dt).ok())
+        .or_else(|| DateTimeParser::new().parse_timestamp(text).ok())
 }
 
 /// [`parse_ts`] for a value a caller handed in, so a malformed one is refused.
-pub(crate) fn parse_input_ts(text: &str) -> Result<DateTime<Utc>, DomainError> {
+pub(crate) fn parse_input_ts(text: &str) -> Result<Timestamp, DomainError> {
     parse_ts(text).ok_or_else(|| DomainError::InvalidInput(format!("invalid timestamp '{text}'")))
 }
 
-/// The instant `ms` before now; a window reaching past chrono's range saturates to
+/// The instant `ms` before now; a window reaching past jiff's range saturates to
 /// "everything" because windows come from unvalidated API floats (`?from=1e30`).
-pub(crate) fn ms_ago(ms: i64) -> DateTime<Utc> {
-    chrono::Duration::try_milliseconds(ms)
-        .and_then(|d| Utc::now().checked_sub_signed(d))
-        .unwrap_or(DateTime::<Utc>::MIN_UTC)
+pub(crate) fn ms_ago(ms: i64) -> Timestamp {
+    Timestamp::now()
+        .checked_sub(SignedDuration::from_millis(ms))
+        .unwrap_or(Timestamp::MIN)
 }
 
-pub(crate) fn hours_ago(hours: f32) -> DateTime<Utc> {
+pub(crate) fn hours_ago(hours: f32) -> Timestamp {
     ms_ago((hours * 3_600_000.0) as i64)
 }
 
@@ -96,4 +102,26 @@ pub(crate) fn parse_db_action(action: &str) -> DomainAction {
         warn!(action, "Invalid domain action in DB, defaulting to Deny");
         DomainAction::Deny
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_parse_ts_reads_either_column_shape() {
+        let whole = Timestamp::from_second(1_790_000_000).unwrap();
+        assert_eq!(parse_ts(&sql_ts(whole)), Some(whole));
+        assert_eq!(parse_ts(&rfc3339(whole)), Some(whole));
+        // The SQL shape keeps seconds only; the RFC 3339 shape keeps auto-sized
+        // fractional seconds and a `Z` offset.
+        // Rows written before the `Z` shape end in `+00:00` and still parse.
+        let legacy = "2026-09-06T18:25:19.5+00:00";
+        assert_eq!(parse_ts(legacy), parse_ts("2026-09-06T18:25:19.5Z"));
+        let with_frac = whole + SignedDuration::from_nanos(55_969_220);
+        assert_eq!(parse_ts(&sql_ts(with_frac)), Some(whole));
+        assert_eq!(parse_ts(&rfc3339(with_frac)), Some(with_frac));
+        assert_eq!(parse_ts("not a timestamp"), None);
+        assert_eq!(parse_ts(""), None);
+    }
 }

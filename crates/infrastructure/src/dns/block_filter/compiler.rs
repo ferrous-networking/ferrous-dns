@@ -16,6 +16,7 @@ use ferrous_dns_application::ports::{
 };
 use ferrous_dns_domain::{DomainAction, DomainError, ListSyncStatus};
 use futures::{stream, StreamExt};
+use jiff::Timestamp;
 use rayon::prelude::*;
 use rustc_hash::FxBuildHasher;
 use std::collections::{HashMap, HashSet};
@@ -314,7 +315,7 @@ async fn record_downloads(
         .into_iter()
         .collect();
     let name = kind.as_str();
-    if let Err(e) = store.mark_synced(kind, &synced, chrono::Utc::now()).await {
+    if let Err(e) = store.mark_synced(kind, &synced, Timestamp::now()).await {
         warn!(error = %e, "Failed to record {name} source sync timestamps");
     }
     if let Err(e) = store.record_status(kind, &statuses).await {
@@ -561,7 +562,7 @@ pub(super) async fn compile_block_index(
     // An expired rule stops applying here even before the expiry job deletes it.
     let managed_rows = stores
         .rules
-        .active_managed_domains(chrono::Utc::now())
+        .active_managed_domains(Timestamp::now())
         .await?;
     let regex_rows = stores.rules.enabled_regex_filters().await?;
     let allowlist_load = load_allowlists(stores, downloader, cache, held, fetch, &mut next).await?;

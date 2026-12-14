@@ -8,6 +8,7 @@ use ferrous_dns_domain::{
     DnssecStats, DomainError, QueryLog, QueryLogFilter, QueryStats, RecordType,
 };
 use ferrous_dns_jobs::QueryLogRetentionJob;
+use jiff::{SignedDuration, Timestamp};
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 use tokio::sync::RwLock;
@@ -58,11 +59,11 @@ impl MockQueryLogRepository {
     }
 
     async fn add_recent_log(&self, ip: &str) {
-        self.add_log_at(ip, chrono::Utc::now().to_rfc3339()).await;
+        self.add_log_at(ip, Timestamp::now().to_string()).await;
     }
 
     async fn add_old_log(&self, ip: &str, days_old: i64) {
-        let ts = (chrono::Utc::now() - chrono::Duration::days(days_old)).to_rfc3339();
+        let ts = (Timestamp::now() - SignedDuration::from_secs(days_old * 86_400)).to_string();
         self.add_log_at(ip, ts).await;
     }
 }
@@ -70,7 +71,7 @@ impl MockQueryLogRepository {
 #[async_trait]
 impl QueryLogRepository for MockQueryLogRepository {
     async fn log_query(&self, query: &QueryLog) -> Result<(), DomainError> {
-        let ts = chrono::Utc::now().to_rfc3339();
+        let ts = Timestamp::now().to_string();
         self.logs.write().await.push((query.clone(), ts));
         Ok(())
     }
@@ -199,7 +200,8 @@ impl QueryLogRepository for MockQueryLogRepository {
     }
 
     async fn delete_older_than(&self, days: u32) -> Result<u64, DomainError> {
-        let cutoff = (chrono::Utc::now() - chrono::Duration::days(days as i64)).to_rfc3339();
+        let cutoff =
+            (Timestamp::now() - SignedDuration::from_secs(i64::from(days) * 86_400)).to_string();
         let mut logs = self.logs.write().await;
         let before = logs.len();
         logs.retain(|(_, ts)| ts.as_str() >= cutoff.as_str());

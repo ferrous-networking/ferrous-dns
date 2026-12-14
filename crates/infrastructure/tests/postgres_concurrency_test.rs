@@ -9,6 +9,7 @@ mod backend;
 use backend::TestDb;
 use ferrous_dns_application::ports::{BulkManagedDomain, CreateManyOutcome, NewManagedDomain};
 use ferrous_dns_domain::{DomainAction, ManagedDomain};
+use jiff::Timestamp;
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -71,7 +72,7 @@ async fn test_top_lists_see_one_coverage_while_it_moves() {
     let Some(db) = TestDb::postgres().await else {
         return;
     };
-    let now = chrono::Utc::now().timestamp();
+    let now = Timestamp::now().as_second();
     let this_hour = now - now.rem_euclid(HOUR);
     let oldest = this_hour - 3 * HOUR;
     for hour in 0..3 {
@@ -82,7 +83,7 @@ async fn test_top_lists_see_one_coverage_while_it_moves() {
                 args![
                     format!("d{}.example", i % 7),
                     false,
-                    chrono::DateTime::from_timestamp(oldest + hour * HOUR + 60 + i, 0).unwrap()
+                    Timestamp::from_second(oldest + hour * HOUR + 60 + i).unwrap()
                 ],
             )
             .await;

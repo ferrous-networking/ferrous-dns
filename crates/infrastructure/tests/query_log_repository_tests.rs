@@ -11,6 +11,7 @@ use ferrous_dns_domain::{
     DnssecStatusFilter, DomainError, QueryCategory, QueryLog, QueryLogFilter, QueryLogOrder,
     QueryLogSort, QuerySource, RecordType, ReplyFilter, ReplyKind,
 };
+use jiff::{civil::DateTime, tz::TimeZone, SignedDuration, Timestamp};
 use query_logs::client_query;
 use sqlx::SqlitePool;
 use std::collections::BTreeSet;
@@ -67,10 +68,12 @@ async fn insert(db: &TestDb, row: Row<'_>) {
 }
 
 /// `created_at` as the column holds it: `YYYY-MM-DD HH:MM:SS` in UTC.
-fn at(created_at: &str) -> chrono::DateTime<chrono::Utc> {
-    chrono::NaiveDateTime::parse_from_str(created_at, "%Y-%m-%d %H:%M:%S")
+fn at(created_at: &str) -> Timestamp {
+    DateTime::strptime("%Y-%m-%d %H:%M:%S", created_at)
         .expect("a YYYY-MM-DD HH:MM:SS timestamp")
-        .and_utc()
+        .to_zoned_datetime(TimeZone::UTC)
+        .unwrap()
+        .timestamp()
 }
 
 /// Inserts a raw row only, for rows the writer could never have produced. A row
@@ -292,20 +295,14 @@ async fn test_unparseable_created_at_reads_back_without_timestamp() {
 
 /// `created_at` of a row `minutes` before now, in the column's format.
 fn minutes_ago(minutes: i64) -> String {
-    (chrono::Utc::now() - chrono::TimeDelta::minutes(minutes))
-        .format("%Y-%m-%d %H:%M:%S")
+    (Timestamp::now() - SignedDuration::from_secs((minutes) * 60))
+        .strftime("%Y-%m-%d %H:%M:%S")
         .to_string()
 }
 
 /// Inserts `count` rows of `query_source` logged at `at`, named `{prefix}-{i}.example`,
 /// a few hundred per statement.
-async fn insert_many(
-    db: &TestDb,
-    query_source: &str,
-    prefix: &str,
-    count: usize,
-    at: chrono::DateTime<chrono::Utc>,
-) {
+async fn insert_many(db: &TestDb, query_source: &str, prefix: &str, count: usize, at: Timestamp) {
     let numbers: Vec<usize> = (0..count).collect();
     for chunk in numbers.chunks(500) {
         let values: Vec<String> = chunk
@@ -1566,17 +1563,17 @@ backend_tests! {
     }
 
     async fn test_get_recent_paged_until_and_excluded_types_narrow_the_page(db: TestDb) {
-        let an_hour_ago = chrono::Utc::now().timestamp() - 3_600;
+        let an_hour_ago = Timestamp::now().as_second() - 3_600;
         for (domain, record_type, created_at) in [
             (
                 "old-a.example.com",
                 "A",
-                Some(chrono::Utc::now() - chrono::TimeDelta::hours(2)),
+                Some(Timestamp::now() - SignedDuration::from_secs(2 * 3_600)),
             ),
             (
                 "old-caa.example.com",
                 "CAA",
-                Some(chrono::Utc::now() - chrono::TimeDelta::hours(2)),
+                Some(Timestamp::now() - SignedDuration::from_secs(2 * 3_600)),
             ),
             ("new-a.example.com", "A", None),
         ] {
@@ -2014,9 +2011,9 @@ backend_tests! {
     /// More old rows than one delete takes (`RETENTION_BATCH_ROWS`, 1000) in every
     /// source: retention keeps deleting until none is left.
     async fn test_delete_older_than_deletes_past_one_batch(db: TestDb) {
-        let now = chrono::Utc::now();
-        let old = now - chrono::TimeDelta::days(40);
-        let recent = now - chrono::TimeDelta::hours(1);
+        let now = Timestamp::now();
+        let old = now - SignedDuration::from_secs(40 * 86_400);
+        let recent = now - SignedDuration::from_secs(3_600);
         for source in ["client", "internal"] {
             insert_many(&db, source, &format!("old-{source}"), 1_100, old).await;
             insert_many(&db, source, &format!("recent-{source}"), 3, recent).await;
@@ -2276,7 +2273,7 @@ backend_tests! {
             db.exec(
             "INSERT INTO query_log (domain, record_type, client_ip, blocked, response_time_ms, cache_hit, query_source, created_at)
              VALUES (?, 'A', '192.0.2.10', ?, ?, ?, 'client', ?)",
-            args![domain, false, rt_us, false, chrono::Utc::now()],
+            args![domain, false, rt_us, false, Timestamp::now()],
         )
         .await;
         }

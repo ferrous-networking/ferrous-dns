@@ -3,8 +3,7 @@
 //! beside it; [`StoredTime`] turns either timestamp into the text the API returns, and
 //! every other rule of the mapping lives once.
 
-use super::{parse_db_action, sql_ts};
-use chrono::{DateTime, Utc};
+use super::{parse_db_action, rfc3339, sql_ts};
 use ferrous_dns_application::ports::{
     AllowlistAssignment, EnabledListSource, FilterRuleRecord, GroupMatch, ListAssignment,
 };
@@ -14,6 +13,7 @@ use ferrous_dns_domain::{
     SafeSearchEngine, ScheduleAction, ScheduleProfile, TimeSlot, User, UserMfa, UserRole,
     UserSource, WebauthnCredential, YouTubeMode,
 };
+use jiff::tz::TimeZone;
 use std::sync::Arc;
 use tracing::{error, warn};
 
@@ -36,13 +36,13 @@ impl StoredTime for String {
     }
 }
 
-impl StoredTime for DateTime<Utc> {
+impl StoredTime for jiff_sqlx::Timestamp {
     fn into_text(self) -> String {
-        sql_ts(self)
+        sql_ts(self.to_jiff())
     }
 
     fn into_rfc3339(self) -> String {
-        self.to_rfc3339()
+        rfc3339(self.to_jiff())
     }
 }
 
@@ -614,7 +614,7 @@ pub(crate) fn row_to_schedule_profile<T: StoredTime>(
     // An unparsable stored name falls back to UTC so the profile stays readable and enforced.
     let timezone = ScheduleProfile::parse_timezone(&timezone).unwrap_or_else(|e| {
         warn!(profile_id = id, error = %e, "Invalid schedule profile timezone in database, using UTC");
-        chrono_tz::UTC
+        TimeZone::UTC
     });
     ScheduleProfile {
         id: Some(id),

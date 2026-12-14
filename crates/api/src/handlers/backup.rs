@@ -5,8 +5,8 @@ use axum::{
     response::{IntoResponse, Response},
     Json,
 };
-use chrono::Utc;
 use ferrous_dns_application::use_cases::{BackupSnapshot, ImportOptions, ImportSummary};
+use jiff::Timestamp;
 use tracing::{error, info, instrument};
 use utoipa_axum::{router::OpenApiRouter, routes};
 
@@ -35,7 +35,10 @@ pub fn routes() -> OpenApiRouter<AppState> {
 async fn export_config(State(state): State<AppState>) -> Result<Response, ApiError> {
     let bytes = state.backup.export.execute().await?;
 
-    let filename = format!("ferrous-backup-{}.json", Utc::now().format("%Y-%m-%d"));
+    let filename = format!(
+        "ferrous-backup-{}.json",
+        Timestamp::now().strftime("%Y-%m-%d")
+    );
     let content_disposition = format!("attachment; filename=\"{}\"", filename);
 
     let response = (

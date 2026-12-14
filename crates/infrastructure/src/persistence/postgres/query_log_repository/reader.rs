@@ -1,4 +1,4 @@
-use super::super::{before_now, bind_all, earliest, hours_before_now, numbered};
+use super::super::{before_now, bind_all, earliest, hours_before_now, numbered, whole_second};
 use super::hour_rollup;
 use super::rollup;
 use crate::persistence::shared::db_err;
@@ -10,17 +10,18 @@ use crate::persistence::shared::query_log::page::{
 use crate::persistence::shared::query_log::stats::{
     cache_stats, query_stats, DomainVerdict, MinuteTotals,
 };
-use chrono::{DateTime, TimeDelta, Utc};
 use ferrous_dns_application::ports::{ClientActivity, PageAt, PagedQueryResult, QueryLogStorage};
 use ferrous_dns_domain::entities::query_log::{DnssecStats, QueryLogFilter};
 use ferrous_dns_domain::{DomainError, QueryLog, QueryStats};
+use jiff::{SignedDuration, Timestamp};
+use jiff_sqlx::ToSqlx;
 use sqlx::postgres::PgRow;
 use sqlx::{AssertSqlSafe, FromRow, PgPool, Row};
 use std::time::Instant;
 use tracing::instrument;
 
 /// A Query Log row as this store decodes it.
-type LogRow = QueryLogRow<DateTime<Utc>>;
+type LogRow = QueryLogRow<jiff_sqlx::Timestamp>;
 
 /// A read that must see one snapshot: the rollup coverage and the rows it splits.
 /// Under READ COMMITTED each statement would see its own, and a retention run
@@ -30,17 +31,18 @@ const SNAPSHOT_READ: &str = "BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY";
 /// Client rows logged since `start`: raw rows up to the first complete minute,
 /// then the minute rollups, read in one snapshot so a retention run cannot move
 /// the switch between the two.
-async fn count_client_rows_since(pool: &PgPool, start: DateTime<Utc>) -> Result<i64, sqlx::Error> {
+async fn count_client_rows_since(pool: &PgPool, start: Timestamp) -> Result<i64, sqlx::Error> {
     let mut tx = pool.begin_with(SNAPSHOT_READ).await?;
-    let switch_bucket = rollup::first_complete_minute(&mut *tx, start.timestamp()).await?;
+    let switch_bucket =
+        rollup::first_complete_minute(&mut *tx, whole_second(start).as_second()).await?;
     let count = sqlx::query_scalar(
         "SELECT (SELECT COUNT(*) FROM query_log
                  WHERE query_source = 'client' AND created_at >= $1 AND created_at < $2)
               + (SELECT COALESCE(SUM(total), 0)::BIGINT FROM query_log_minute
                  WHERE query_source = 'client' AND bucket >= $3)",
     )
-    .bind(start)
-    .bind(bucket_time(switch_bucket)?)
+    .bind(start.to_sqlx())
+    .bind(bucket_time(switch_bucket)?.to_sqlx())
     .bind(switch_bucket)
     .fetch_one(&mut *tx)
     .await?;
@@ -61,11 +63,11 @@ async fn fetch_over_hour_split(
     let mut tx = pool.begin_with(SNAPSHOT_READ).await?;
     let split = hour_rollup::split_hours(&mut *tx, hours_before_now(period_hours)).await?;
     let mut query = sqlx::query(sql)
-        .bind(split.cutoff)
-        .bind(split.lead_end)
+        .bind(split.cutoff.to_sqlx())
+        .bind(split.lead_end.to_sqlx())
         .bind(split.from)
         .bind(split.until)
-        .bind(split.tail_start);
+        .bind(split.tail_start.to_sqlx());
     if let Some(limit) = limit {
         query = query.bind(i64::from(limit));
     }
@@ -87,7 +89,7 @@ pub(super) async fn get_recent(
           LIMIT $2",
         select_rows(SqlDialect::Postgres)
     )))
-    .bind(hours_before_now(period_hours))
+    .bind(hours_before_now(period_hours).to_sqlx())
     .bind(limit as i64)
     .fetch_all(pool)
     .await
@@ -243,11 +245,11 @@ pub(super) async fn count_queries_since(
     pool: &PgPool,
     seconds_ago: i64,
 ) -> Result<u64, DomainError> {
-    let cutoff = TimeDelta::try_seconds(seconds_ago).map_or_else(earliest, before_now);
+    let cutoff = before_now(SignedDuration::from_secs(seconds_ago));
     let count: i64 = sqlx::query_scalar(
         "SELECT COUNT(*) FROM query_log WHERE created_at >= $1 AND query_source = 'client'",
     )
-    .bind(cutoff)
+    .bind(cutoff.to_sqlx())
     .fetch_one(pool)
     .await
     .map_err(db_err("Failed to count queries"))?;
@@ -465,7 +467,7 @@ pub(super) async fn get_client_activity(
     )
     .bind(i64::from(bucket_secs))
     .bind(clients)
-    .bind(hours_before_now(period_hours))
+    .bind(hours_before_now(period_hours).to_sqlx())
     .fetch_all(pool)
     .await
     .map_err(db_err("Failed to fetch client activity"))?;
@@ -502,9 +504,9 @@ pub(super) async fn get_storage(
                           WHERE query_source = 'client' AND created_at >= $1), 0.0) AS recent_earliest,
                 COALESCE((SELECT id FROM query_log WHERE query_source = 'client'
                           ORDER BY id DESC LIMIT 1), 0) AS newest_id,
-                current_setting('server_version') AS engine_version",
+                 current_setting('server_version') AS engine_version",
     )
-    .bind(window_start)
+    .bind(window_start.to_sqlx())
     .fetch_one(pool)
     .await
     .map_err(db_err(CONTEXT))?;

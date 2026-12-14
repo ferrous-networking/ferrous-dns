@@ -51,9 +51,10 @@ pub(crate) use whitelist_source_repository::PostgresWhitelistSourceRepository;
 use crate::dns::BlockFilterStores;
 use crate::persistence::shared::Bind;
 use crate::persistence::Stores;
-use chrono::{DateTime, SubsecRound, TimeDelta, Utc};
 use ferrous_dns_application::drop_counter::DropCounter;
 use ferrous_dns_domain::config::DatabaseConfig;
+use jiff::{SignedDuration, Timestamp};
+use jiff_sqlx::ToSqlx;
 use sqlx::postgres::PgArguments;
 use sqlx::query::Query;
 use sqlx::{PgPool, Postgres};
@@ -93,7 +94,7 @@ pub(crate) fn bind_all<'q>(
             Bind::Text(text) => query.bind(text.as_ref()),
             Bind::Int(n) => query.bind(*n),
             // An instant before PostgreSQL's range bounds the same rows as its first one.
-            Bind::Time(t) => query.bind((*t).max(earliest())),
+            Bind::Time(t) => query.bind((*t).max(earliest()).to_sqlx()),
         };
     }
     query
@@ -109,28 +110,39 @@ pub(crate) fn pg_text(text: &str) -> Cow<'_, str> {
     }
 }
 
-/// The first instant PostgreSQL and chrono both hold; earlier than any row.
-pub(crate) fn earliest() -> DateTime<Utc> {
-    DateTime::from_timestamp(-62_135_596_800, 0).unwrap_or(DateTime::UNIX_EPOCH)
+/// The first instant PostgreSQL and jiff both hold; earlier than any row.
+pub(crate) fn earliest() -> Timestamp {
+    Timestamp::from_second(-62_135_596_800).unwrap_or(Timestamp::UNIX_EPOCH)
 }
 
 /// `at` cut to its whole second. SQLite compares `YYYY-MM-DD HH:MM:SS` text, so a
 /// window there starts with the whole second its cutoff falls in; PostgreSQL's cutoffs
 /// are cut the same way, or the two backends disagree on that second's rows.
-pub(crate) fn whole_second(at: DateTime<Utc>) -> DateTime<Utc> {
-    at.trunc_subsecs(0)
+pub(crate) fn whole_second(at: Timestamp) -> Timestamp {
+    // `as_second` truncates toward zero, so an instant before the epoch with a
+    // fractional part needs a second taken off to floor it, matching how the
+    // stored `YYYY-MM-DD HH:MM:SS` text compares lexicographically.
+    let whole = Timestamp::from_second(at.as_second()).unwrap_or(Timestamp::MIN);
+    if whole > at {
+        whole
+            .checked_sub(SignedDuration::from_secs(1))
+            .unwrap_or(Timestamp::MIN)
+    } else {
+        whole
+    }
 }
 
 /// The instant `delta` before now, to the second; [`earliest`] when that lies before
 /// it, since windows and retentions come from unvalidated numbers.
-pub(crate) fn before_now(delta: TimeDelta) -> DateTime<Utc> {
-    Utc::now()
-        .checked_sub_signed(delta)
-        .map_or_else(earliest, |at| whole_second(at).max(earliest()))
+pub(crate) fn before_now(delta: SignedDuration) -> Timestamp {
+    Timestamp::now()
+        .checked_sub(delta)
+        .map(|at| whole_second(at).max(earliest()))
+        .unwrap_or_else(|_| earliest())
 }
 
 /// The start of a window `hours` long, as [`before_now`] bounds it.
-pub(crate) fn hours_before_now(hours: f32) -> DateTime<Utc> {
+pub(crate) fn hours_before_now(hours: f32) -> Timestamp {
     whole_second(crate::persistence::shared::hours_ago(hours)).max(earliest())
 }
 

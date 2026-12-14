@@ -2,12 +2,12 @@ use crate::persistence::shared::db_err;
 use crate::persistence::shared::mappers::{
     self, row_to_schedule_profile, row_to_time_slot, SCHEDULE_PROFILE_COLUMNS, TIME_SLOT_COLUMNS,
 };
+use crate::persistence::shared::rfc3339;
 use crate::persistence::shared::write_errors;
 use async_trait::async_trait;
-use chrono::NaiveTime;
-use chrono_tz::Tz;
 use ferrous_dns_application::ports::ScheduleProfileRepository;
 use ferrous_dns_domain::{DomainError, ScheduleAction, ScheduleProfile, TimeSlot};
+use jiff::{civil::Time, tz::TimeZone, Timestamp};
 use sqlx::{AssertSqlSafe, SqlitePool};
 
 type ProfileRow = mappers::ScheduleProfileRow<String>;
@@ -28,10 +28,10 @@ impl ScheduleProfileRepository for SqliteScheduleProfileRepository {
     async fn create(
         &self,
         name: String,
-        timezone: Tz,
+        timezone: TimeZone,
         comment: Option<String>,
     ) -> Result<ScheduleProfile, DomainError> {
-        let now = chrono::Utc::now().to_rfc3339();
+        let now = rfc3339(Timestamp::now());
 
         let row = sqlx::query_as::<_, ProfileRow>(AssertSqlSafe(format!(
             "INSERT INTO schedule_profiles (name, timezone, comment, created_at, updated_at)
@@ -39,7 +39,7 @@ impl ScheduleProfileRepository for SqliteScheduleProfileRepository {
              RETURNING {SCHEDULE_PROFILE_COLUMNS}"
         )))
         .bind(&name)
-        .bind(timezone.name())
+        .bind(timezone.iana_name().unwrap_or_default())
         .bind(&comment)
         .bind(&now)
         .bind(&now)
@@ -82,10 +82,10 @@ impl ScheduleProfileRepository for SqliteScheduleProfileRepository {
         &self,
         id: i64,
         name: Option<String>,
-        timezone: Option<Tz>,
+        timezone: Option<TimeZone>,
         comment: Option<String>,
     ) -> Result<ScheduleProfile, DomainError> {
-        let now = chrono::Utc::now().to_rfc3339();
+        let now = rfc3339(Timestamp::now());
 
         let row = sqlx::query_as::<_, ProfileRow>(AssertSqlSafe(format!(
             "UPDATE schedule_profiles
@@ -97,7 +97,7 @@ impl ScheduleProfileRepository for SqliteScheduleProfileRepository {
              RETURNING {SCHEDULE_PROFILE_COLUMNS}"
         )))
         .bind(&name)
-        .bind(timezone.map(Tz::name))
+        .bind(timezone.map(|tz| tz.iana_name().unwrap_or_default().to_owned()))
         .bind(&comment)
         .bind(&now)
         .bind(id)
@@ -144,11 +144,11 @@ impl ScheduleProfileRepository for SqliteScheduleProfileRepository {
         &self,
         profile_id: i64,
         days: u8,
-        start_time: NaiveTime,
-        end_time: NaiveTime,
+        start_time: Time,
+        end_time: Time,
         action: ScheduleAction,
     ) -> Result<TimeSlot, DomainError> {
-        let now = chrono::Utc::now().to_rfc3339();
+        let now = rfc3339(Timestamp::now());
 
         let row = sqlx::query_as::<_, SlotRow>(AssertSqlSafe(format!(
             "INSERT INTO time_slots (profile_id, days, start_time, end_time, action, created_at)
@@ -157,8 +157,8 @@ impl ScheduleProfileRepository for SqliteScheduleProfileRepository {
         )))
         .bind(profile_id)
         .bind(i64::from(days))
-        .bind(start_time.format(TimeSlot::TIME_FORMAT).to_string())
-        .bind(end_time.format(TimeSlot::TIME_FORMAT).to_string())
+        .bind(start_time.strftime(TimeSlot::TIME_FORMAT).to_string())
+        .bind(end_time.strftime(TimeSlot::TIME_FORMAT).to_string())
         .bind(action.to_str())
         .bind(&now)
         .fetch_one(&self.pool)

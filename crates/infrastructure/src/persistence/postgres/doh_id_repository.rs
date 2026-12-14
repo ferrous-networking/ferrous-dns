@@ -2,13 +2,14 @@ use crate::persistence::shared::db_err;
 use crate::persistence::shared::mappers::{self, row_to_doh_id, DOH_ID_COLUMNS};
 use crate::persistence::shared::write_errors;
 use async_trait::async_trait;
-use chrono::{DateTime, Utc};
 use ferrous_dns_application::ports::DohIdRepository;
 use ferrous_dns_domain::{DohId, DomainError};
+use jiff::Timestamp;
+use jiff_sqlx::ToSqlx;
 use sqlx::{AssertSqlSafe, PgPool};
 use tracing::instrument;
 
-type DohIdRow = mappers::DohIdRow<DateTime<Utc>>;
+type DohIdRow = mappers::DohIdRow<jiff_sqlx::Timestamp>;
 
 /// PostgreSQL's name for the `UNIQUE` on `doh_ids.client_id`.
 const CLIENT_ID_UNIQUE: &str = "doh_ids_client_id_key";
@@ -38,7 +39,7 @@ impl DohIdRepository for PostgresDohIdRepository {
         group_id: i64,
         comment: Option<String>,
     ) -> Result<DohId, DomainError> {
-        let now = Utc::now();
+        let now = Timestamp::now();
 
         let row = sqlx::query_as::<_, DohIdRow>(AssertSqlSafe(format!(
             "INSERT INTO doh_ids (name, client_id, group_id, comment, created_at, updated_at)
@@ -49,8 +50,8 @@ impl DohIdRepository for PostgresDohIdRepository {
         .bind(&client_id)
         .bind(group_id)
         .bind(&comment)
-        .bind(now)
-        .bind(now)
+        .bind(now.to_sqlx())
+        .bind(now.to_sqlx())
         .fetch_one(&self.pool)
         .await
         .map_err(write_errors::doh_id(
@@ -125,7 +126,7 @@ impl DohIdRepository for PostgresDohIdRepository {
         .bind(&client_id)
         .bind(group_id)
         .bind(&comment)
-        .bind(Utc::now())
+        .bind(Timestamp::now().to_sqlx())
         .bind(id)
         .fetch_optional(&self.pool)
         .await

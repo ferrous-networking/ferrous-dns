@@ -5,13 +5,14 @@ use crate::persistence::shared::list_sources::{
     self, normalize, record, SourceRecord, SourceTables, SOURCE_COLUMNS,
 };
 use crate::persistence::shared::write_errors;
-use chrono::{DateTime, Utc};
 use ferrous_dns_domain::DomainError;
+use jiff::Timestamp;
+use jiff_sqlx::ToSqlx;
 use sqlx::{AssertSqlSafe, PgConnection, PgExecutor, PgPool};
 use std::collections::HashMap;
 use tracing::instrument;
 
-type SourceRow = list_sources::SourceRow<DateTime<Utc>>;
+type SourceRow = list_sources::SourceRow<jiff_sqlx::Timestamp>;
 
 async fn fetch_group_ids<'e>(
     exec: impl PgExecutor<'e>,
@@ -68,7 +69,7 @@ impl SourceStore {
         comment: Option<String>,
         enabled: bool,
     ) -> Result<SourceRecord, DomainError> {
-        let now = Utc::now();
+        let now = Timestamp::now();
         let group_ids = normalize(group_ids);
 
         let mut tx = self
@@ -87,8 +88,8 @@ impl SourceStore {
         .bind(&url)
         .bind(&comment)
         .bind(enabled)
-        .bind(now)
-        .bind(now)
+        .bind(now.to_sqlx())
+        .bind(now.to_sqlx())
         .fetch_one(&mut *tx)
         .await
         .map_err(write_errors::list_source(
@@ -198,7 +199,7 @@ impl SourceStore {
         .bind(&url)
         .bind(&comment)
         .bind(enabled)
-        .bind(Utc::now())
+        .bind(Timestamp::now().to_sqlx())
         .bind(id)
         .fetch_optional(&mut *tx)
         .await

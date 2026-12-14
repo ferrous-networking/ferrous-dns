@@ -3,17 +3,16 @@
 mod backend;
 
 use backend::TestDb;
-
-use chrono::NaiveTime;
 use ferrous_dns_application::ports::ScheduleProfileRepository;
 use ferrous_dns_domain::{DomainError, ScheduleAction, TimeSlot};
+use jiff::{civil::Time, tz::TimeZone};
 
-fn hm(time: &str) -> NaiveTime {
+fn hm(time: &str) -> Time {
     TimeSlot::parse_time(time).unwrap()
 }
 
 async fn profile(repo: &dyn ScheduleProfileRepository, name: &str) -> i64 {
-    repo.create(name.to_string(), chrono_tz::UTC, None)
+    repo.create(name.to_string(), TimeZone::UTC, None)
         .await
         .unwrap()
         .id
@@ -35,7 +34,7 @@ backend_tests! {
         let created = repo
             .create(
                 "Test".to_string(),
-                chrono_tz::Europe::Lisbon,
+                TimeZone::get("Europe/Lisbon").expect("Europe/Lisbon is a valid IANA zone"),
                 Some("c".to_string()),
             )
             .await
@@ -43,7 +42,7 @@ backend_tests! {
 
         let fetched = repo.get_by_id(created.id.unwrap()).await.unwrap().unwrap();
         assert_eq!(fetched.name.as_ref(), "Test");
-        assert_eq!(fetched.timezone, chrono_tz::Europe::Lisbon);
+        assert_eq!(fetched.timezone, TimeZone::get("Europe/Lisbon").expect("Europe/Lisbon is a valid IANA zone"));
         assert_eq!(fetched.comment.as_deref(), Some("c"));
         let stored = db
             .opt_text("SELECT timezone FROM schedule_profiles", args![])
@@ -62,7 +61,7 @@ backend_tests! {
 
         let fetched = repo.get_by_id(id).await.unwrap().unwrap();
 
-        assert_eq!(fetched.timezone, chrono_tz::UTC);
+        assert_eq!(fetched.timezone, TimeZone::UTC);
         assert_eq!(repo.get_all().await.unwrap().len(), 1);
     }
 
@@ -70,7 +69,7 @@ backend_tests! {
         let repo = db.stores().schedule_profile;
         profile(repo.as_ref(), "Dup").await;
 
-        let result = repo.create("Dup".to_string(), chrono_tz::UTC, None).await;
+        let result = repo.create("Dup".to_string(), TimeZone::UTC, None).await;
 
         assert!(
             matches!(&result, Err(DomainError::DuplicateScheduleProfileName(n)) if n == "Dup"),
@@ -103,7 +102,7 @@ backend_tests! {
     async fn test_update_profile_name_and_timezone_keeps_comment(db: TestDb) {
         let repo = db.stores().schedule_profile;
         let id = repo
-            .create("Old".to_string(), chrono_tz::UTC, Some("keep".to_string()))
+            .create("Old".to_string(), TimeZone::UTC, Some("keep".to_string()))
             .await
             .unwrap()
             .id
@@ -113,14 +112,14 @@ backend_tests! {
             .update(
                 id,
                 Some("New".to_string()),
-                Some(chrono_tz::Europe::Lisbon),
+                Some(TimeZone::get("Europe/Lisbon").expect("Europe/Lisbon is a valid IANA zone")),
                 None,
             )
             .await
             .unwrap();
 
         assert_eq!(updated.name.as_ref(), "New");
-        assert_eq!(updated.timezone.name(), "Europe/Lisbon");
+        assert_eq!(updated.timezone.iana_name().unwrap_or_default(), "Europe/Lisbon");
         assert_eq!(updated.comment.as_deref(), Some("keep"));
     }
 
@@ -134,7 +133,7 @@ backend_tests! {
             .unwrap();
 
         assert_eq!(updated.name.as_ref(), "Name");
-        assert_eq!(updated.timezone, chrono_tz::UTC);
+        assert_eq!(updated.timezone, TimeZone::UTC);
         assert_eq!(updated.comment.as_deref(), Some("note"));
     }
 

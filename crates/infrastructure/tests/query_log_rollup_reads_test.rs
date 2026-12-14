@@ -4,9 +4,9 @@
 //! fall, whether the reference SQL or the hourly job filled the rollups, and after
 //! retention cuts into a bucket.
 
-use chrono::{Duration, Timelike, Utc};
 use ferrous_dns_application::ports::PageAt;
 use ferrous_dns_domain::QueryLogFilter;
+use jiff::{tz::TimeZone, SignedDuration, Timestamp};
 
 #[path = "support/backend.rs"]
 #[macro_use]
@@ -19,7 +19,7 @@ const CLIENTS: u8 = 6;
 const HOUR: i64 = 3_600;
 
 fn this_hour() -> i64 {
-    let now = Utc::now().timestamp();
+    let now = Timestamp::now().as_second();
     now - now.rem_euclid(HOUR)
 }
 
@@ -27,13 +27,17 @@ fn this_hour() -> i64 {
 /// where reads switch between raw rows and buckets. A window edge follows the clock
 /// and never lands on a row; see `steady_clock`.
 async fn seed(db: &TestDb, rows: usize, hours: i64, rng: &mut fastrand::Rng) {
-    let now = Utc::now();
+    let now = Timestamp::now();
     for _ in 0..rows {
-        let minute = now - Duration::minutes(rng.i64(1..hours * 60));
+        let minute = now - SignedDuration::from_secs(rng.i64(1..hours * 60) * 60);
         let at = if rng.u8(..10) == 0 {
-            minute.with_minute(0).unwrap().with_second(0).unwrap()
+            // On the hour: the minute and second of that hour, zeroed.
+            let s = minute.as_second();
+            Timestamp::from_second(s - s.rem_euclid(3_600)).unwrap()
         } else {
-            minute.with_second(30).unwrap()
+            // Second 30 of that minute.
+            let s = minute.as_second();
+            Timestamp::from_second(s - s.rem_euclid(60) + 30).unwrap()
         };
         let source = if rng.u8(..5) == 0 {
             "internal"
@@ -78,18 +82,23 @@ async fn set_coverage(db: &TestDb, hour_since: i64, hour_until: i64, minute_sinc
 /// Waits out the seconds around :30 and :00, so the raw reference and the repository
 /// read the same cutoff second relative to the rows.
 async fn steady_clock() {
-    while matches!(Utc::now().second(), 25..=35 | 55..=59 | 0..=5) {
+    while matches!(
+        Timestamp::now().to_zoned_datetime(TimeZone::UTC).second(),
+        25..=35 | 55..=59 | 0..=5
+    ) {
         tokio::time::sleep(std::time::Duration::from_millis(200)).await;
     }
 }
 
 /// The repository's cutoff, saturating to the start of the calendar both backends
 /// hold, as it does; no row is older.
-fn cutoff(hours: f32) -> chrono::DateTime<Utc> {
-    let earliest = chrono::DateTime::from_timestamp(-62_135_596_800, 0).unwrap();
-    Duration::try_milliseconds((hours * 3_600_000.0) as i64)
-        .and_then(|window| Utc::now().checked_sub_signed(window))
-        .map_or(earliest, |at| at.max(earliest))
+fn cutoff(hours: f32) -> Timestamp {
+    let earliest = Timestamp::from_second(-62_135_596_800).unwrap();
+    let window = SignedDuration::from_millis((hours * 3_600_000.0) as i64);
+    Timestamp::now()
+        .checked_sub(window)
+        .unwrap_or(earliest)
+        .max(earliest)
 }
 
 /// `verdict`: `Some(true)` for blocked rows only, `Some(false)` for allowed ones.
@@ -240,7 +249,7 @@ backend_tests! {
         seed(&db, 3_000, 72, &mut rng).await;
 
         let hour = this_hour();
-        let minute = Utc::now().timestamp() / 60 * 60;
+        let minute = Timestamp::now().as_second() / 60 * 60;
         for (label, hour_since, hour_until, minute_since) in [
             ("every past hour held", 0, hour, 0),
             ("hours held through the next one", 0, hour + HOUR, 0),

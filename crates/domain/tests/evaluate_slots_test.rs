@@ -1,5 +1,8 @@
-use chrono::{Days, NaiveDate, NaiveDateTime, NaiveTime};
 use ferrous_dns_domain::{evaluate_slots, ScheduleAction, TimeSlot};
+use jiff::{
+    civil::{date, DateTime, Time},
+    Span,
+};
 
 fn make_slot(days: u8, start: &str, end: &str, action: ScheduleAction) -> TimeSlot {
     TimeSlot {
@@ -14,12 +17,13 @@ fn make_slot(days: u8, start: &str, end: &str, action: ScheduleAction) -> TimeSl
 }
 
 /// Local wall-clock time on weekday `index` (0 = Mon .. 6 = Sun) at `HH:MM[:SS]`.
-fn at(index: u64, time: &str) -> NaiveDateTime {
-    let monday = NaiveDate::from_ymd_opt(2024, 1, 1).unwrap();
-    let time = NaiveTime::parse_from_str(time, "%H:%M:%S")
-        .or_else(|_| NaiveTime::parse_from_str(time, "%H:%M"))
-        .unwrap();
-    (monday + Days::new(index)).and_time(time)
+fn at(index: u64, time: &str) -> DateTime {
+    let monday = date(2024, 1, 1);
+    let time: Time = time.parse().unwrap();
+    monday
+        .checked_add(Span::new().days(index as i64))
+        .unwrap()
+        .at(time.hour(), time.minute(), time.second(), 0)
 }
 
 #[test]

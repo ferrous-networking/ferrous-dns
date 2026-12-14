@@ -50,23 +50,23 @@ pub use whitelist_source_repository::SqliteWhitelistSourceRepository;
 
 use crate::dns::BlockFilterStores;
 use crate::persistence::shared::{hours_ago, ms_ago, sql_ts, Bind};
-use chrono::{DateTime, TimeDelta, Utc};
+use jiff::{SignedDuration, Timestamp};
 use sqlx::query::Query;
 use sqlx::sqlite::{Sqlite, SqliteArguments};
 use sqlx::SqlitePool;
 use std::sync::Arc;
 
 pub(crate) fn sql_now() -> String {
-    sql_ts(Utc::now())
+    sql_ts(Timestamp::now())
 }
 
 /// The instant `delta` before now, as stored; the calendar's start when that lies
 /// before it.
-pub(crate) fn ago(delta: TimeDelta) -> String {
+pub(crate) fn ago(delta: SignedDuration) -> String {
     sql_ts(
-        Utc::now()
-            .checked_sub_signed(delta)
-            .unwrap_or(DateTime::<Utc>::MIN_UTC),
+        Timestamp::now()
+            .checked_sub(delta)
+            .unwrap_or(Timestamp::MIN),
     )
 }
 

@@ -3,9 +3,8 @@
 mod backend;
 
 use backend::{ClientRepo, TestDb};
-
-use chrono::SubsecRound;
 use ferrous_dns_domain::{DomainError, HostnameSource};
+use jiff::{SignedDuration, Timestamp};
 use std::net::IpAddr;
 use std::sync::Arc;
 
@@ -189,12 +188,12 @@ backend_tests! {
         }
         db.exec(
             "UPDATE clients SET last_hostname_update = ? WHERE ip_address = '192.168.1.1'",
-            args![chrono::Utc::now() - chrono::Duration::hours(2)],
+            args![Timestamp::now() - SignedDuration::from_secs(2 * 3_600)],
         )
         .await;
         db.exec(
             "UPDATE clients SET last_hostname_update = ? WHERE ip_address = '192.168.1.2'",
-            args![chrono::Utc::now() - chrono::Duration::days(2)],
+            args![Timestamp::now() - SignedDuration::from_secs(2 * 86_400)],
         )
         .await;
 
@@ -237,11 +236,12 @@ backend_tests! {
     async fn test_clients_seen_in_one_second_page_by_id(db: TestDb) {
         let repo = ClientRepo::new(&db);
         seen(&repo, 2).await;
-        let second = (chrono::Utc::now() - chrono::Duration::hours(1)).trunc_subsecs(0);
+        let second =
+            Timestamp::from_second((Timestamp::now() - SignedDuration::from_secs(3_600)).as_second()).unwrap();
         for (addr, millis) in [("192.168.1.1", 900), ("192.168.1.2", 100)] {
             db.exec(
                 "UPDATE clients SET last_seen = ? WHERE ip_address = ?",
-                args![second + chrono::Duration::milliseconds(millis), addr],
+                args![second + SignedDuration::from_millis(millis), addr],
             )
             .await;
         }
@@ -267,7 +267,7 @@ backend_tests! {
 
         db.exec(
             "UPDATE clients SET last_seen = ? WHERE ip_address IN ('192.168.1.1', '192.168.1.2')",
-            args![chrono::Utc::now() - chrono::Duration::days(31)],
+            args![Timestamp::now() - SignedDuration::from_secs(31 * 86_400)],
         )
         .await;
 
@@ -281,7 +281,7 @@ backend_tests! {
 
         db.exec(
             "UPDATE clients SET last_seen = ? WHERE ip_address = '192.168.1.1'",
-            args![chrono::Utc::now() - chrono::Duration::hours(2)],
+            args![Timestamp::now() - SignedDuration::from_secs(2 * 3_600)],
         )
         .await;
 
@@ -324,7 +324,7 @@ backend_tests! {
 
         db.exec(
             "UPDATE clients SET last_seen = ? WHERE ip_address IN ('192.168.1.1', '192.168.1.2')",
-            args![chrono::Utc::now() - chrono::Duration::days(31)],
+            args![Timestamp::now() - SignedDuration::from_secs(31 * 86_400)],
         )
         .await;
 
@@ -341,7 +341,7 @@ backend_tests! {
             .unwrap();
         db.exec(
             "UPDATE clients SET last_mac_update = ? WHERE ip_address = '192.168.1.2'",
-            args![chrono::Utc::now() - chrono::Duration::minutes(10)],
+            args![Timestamp::now() - SignedDuration::from_secs(10 * 60)],
         )
         .await;
 
@@ -377,7 +377,7 @@ backend_tests! {
         .unwrap();
         db.exec(
             "UPDATE clients SET last_hostname_update = ? WHERE ip_address IN ('192.168.1.2', '192.168.1.4')",
-            args![chrono::Utc::now() - chrono::Duration::hours(2)],
+            args![Timestamp::now() - SignedDuration::from_secs(2 * 3_600)],
         )
         .await;
 

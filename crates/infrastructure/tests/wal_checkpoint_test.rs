@@ -2,6 +2,7 @@ use ferrous_dns_application::ports::{WalCheckpointOutcome, WalCheckpointer};
 use ferrous_dns_domain::config::DatabaseConfig;
 use ferrous_dns_infrastructure::persistence::sqlite::SqliteWalCheckpointer;
 use ferrous_dns_infrastructure::persistence::Persistence;
+use jiff::Timestamp;
 use sqlx::sqlite::{SqliteConnectOptions, SqliteJournalMode, SqlitePoolOptions};
 use sqlx::{Connection, SqliteConnection, SqlitePool};
 use std::path::PathBuf;
@@ -14,7 +15,7 @@ impl TempDb {
         Self(std::env::temp_dir().join(format!(
             "ferrous-infra-wal-{tag}-{}-{}.db",
             std::process::id(),
-            chrono::Utc::now().timestamp_nanos_opt().unwrap()
+            Timestamp::now().as_nanosecond()
         )))
     }
 

@@ -7,14 +7,14 @@ use crate::persistence::shared::mappers::{
     FilterRuleRow, GroupMatchRow, ListAssignmentRow, ENABLED_LIST_SOURCE_COLUMNS,
     MANAGED_DOMAIN_RULE_COLUMNS, REGEX_FILTER_RULE_COLUMNS,
 };
-use crate::persistence::shared::{db_err, sql_ts};
+use crate::persistence::shared::{db_err, rfc3339, sql_ts};
 use async_trait::async_trait;
-use chrono::{DateTime, Utc};
 use ferrous_dns_application::ports::{
     AllowlistAssignment, BlockFilterRuleSource, ClientGroupAssignments, EnabledListSource,
     FilterRuleRecord, GroupMatch, ListAssignment, ListSourceKind, ListSyncStatusStore,
 };
 use ferrous_dns_domain::{DomainError, ListSyncStatus};
+use jiff::Timestamp;
 use sqlx::{AssertSqlSafe, SqlitePool};
 
 pub struct SqliteBlockFilterStore {
@@ -68,7 +68,7 @@ impl BlockFilterRuleSource for SqliteBlockFilterStore {
 
     async fn active_managed_domains(
         &self,
-        now: DateTime<Utc>,
+        now: Timestamp,
     ) -> Result<Vec<FilterRuleRecord>, DomainError> {
         let rows: Vec<FilterRuleRow> = sqlx::query_as(AssertSqlSafe(format!(
             "SELECT {MANAGED_DOMAIN_RULE_COLUMNS} FROM managed_domains
@@ -118,7 +118,7 @@ impl ListSyncStatusStore for SqliteBlockFilterStore {
         &self,
         kind: ListSourceKind,
         ids: &[i64],
-        at: DateTime<Utc>,
+        at: Timestamp,
     ) -> Result<(), DomainError> {
         if ids.is_empty() {
             return Ok(());
@@ -130,7 +130,7 @@ impl ListSyncStatusStore for SqliteBlockFilterStore {
             list_sources::tables(kind).sources
         );
 
-        let mut query = sqlx::query(AssertSqlSafe(sql)).bind(at.to_rfc3339());
+        let mut query = sqlx::query(AssertSqlSafe(sql)).bind(rfc3339(at));
         for id in ids {
             query = query.bind(id);
         }

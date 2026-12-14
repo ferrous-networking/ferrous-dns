@@ -1,6 +1,6 @@
 use async_trait::async_trait;
-use chrono::{DateTime, Utc};
 use ferrous_dns_domain::{DomainError, ListSyncStatus};
+use jiff::Timestamp;
 
 /// Which kind of list source a sync record belongs to.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -27,7 +27,7 @@ pub trait ListSyncStatusStore: Send + Sync {
         &self,
         kind: ListSourceKind,
         ids: &[i64],
-        at: DateTime<Utc>,
+        at: Timestamp,
     ) -> Result<(), DomainError>;
     /// Records how the last download went for each `(source id, status)`.
     async fn record_status(

@@ -10,6 +10,7 @@ use ferrous_dns_application::ports::{BlockFilterEnginePort, FilterDecision};
 use ferrous_dns_domain::BlockSource;
 use ferrous_dns_infrastructure::dns::BlockFilterEngine;
 use ferrous_dns_infrastructure::schedule::ScheduleStateStore;
+use jiff::Timestamp;
 use std::sync::Arc;
 
 const DEFAULT_GROUP_ID: i64 = 1;
@@ -37,7 +38,7 @@ backend_tests! {
                     name,
                     domain,
                     DEFAULT_GROUP_ID,
-                    expires_at.map(|at| at.parse::<chrono::DateTime<chrono::Utc>>().unwrap()),
+                    expires_at.map(|at| at.parse::<Timestamp>().unwrap()),
                 ],
             )
             .await;

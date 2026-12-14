@@ -11,6 +11,7 @@ use axum::{
 
 use ferrous_dns_application::use_cases::{session_handle, IssuedSession, LoginOutcome};
 use ferrous_dns_domain::{AuthSession, DomainError};
+use jiff::{civil, tz::TimeZone, Timestamp};
 use tracing::warn;
 
 use crate::{
@@ -430,11 +431,9 @@ fn unauthenticated_session(totp: bool, message: &str) -> SessionInfo {
 
 /// Seconds until `expires_at` (`%Y-%m-%d %H:%M:%S`, UTC); 0 once it has passed.
 fn seconds_left(expires_at: &str) -> i64 {
-    chrono::NaiveDateTime::parse_from_str(expires_at, "%Y-%m-%d %H:%M:%S")
-        .map(|expiry| {
-            (expiry - chrono::Utc::now().naive_utc())
-                .num_seconds()
-                .max(0)
-        })
+    civil::DateTime::strptime("%Y-%m-%d %H:%M:%S", expires_at)
+        .ok()
+        .and_then(|expiry| expiry.to_zoned_datetime(TimeZone::UTC).ok())
+        .map(|expiry| (expiry.timestamp().as_second() - Timestamp::now().as_second()).max(0))
         .unwrap_or(0)
 }

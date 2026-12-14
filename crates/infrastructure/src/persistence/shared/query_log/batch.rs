@@ -6,7 +6,7 @@ use super::buckets::minute_bucket;
 use super::entry::QueryLogEntry;
 use super::minute_rollup::MinuteRollup;
 use crate::persistence::shared::Bind;
-use chrono::{DateTime, Utc};
+use jiff::Timestamp;
 use std::future::Future;
 use std::time::Instant;
 use tracing::{debug, error, warn};
@@ -16,10 +16,7 @@ pub(crate) trait BatchWriter: Send + Sync + 'static {
     type Tx: BatchTx;
 
     /// Opens a flush whose rows are stamped `now`.
-    fn begin(
-        &self,
-        now: DateTime<Utc>,
-    ) -> impl Future<Output = Result<Self::Tx, sqlx::Error>> + Send;
+    fn begin(&self, now: Timestamp) -> impl Future<Output = Result<Self::Tx, sqlx::Error>> + Send;
 }
 
 /// A flush's open transaction, in a store's SQL.
@@ -58,7 +55,7 @@ pub(crate) async fn write_batch<W: BatchWriter>(writer: &W, batch: &[QueryLogEnt
     let start = Instant::now();
     // One clock read stamps the raw rows and picks the rollup bucket, so the two
     // can never disagree about which minute a row belongs to.
-    let now = Utc::now();
+    let now = Timestamp::now();
     let mut tx = match writer.begin(now).await {
         Ok(tx) => tx,
         Err(e) => {
@@ -97,7 +94,7 @@ pub(crate) async fn write_batch<W: BatchWriter>(writer: &W, batch: &[QueryLogEnt
         }
     }
 
-    for (sql, binds) in rollup.upserts(minute_bucket(now.timestamp())) {
+    for (sql, binds) in rollup.upserts(minute_bucket(now.as_second())) {
         if let Err(e) = tx.upsert(sql, &binds).await {
             // Dropping `tx` rolls the raw rows back too: better to lose a batch than
             // to leave dashboard counts disagreeing with the log.

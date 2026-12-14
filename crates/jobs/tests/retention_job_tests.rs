@@ -2,6 +2,7 @@ use ferrous_dns_application::ports::ClientRepository;
 use ferrous_dns_application::use_cases::CleanupOldClientsUseCase;
 use ferrous_dns_domain::Client;
 use ferrous_dns_jobs::RetentionJob;
+use jiff::{SignedDuration, Timestamp};
 use std::sync::Arc;
 use tokio::time::{sleep, Duration};
 
@@ -9,7 +10,7 @@ mod helpers;
 use helpers::{make_client, MockClientRepository};
 
 fn make_old_client(id: i64, ip: &str, days_old: i64) -> Client {
-    let old = (chrono::Utc::now() - chrono::Duration::days(days_old)).to_rfc3339();
+    let old = (Timestamp::now() - SignedDuration::from_secs(days_old * 86_400)).to_string();
     Client {
         first_seen: Some(old.clone()),
         last_seen: Some(old),

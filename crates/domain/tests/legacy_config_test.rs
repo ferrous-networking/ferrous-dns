@@ -439,7 +439,7 @@ fn a_value_older_releases_failed_or_panicked_on_still_fails_to_load() {
             "",
             "database.wal_checkpoint_interval_secs",
         ),
-        // chrono cannot add these to now: older releases panicked at login.
+        // Past the pre-jiff storage layer's range: older releases panicked at login.
         (
             "",
             "[auth]\nsession_ttl_hours = 4294967295",

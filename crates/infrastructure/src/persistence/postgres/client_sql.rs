@@ -1,9 +1,8 @@
 //! The `clients` SQL that the client and group repositories share.
 
 use crate::persistence::shared::mappers;
-use chrono::{DateTime, Utc};
 
-pub(crate) type ClientRow = mappers::ClientRow<DateTime<Utc>>;
+pub(crate) type ClientRow = mappers::ClientRow<jiff_sqlx::Timestamp>;
 
 macro_rules! client_select {
     ($($tail:tt)*) => {

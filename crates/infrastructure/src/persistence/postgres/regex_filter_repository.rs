@@ -2,14 +2,15 @@ use crate::persistence::shared::db_err;
 use crate::persistence::shared::mappers::{self, row_to_regex_filter, REGEX_FILTER_COLUMNS};
 use crate::persistence::shared::write_errors;
 use async_trait::async_trait;
-use chrono::{DateTime, Utc};
 use fancy_regex::Regex;
 use ferrous_dns_application::ports::{RegexFilterRepository, RegexFilterUpdate};
 use ferrous_dns_domain::{DomainAction, DomainError, RegexFilter};
+use jiff::Timestamp;
+use jiff_sqlx::ToSqlx;
 use sqlx::{AssertSqlSafe, PgPool};
 use tracing::instrument;
 
-type RegexFilterRow = mappers::RegexFilterRow<DateTime<Utc>>;
+type RegexFilterRow = mappers::RegexFilterRow<jiff_sqlx::Timestamp>;
 
 pub struct PostgresRegexFilterRepository {
     pool: PgPool,
@@ -41,7 +42,7 @@ impl RegexFilterRepository for PostgresRegexFilterRepository {
     ) -> Result<RegexFilter, DomainError> {
         Self::validate_regex_syntax(&pattern)?;
 
-        let now = Utc::now();
+        let now = Timestamp::now();
 
         let row = sqlx::query_as::<_, RegexFilterRow>(
             AssertSqlSafe(format!("INSERT INTO regex_filters (name, pattern, action, group_id, comment, enabled, created_at, updated_at)
@@ -54,8 +55,8 @@ impl RegexFilterRepository for PostgresRegexFilterRepository {
         .bind(group_id)
         .bind(&comment)
         .bind(enabled)
-        .bind(now)
-        .bind(now)
+        .bind(now.to_sqlx())
+        .bind(now.to_sqlx())
         .fetch_one(&self.pool)
         .await
         .map_err(write_errors::regex_filter("Failed to create regex filter", Some(&name), Some(group_id)))?;
@@ -125,7 +126,7 @@ impl RegexFilterRepository for PostgresRegexFilterRepository {
         .bind(replace_comment)
         .bind(&comment)
         .bind(enabled)
-        .bind(Utc::now())
+        .bind(Timestamp::now().to_sqlx())
         .bind(id)
         .fetch_optional(&self.pool)
         .await

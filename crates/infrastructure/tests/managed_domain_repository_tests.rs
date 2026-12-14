@@ -3,6 +3,7 @@
 mod backend;
 
 use backend::TestDb;
+use jiff::{civil::DateTime, tz::TimeZone, SignedDuration, Timestamp};
 
 use ferrous_dns_application::ports::{
     BulkManagedDomain, CreateManyOutcome, ManagedDomainRepository, ManagedDomainUpdate,
@@ -134,7 +135,7 @@ backend_tests! {
 
     async fn test_create_with_expiry_stores_expires_at(db: TestDb) {
         let repo = db.stores().managed_domain;
-        let before = chrono::Utc::now() + chrono::Duration::minutes(59);
+        let before = Timestamp::now() + SignedDuration::from_secs(59 * 60);
 
         let domain = repo
             .create(NewManagedDomain {
@@ -145,11 +146,13 @@ backend_tests! {
             .unwrap();
 
         let expires_at = domain.expires_at.clone().expect("expiry stored");
-        let parsed = chrono::NaiveDateTime::parse_from_str(&expires_at, "%Y-%m-%d %H:%M:%S")
+        let parsed = DateTime::strptime("%Y-%m-%d %H:%M:%S", &expires_at)
             .unwrap()
-            .and_utc();
+            .to_zoned_datetime(TimeZone::UTC)
+            .unwrap()
+            .timestamp();
         assert!(parsed > before, "{expires_at} is not about an hour away");
-        assert!(parsed <= chrono::Utc::now() + chrono::Duration::minutes(61));
+        assert!(parsed <= Timestamp::now() + SignedDuration::from_secs(61 * 60));
 
         let fetched = repo.get_by_id(domain.id.unwrap()).await.unwrap().unwrap();
         assert_eq!(fetched.expires_at, Some(expires_at));

@@ -1,12 +1,12 @@
 //! The hourly rollup job against a live writer and a clock that steps backwards.
 
-use chrono::{Duration, Utc};
 use ferrous_dns_application::ports::QueryLogRollupRepository;
 use ferrous_dns_domain::config::DatabaseConfig;
 use ferrous_dns_infrastructure::persistence::sqlite::database::{
     create_query_log_pool, create_read_pool, create_write_pool,
 };
 use ferrous_dns_infrastructure::persistence::sqlite::query_log_repository::SqliteQueryLogRepository;
+use jiff::{SignedDuration, Timestamp};
 use sqlx::SqlitePool;
 
 #[path = "support/backend.rs"]
@@ -18,7 +18,7 @@ use backend::TestDb;
 const HOUR: i64 = 3_600;
 
 fn this_hour() -> i64 {
-    let now = Utc::now().timestamp();
+    let now = Timestamp::now().as_second();
     now - now.rem_euclid(HOUR)
 }
 
@@ -38,7 +38,7 @@ async fn insert_row_now(db: &TestDb, domain: &str) {
     db.exec(
         "INSERT INTO query_log (domain, record_type, client_ip, blocked, query_source, created_at)
          VALUES (?, 'A', '10.0.0.1', ?, 'client', ?)",
-        args![domain, false, Utc::now()],
+        args![domain, false, Timestamp::now()],
     )
     .await;
 }
@@ -52,8 +52,8 @@ async fn test_roll_up_waits_for_the_query_log_writer_instead_of_failing_busy() {
     let query_log = create_query_log_pool(&url, &cfg).await.unwrap();
     let read = create_read_pool(&url, &cfg).await.unwrap();
     // A client row an hour ago: the job's next hour is the one before `hour_since`.
-    let an_hour_ago = (Utc::now() - Duration::hours(1))
-        .format("%Y-%m-%d %H:%M:%S")
+    let an_hour_ago = (Timestamp::now() - SignedDuration::from_secs(3_600))
+        .strftime("%Y-%m-%d %H:%M:%S")
         .to_string();
     insert_client_row(&write, "a.example", &an_hour_ago).await;
     let repo = SqliteQueryLogRepository::new(

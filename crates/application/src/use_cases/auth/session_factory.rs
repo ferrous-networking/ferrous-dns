@@ -1,6 +1,11 @@
 use std::fmt::Write;
 use std::sync::Arc;
 
+use jiff::{
+    fmt::strtime::BrokenDownTime,
+    tz::{Offset, TimeZone},
+    SignedDuration, Timestamp,
+};
 use ring::rand::SecureRandom;
 use sha2::{Digest, Sha256};
 
@@ -9,6 +14,22 @@ use ferrous_dns_domain::{AuthConfig, AuthSession, DomainError, UserRole};
 
 /// UTC storage format of every auth timestamp; lexicographic order matches time order.
 pub(crate) const TIMESTAMP_FMT: &str = "%Y-%m-%d %H:%M:%S";
+
+/// `at` as a [`TIMESTAMP_FMT`] UTC string.
+pub(crate) fn format_timestamp(at: Timestamp) -> String {
+    at.to_zoned_datetime(TimeZone::UTC)
+        .strftime(TIMESTAMP_FMT)
+        .to_string()
+}
+
+/// A [`TIMESTAMP_FMT`] string as a [`Timestamp`]; `None` when unparseable.
+pub(crate) fn parse_timestamp(value: &str) -> Option<Timestamp> {
+    BrokenDownTime::parse(TIMESTAMP_FMT, value)
+        .ok()?
+        .to_datetime()
+        .ok()
+        .and_then(|dt| Offset::UTC.to_timestamp(dt).ok())
+}
 
 /// 256-bit CSPRNG value, hex-encoded; used for session ids, ceremony tokens and API keys.
 pub(crate) fn random_hex_256() -> Result<String, DomainError> {
@@ -60,7 +81,7 @@ impl std::fmt::Debug for IssuedSession {
 /// of panicking or writing a five-digit year.
 pub(crate) fn expires_in(ttl_secs: i64) -> Result<String, DomainError> {
     expiry_from_now(ttl_secs)
-        .map(|at| at.format(TIMESTAMP_FMT).to_string())
+        .map(format_timestamp)
         .ok_or_else(|| {
             DomainError::ConfigError(format!("an expiry {ttl_secs}s from now is out of range"))
         })
@@ -68,15 +89,19 @@ pub(crate) fn expires_in(ttl_secs: i64) -> Result<String, DomainError> {
 
 /// Whether a [`TIMESTAMP_FMT`] timestamp has passed; unparseable values count as expired.
 pub(crate) fn is_expired(expires_at: &str) -> bool {
-    chrono::NaiveDateTime::parse_from_str(expires_at, TIMESTAMP_FMT)
-        .map(|exp| chrono::Utc::now().naive_utc() > exp)
+    parse_timestamp(expires_at)
+        .map(|exp| Timestamp::now() > exp)
         .unwrap_or(true)
 }
 
 /// Whether a [`TIMESTAMP_FMT`] timestamp is at least `secs` old; unparseable values count as old.
 pub(crate) fn is_older_than(at: &str, secs: i64) -> bool {
-    chrono::NaiveDateTime::parse_from_str(at, TIMESTAMP_FMT)
-        .map(|at| chrono::Utc::now().naive_utc() - at >= chrono::TimeDelta::seconds(secs))
+    parse_timestamp(at)
+        .map(|at| {
+            Timestamp::now()
+                .checked_sub(SignedDuration::from_secs(secs))
+                .is_ok_and(|boundary| at <= boundary)
+        })
         .unwrap_or(true)
 }
 
@@ -93,7 +118,7 @@ pub(crate) fn build_session(
     config: &AuthConfig,
 ) -> Result<IssuedSession, DomainError> {
     let token = random_hex_256()?;
-    let created_at = chrono::Utc::now().format(TIMESTAMP_FMT).to_string();
+    let created_at = format_timestamp(Timestamp::now());
     let expires_at = expires_in(config.session_ttl_secs(remember_me))?;
 
     Ok(IssuedSession {

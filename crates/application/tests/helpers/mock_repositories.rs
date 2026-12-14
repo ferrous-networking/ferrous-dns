@@ -22,6 +22,35 @@ use tokio::sync::RwLock;
 /// The (domain, group) of every query a `MockDnsResolver` saw.
 type SeenGroups = Arc<std::sync::Mutex<Vec<(String, Option<i64>)>>>;
 
+/// RFC 3339 "now", the form the mocks store in `first_seen`/`last_seen`.
+fn now_rfc3339() -> String {
+    jiff::Timestamp::now().to_string()
+}
+
+/// RFC 3339 `secs` seconds before now, for active-since cutoffs.
+fn rfc3339_ago(secs: i64) -> String {
+    jiff::Timestamp::now()
+        .checked_sub(jiff::SignedDuration::from_secs(secs))
+        .unwrap()
+        .to_string()
+}
+
+/// RFC 3339 `millis` milliseconds before now, for sub-second cutoffs.
+fn rfc3339_ago_millis(millis: i64) -> String {
+    jiff::Timestamp::now()
+        .checked_sub(jiff::SignedDuration::from_millis(millis))
+        .unwrap()
+        .to_string()
+}
+
+/// "YYYY-MM-DD HH:MM:SS" UTC, the form the mocks store in `expires_at`.
+fn now_storage() -> String {
+    jiff::Timestamp::now()
+        .to_zoned_datetime(jiff::tz::TimeZone::UTC)
+        .strftime("%Y-%m-%d %H:%M:%S")
+        .to_string()
+}
+
 #[derive(Clone)]
 pub struct MockDnsResolver {
     responses: Arc<RwLock<HashMap<String, DnsResolution>>>,
@@ -447,7 +476,7 @@ impl MockClientRepository {
     }
 
     async fn filter_active_since(&self, days: u32) -> Vec<Client> {
-        let cutoff = (chrono::Utc::now() - chrono::Duration::days(days as i64)).to_rfc3339();
+        let cutoff = rfc3339_ago(i64::from(days) * 86_400);
         self.clients
             .read()
             .await
@@ -481,7 +510,7 @@ impl ClientRepository for MockClientRepository {
         let id = *next_id;
         *next_id += 1;
 
-        let now = chrono::Utc::now().to_rfc3339();
+        let now = now_rfc3339();
         let client = Client {
             id: Some(id),
             ip_address,
@@ -504,7 +533,7 @@ impl ClientRepository for MockClientRepository {
         let mut clients = self.clients.write().await;
 
         if let Some(client) = clients.values_mut().find(|c| c.ip_address == ip_address) {
-            client.last_seen = Some(chrono::Utc::now().to_rfc3339());
+            client.last_seen = Some(now_rfc3339());
             client.query_count += 1;
             return Ok(());
         }
@@ -513,7 +542,7 @@ impl ClientRepository for MockClientRepository {
         let id = *next_id;
         *next_id += 1;
 
-        let now = chrono::Utc::now().to_rfc3339();
+        let now = now_rfc3339();
         let client = Client {
             id: Some(id),
             ip_address,
@@ -537,7 +566,7 @@ impl ClientRepository for MockClientRepository {
 
         if let Some(client) = clients.values_mut().find(|c| c.ip_address == ip_address) {
             client.mac_address = Some(Arc::from(mac));
-            client.last_mac_update = Some(chrono::Utc::now().timestamp());
+            client.last_mac_update = Some(jiff::Timestamp::now().as_second());
             Ok(())
         } else {
             Err(DomainError::ClientNotFound(format!(
@@ -570,7 +599,7 @@ impl ClientRepository for MockClientRepository {
 
         if let Some(client) = clients.values_mut().find(|c| c.ip_address == ip_address) {
             client.hostname = Some(Arc::from(hostname));
-            client.last_hostname_update = Some(chrono::Utc::now().timestamp());
+            client.last_hostname_update = Some(jiff::Timestamp::now().as_second());
             Ok(())
         } else {
             Err(DomainError::ClientNotFound(format!(
@@ -616,8 +645,8 @@ impl ClientRepository for MockClientRepository {
         let with_mac = clients.values().filter(|c| c.mac_address.is_some()).count() as u64;
         let with_hostname = clients.values().filter(|c| c.hostname.is_some()).count() as u64;
 
-        let cutoff_24h = (chrono::Utc::now() - chrono::Duration::hours(24)).to_rfc3339();
-        let cutoff_7d = (chrono::Utc::now() - chrono::Duration::days(7)).to_rfc3339();
+        let cutoff_24h = rfc3339_ago(86_400);
+        let cutoff_7d = rfc3339_ago(7 * 86_400);
 
         let active_24h = clients
             .values()
@@ -650,9 +679,7 @@ impl ClientRepository for MockClientRepository {
 
     async fn count_active_since(&self, hours: f32) -> Result<u64, DomainError> {
         let clients = self.clients.read().await;
-        let cutoff = (chrono::Utc::now()
-            - chrono::Duration::milliseconds((hours * 3_600_000.0) as i64))
-        .to_rfc3339();
+        let cutoff = rfc3339_ago_millis((hours * 3_600_000.0) as i64);
 
         let count = clients
             .values()
@@ -669,7 +696,7 @@ impl ClientRepository for MockClientRepository {
 
     async fn delete_older_than(&self, days: u32) -> Result<u64, DomainError> {
         let mut clients = self.clients.write().await;
-        let cutoff = (chrono::Utc::now() - chrono::Duration::days(days as i64)).to_rfc3339();
+        let cutoff = rfc3339_ago(i64::from(days) * 86_400);
 
         let to_remove: Vec<i64> = clients
             .iter()
@@ -1313,8 +1340,11 @@ impl ManagedDomainRepository for MockManagedDomainRepository {
             created_at: Some("2026-01-01 00:00:00".to_string()),
             updated_at: Some("2026-01-01 00:00:00".to_string()),
             expires_at: expires_in.map(|d| {
-                (chrono::Utc::now() + chrono::Duration::from_std(d).unwrap())
-                    .format("%Y-%m-%d %H:%M:%S")
+                jiff::Timestamp::now()
+                    .checked_add(d)
+                    .unwrap()
+                    .to_zoned_datetime(jiff::tz::TimeZone::UTC)
+                    .strftime("%Y-%m-%d %H:%M:%S")
                     .to_string()
             }),
         };
@@ -1454,7 +1484,7 @@ impl ManagedDomainRepository for MockManagedDomainRepository {
     }
 
     async fn delete_expired(&self) -> Result<u64, DomainError> {
-        let now = chrono::Utc::now().format("%Y-%m-%d %H:%M:%S").to_string();
+        let now = now_storage();
         let mut domains = self.domains.write().await;
         let len_before = domains.len();
         domains.retain(|d| d.expires_at.as_deref().is_none_or(|at| at > now.as_str()));

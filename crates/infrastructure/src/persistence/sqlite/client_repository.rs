@@ -13,11 +13,11 @@ use crate::persistence::shared::mappers::row_to_client;
 use crate::persistence::shared::write_errors;
 use crate::persistence::sqlite::{ago, hours_ago_cutoff, sql_now};
 use async_trait::async_trait;
-use chrono::TimeDelta;
 use ferrous_dns_application::ports::ClientRepository;
 use ferrous_dns_domain::{
     config::DatabaseConfig, Client, ClientStats, DomainError, HostnameSource,
 };
+use jiff::SignedDuration;
 use sqlx::SqlitePool;
 use std::net::IpAddr;
 use tokio::sync::{mpsc, oneshot};
@@ -225,7 +225,8 @@ impl ClientRepository for SqliteClientRepository {
         limit: u32,
         offset: u32,
     ) -> Result<(Vec<Client>, u64), DomainError> {
-        let cutoff = active_days.map(|days| ago(TimeDelta::days(i64::from(days))));
+        let cutoff =
+            active_days.map(|days| ago(SignedDuration::from_secs(i64::from(days) * 86_400)));
         let (select, count) = match cutoff {
             Some(ref cutoff) => (
                 sqlx::query_as::<_, ClientRow>(CLIENT_SELECT_ACTIVE).bind(cutoff.clone()),
@@ -293,7 +294,7 @@ impl ClientRepository for SqliteClientRepository {
     #[instrument(skip(self))]
     async fn delete_older_than(&self, days: u32) -> Result<u64, DomainError> {
         let result = sqlx::query("DELETE FROM clients WHERE last_seen < ?")
-            .bind(ago(TimeDelta::days(i64::from(days))))
+            .bind(ago(SignedDuration::from_secs(i64::from(days) * 86_400)))
             .execute(&self.pool)
             .await
             .map_err(db_err("Failed to delete old clients"))?;

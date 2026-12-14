@@ -2,13 +2,14 @@ use crate::persistence::shared::db_err;
 use crate::persistence::shared::mappers::{self, row_to_blocked_service, BLOCKED_SERVICE_COLUMNS};
 use crate::persistence::shared::write_errors;
 use async_trait::async_trait;
-use chrono::{DateTime, Utc};
 use ferrous_dns_application::ports::BlockedServiceRepository;
 use ferrous_dns_domain::{BlockedService, DomainError};
+use jiff::Timestamp;
+use jiff_sqlx::ToSqlx;
 use sqlx::{AssertSqlSafe, PgPool};
 use tracing::instrument;
 
-type BlockedServiceRow = mappers::BlockedServiceRow<DateTime<Utc>>;
+type BlockedServiceRow = mappers::BlockedServiceRow<jiff_sqlx::Timestamp>;
 
 pub struct PostgresBlockedServiceRepository {
     pool: PgPool,
@@ -34,7 +35,7 @@ impl BlockedServiceRepository for PostgresBlockedServiceRepository {
         )))
         .bind(service_id)
         .bind(group_id)
-        .bind(Utc::now())
+        .bind(Timestamp::now().to_sqlx())
         .fetch_one(&self.pool)
         .await
         .map_err(write_errors::blocked_service(

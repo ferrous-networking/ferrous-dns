@@ -1,4 +1,4 @@
-use chrono::Datelike;
+use jiff::{tz::TimeZone, SignedDuration, Timestamp};
 use serde::{Deserialize, Serialize};
 
 /// Last year auth timestamps can store: they are compared as `%Y-…` strings in
@@ -55,12 +55,13 @@ impl AuthConfig {
     }
 }
 
-/// The instant `ttl_secs` from now, or `None` when chrono cannot represent it
+/// The instant `ttl_secs` from now, or `None` when jiff cannot represent it
 /// or it falls past [`MAX_STORED_EXPIRY_YEAR`].
-pub fn expiry_from_now(ttl_secs: i64) -> Option<chrono::DateTime<chrono::Utc>> {
-    chrono::TimeDelta::try_seconds(ttl_secs)
-        .and_then(|ttl| chrono::Utc::now().checked_add_signed(ttl))
-        .filter(|at| at.year() <= MAX_STORED_EXPIRY_YEAR)
+pub fn expiry_from_now(ttl_secs: i64) -> Option<Timestamp> {
+    Timestamp::now()
+        .checked_add(SignedDuration::from_secs(ttl_secs))
+        .ok()
+        .filter(|at| at.to_zoned_datetime(TimeZone::UTC).year() as i32 <= MAX_STORED_EXPIRY_YEAR)
 }
 
 /// WebAuthn relying-party configuration, `[auth.webauthn]`.

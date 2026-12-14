@@ -13,11 +13,12 @@ use crate::persistence::shared::db_err;
 use crate::persistence::shared::mappers::row_to_client;
 use crate::persistence::shared::write_errors;
 use async_trait::async_trait;
-use chrono::{TimeDelta, Utc};
 use ferrous_dns_application::ports::ClientRepository;
 use ferrous_dns_domain::{
     config::DatabaseConfig, Client, ClientStats, DomainError, HostnameSource,
 };
+use jiff::{SignedDuration, Timestamp};
+use jiff_sqlx::ToSqlx;
 use sqlx::PgPool;
 use std::net::IpAddr;
 use tokio::sync::{mpsc, oneshot};
@@ -53,7 +54,7 @@ impl PostgresClientRepository {
         while let Some(msg) = receiver.recv().await {
             match msg {
                 ClientMsg::IpSeen(ip) => {
-                    let timestamp = Utc::now();
+                    let timestamp = Timestamp::now();
 
                     if let Err(e) = sqlx::query(
                         "INSERT INTO clients (ip_address, first_seen, last_seen, query_count)
@@ -64,8 +65,8 @@ impl PostgresClientRepository {
                              updated_at = excluded.last_seen",
                     )
                     .bind(ip.to_string())
-                    .bind(timestamp)
-                    .bind(timestamp)
+                    .bind(timestamp.to_sqlx())
+                    .bind(timestamp.to_sqlx())
                     .execute(&pool)
                     .await
                     {
@@ -92,7 +93,7 @@ impl ClientRepository for PostgresClientRepository {
     #[instrument(skip(self))]
     async fn get_or_create(&self, ip_address: IpAddr) -> Result<Client, DomainError> {
         let ip_str = ip_address.to_string();
-        let now = Utc::now();
+        let now = Timestamp::now();
 
         sqlx::query(
             "INSERT INTO clients (ip_address, first_seen, last_seen, query_count)
@@ -100,8 +101,8 @@ impl ClientRepository for PostgresClientRepository {
              ON CONFLICT(ip_address) DO NOTHING",
         )
         .bind(&ip_str)
-        .bind(now)
-        .bind(now)
+        .bind(now.to_sqlx())
+        .bind(now.to_sqlx())
         .execute(&self.pool)
         .await
         .map_err(db_err("Failed to upsert client"))?;
@@ -123,12 +124,12 @@ impl ClientRepository for PostgresClientRepository {
 
     #[instrument(skip(self))]
     async fn update_mac_address(&self, ip_address: IpAddr, mac: String) -> Result<(), DomainError> {
-        let now = Utc::now();
+        let now = Timestamp::now();
 
         sqlx::query(UPDATE_MAC_SQL)
             .bind(&mac)
-            .bind(now)
-            .bind(now)
+            .bind(now.to_sqlx())
+            .bind(now.to_sqlx())
             .bind(ip_address.to_string())
             .execute(&self.pool)
             .await
@@ -153,13 +154,13 @@ impl ClientRepository for PostgresClientRepository {
             .map_err(db_err("Failed to begin transaction"))?;
 
         let mut updated_count = 0u64;
-        let now = Utc::now();
+        let now = Timestamp::now();
 
         for (ip_address, mac) in updates {
             let result = sqlx::query(UPDATE_MAC_SQL)
                 .bind(&mac)
-                .bind(now)
-                .bind(now)
+                .bind(now.to_sqlx())
+                .bind(now.to_sqlx())
                 .bind(ip_address.to_string())
                 .execute(&mut *tx)
                 .await
@@ -182,7 +183,7 @@ impl ClientRepository for PostgresClientRepository {
         hostname: String,
         source: HostnameSource,
     ) -> Result<(), DomainError> {
-        let now = Utc::now();
+        let now = Timestamp::now();
         let query = match source {
             HostnameSource::Manual => UPDATE_HOSTNAME,
             HostnameSource::Mdns => UPDATE_HOSTNAME_UNLESS_MANUAL,
@@ -192,11 +193,11 @@ impl ClientRepository for PostgresClientRepository {
         let mut update = sqlx::query(query)
             .bind(&hostname)
             .bind(source.as_str())
-            .bind(now)
-            .bind(now)
+            .bind(now.to_sqlx())
+            .bind(now.to_sqlx())
             .bind(ip_address.to_string());
         if source == HostnameSource::Ptr {
-            update = update.bind(before_now(MDNS_NAME_HOLDS_FOR));
+            update = update.bind(before_now(MDNS_NAME_HOLDS_FOR).to_sqlx());
         }
         update
             .execute(&self.pool)
@@ -225,11 +226,12 @@ impl ClientRepository for PostgresClientRepository {
         limit: u32,
         offset: u32,
     ) -> Result<(Vec<Client>, u64), DomainError> {
-        let cutoff = active_days.map(|days| before_now(TimeDelta::days(i64::from(days))));
+        let cutoff =
+            active_days.map(|days| before_now(SignedDuration::from_secs(i64::from(days) * 86_400)));
         let (select, count) = match cutoff {
             Some(cutoff) => (
-                sqlx::query_as::<_, ClientRow>(CLIENT_SELECT_ACTIVE).bind(cutoff),
-                sqlx::query_as::<_, (i64,)>(CLIENT_COUNT_ACTIVE).bind(cutoff),
+                sqlx::query_as::<_, ClientRow>(CLIENT_SELECT_ACTIVE).bind(cutoff.to_sqlx()),
+                sqlx::query_as::<_, (i64,)>(CLIENT_COUNT_ACTIVE).bind(cutoff.to_sqlx()),
             ),
             None => (
                 sqlx::query_as::<_, ClientRow>(CLIENT_SELECT_ALL),
@@ -264,8 +266,8 @@ impl ClientRepository for PostgresClientRepository {
                 COUNT(CASE WHEN hostname IS NOT NULL THEN 1 END) as with_hostname
              FROM clients",
         )
-        .bind(before_now(ACTIVE_DAY))
-        .bind(before_now(ACTIVE_WEEK))
+        .bind(before_now(ACTIVE_DAY).to_sqlx())
+        .bind(before_now(ACTIVE_WEEK).to_sqlx())
         .fetch_one(&self.pool)
         .await
         .map_err(db_err("Failed to fetch client stats"))?;
@@ -282,7 +284,7 @@ impl ClientRepository for PostgresClientRepository {
     #[instrument(skip(self))]
     async fn count_active_since(&self, hours: f32) -> Result<u64, DomainError> {
         let row = sqlx::query_as::<_, (i64,)>("SELECT COUNT(*) FROM clients WHERE last_seen >= $1")
-            .bind(hours_before_now(hours))
+            .bind(hours_before_now(hours).to_sqlx())
             .fetch_one(&self.pool)
             .await
             .map_err(db_err("Failed to count active clients"))?;
@@ -293,7 +295,7 @@ impl ClientRepository for PostgresClientRepository {
     #[instrument(skip(self))]
     async fn delete_older_than(&self, days: u32) -> Result<u64, DomainError> {
         let result = sqlx::query("DELETE FROM clients WHERE last_seen < $1")
-            .bind(before_now(TimeDelta::days(i64::from(days))))
+            .bind(before_now(SignedDuration::from_secs(i64::from(days) * 86_400)).to_sqlx())
             .execute(&self.pool)
             .await
             .map_err(db_err("Failed to delete old clients"))?;
@@ -304,8 +306,8 @@ impl ClientRepository for PostgresClientRepository {
     #[instrument(skip(self))]
     async fn get_needs_mac_update(&self, limit: u32) -> Result<Vec<Client>, DomainError> {
         let rows = sqlx::query_as::<_, ClientRow>(CLIENT_SELECT_NEEDS_MAC_UPDATE)
-            .bind(before_now(MAC_MAX_AGE))
-            .bind(before_now(MAC_SEEN_WITHIN))
+            .bind(before_now(MAC_MAX_AGE).to_sqlx())
+            .bind(before_now(MAC_SEEN_WITHIN).to_sqlx())
             .bind(i64::from(limit))
             .fetch_all(&self.pool)
             .await
@@ -317,9 +319,9 @@ impl ClientRepository for PostgresClientRepository {
     #[instrument(skip(self))]
     async fn get_needs_hostname_update(&self, limit: u32) -> Result<Vec<Client>, DomainError> {
         let rows = sqlx::query_as::<_, ClientRow>(CLIENT_SELECT_NEEDS_HOSTNAME_UPDATE)
-            .bind(before_now(HOSTNAME_MAX_AGE))
-            .bind(before_now(MDNS_NAME_HOLDS_FOR))
-            .bind(before_now(HOSTNAME_SEEN_WITHIN))
+            .bind(before_now(HOSTNAME_MAX_AGE).to_sqlx())
+            .bind(before_now(MDNS_NAME_HOLDS_FOR).to_sqlx())
+            .bind(before_now(HOSTNAME_SEEN_WITHIN).to_sqlx())
             .bind(i64::from(limit))
             .fetch_all(&self.pool)
             .await
@@ -357,7 +359,7 @@ impl ClientRepository for PostgresClientRepository {
              WHERE id = $3",
         )
         .bind(group_id)
-        .bind(Utc::now())
+        .bind(Timestamp::now().to_sqlx())
         .bind(client_id)
         .execute(&self.pool)
         .await
@@ -379,7 +381,7 @@ impl ClientRepository for PostgresClientRepository {
     async fn set_comment(&self, id: i64, comment: Option<String>) -> Result<(), DomainError> {
         let result = sqlx::query("UPDATE clients SET comment = $1, updated_at = $2 WHERE id = $3")
             .bind(&comment)
-            .bind(Utc::now())
+            .bind(Timestamp::now().to_sqlx())
             .bind(id)
             .execute(&self.pool)
             .await

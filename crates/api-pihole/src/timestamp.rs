@@ -1,14 +1,19 @@
-use chrono::{DateTime, NaiveDateTime};
+use jiff::{civil, tz::TimeZone, Timestamp};
+use std::str::FromStr;
 
 /// Parses an RFC 3339 timestamp, or a SQLite `YYYY-MM-DD HH:MM:SS[.fff]` one
 /// taken as UTC, into a Unix epoch.
 pub(crate) fn parse_unix_epoch(ts: &str) -> Option<i64> {
-    if let Ok(dt) = DateTime::parse_from_rfc3339(ts) {
-        return Some(dt.timestamp());
+    if let Ok(t) = Timestamp::from_str(ts) {
+        return Some(t.as_second());
     }
-    NaiveDateTime::parse_from_str(ts, "%Y-%m-%d %H:%M:%S%.f")
-        .ok()
-        .map(|dt| dt.and_utc().timestamp())
+    let dt = civil::DateTime::strptime("%Y-%m-%d %H:%M:%S%.f", ts).ok()?;
+    Some(
+        dt.to_zoned_datetime(TimeZone::UTC)
+            .ok()?
+            .timestamp()
+            .as_second(),
+    )
 }
 
 #[cfg(test)]

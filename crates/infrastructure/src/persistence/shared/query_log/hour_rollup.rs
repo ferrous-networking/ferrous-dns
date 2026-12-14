@@ -2,7 +2,7 @@
 //! reads and the compare-and-swap writes; the order and the coverage rules live here.
 
 use super::coverage::{first_open_hour, Coverage};
-use chrono::Utc;
+use jiff::Timestamp;
 
 /// The reads and writes of the hour-rollup job, in a store's SQL. Each write stores the
 /// next coverage only if the coverage is still `current`, in the same transaction as
@@ -42,7 +42,7 @@ pub(crate) async fn roll_up_hours(
     let mut stored = 0;
     for _ in 0..max_hours {
         let coverage = store.read_coverage().await?;
-        let open = first_open_hour(Utc::now().timestamp());
+        let open = first_open_hour(Timestamp::now().as_second());
         if coverage.holds_open_hours(open) {
             store
                 .give_back_hours(coverage, coverage.without_hours_from(open), open)

@@ -10,9 +10,12 @@ const TIMESTAMP_FMT: &str = "%Y-%m-%d %H:%M:%S";
 /// The token a cookie carries; the repo stores the session under its handle.
 const TOKEN: &str = "session-1";
 
-fn timestamp(offset: chrono::TimeDelta) -> String {
-    (chrono::Utc::now() + offset)
-        .format(TIMESTAMP_FMT)
+fn timestamp(offset: jiff::SignedDuration) -> String {
+    jiff::Timestamp::now()
+        .checked_add(offset)
+        .unwrap()
+        .to_zoned_datetime(jiff::tz::TimeZone::UTC)
+        .strftime(TIMESTAMP_FMT)
         .to_string()
 }
 
@@ -32,9 +35,9 @@ impl CountingSessionRepo {
                 ip_address: Arc::from("127.0.0.1"),
                 user_agent: Arc::from("test"),
                 remember_me: false,
-                created_at: timestamp(chrono::TimeDelta::hours(-1)),
+                created_at: timestamp(jiff::SignedDuration::from_hours(-1)),
                 last_seen_at,
-                expires_at: timestamp(chrono::TimeDelta::hours(1)),
+                expires_at: timestamp(jiff::SignedDuration::from_hours(1)),
             }),
             last_seen_writes: AtomicUsize::new(0),
         })
@@ -56,7 +59,7 @@ impl SessionRepository for CountingSessionRepo {
     }
     async fn update_last_seen(&self, _: &str) -> Result<(), DomainError> {
         self.last_seen_writes.fetch_add(1, Ordering::SeqCst);
-        self.session.write().await.last_seen_at = timestamp(chrono::TimeDelta::zero());
+        self.session.write().await.last_seen_at = timestamp(jiff::SignedDuration::ZERO);
         Ok(())
     }
     async fn delete(&self, _: &str) -> Result<(), DomainError> {
@@ -75,7 +78,8 @@ impl SessionRepository for CountingSessionRepo {
 
 #[tokio::test]
 async fn test_validate_session_refreshes_last_seen_once_per_minute_not_per_request() {
-    let repo = CountingSessionRepo::with_last_seen(timestamp(chrono::TimeDelta::minutes(-5)));
+    let repo =
+        CountingSessionRepo::with_last_seen(timestamp(jiff::SignedDuration::from_secs(-300)));
     let validate = ValidateSessionUseCase::new(repo.clone());
 
     validate.execute(TOKEN).await.unwrap();
@@ -101,7 +105,7 @@ async fn test_validate_session_refreshes_an_unparseable_last_seen() {
 
 #[tokio::test]
 async fn test_validate_session_refuses_the_stored_handle_as_a_token() {
-    let repo = CountingSessionRepo::with_last_seen(timestamp(chrono::TimeDelta::zero()));
+    let repo = CountingSessionRepo::with_last_seen(timestamp(jiff::SignedDuration::ZERO));
     let validate = ValidateSessionUseCase::new(repo);
 
     let handle = session_handle(TOKEN);

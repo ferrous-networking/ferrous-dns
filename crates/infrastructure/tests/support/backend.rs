@@ -9,11 +9,12 @@
 //! when its `TestDb` goes, whether the test passed or panicked.
 #![allow(dead_code)]
 
-use chrono::{DateTime, Utc};
 use ferrous_dns_domain::config::DatabaseConfig;
 use ferrous_dns_infrastructure::persistence::postgres::{self, numbered, PostgresPools};
 use ferrous_dns_infrastructure::persistence::sqlite::{self, SqlitePools};
 use ferrous_dns_infrastructure::persistence::Stores;
+use jiff::Timestamp;
+use jiff_sqlx::ToSqlx;
 use sqlx::postgres::{PgConnectOptions, PgPoolOptions};
 use sqlx::sqlite::SqlitePoolOptions;
 use sqlx::{AssertSqlSafe, ConnectOptions, Connection, PgPool, Row, SqlitePool};
@@ -33,8 +34,8 @@ pub enum Arg {
     OptText(Option<String>),
     Bool(bool),
     /// Bound as SQLite's `YYYY-MM-DD HH:MM:SS` text, or as a PostgreSQL `timestamptz`.
-    Time(DateTime<Utc>),
-    OptTime(Option<DateTime<Utc>>),
+    Time(Timestamp),
+    OptTime(Option<Timestamp>),
 }
 
 impl From<i64> for Arg {
@@ -67,13 +68,13 @@ impl From<bool> for Arg {
         Arg::Bool(v)
     }
 }
-impl From<DateTime<Utc>> for Arg {
-    fn from(v: DateTime<Utc>) -> Self {
+impl From<Timestamp> for Arg {
+    fn from(v: Timestamp) -> Self {
         Arg::Time(v)
     }
 }
-impl From<Option<DateTime<Utc>>> for Arg {
-    fn from(v: Option<DateTime<Utc>>) -> Self {
+impl From<Option<Timestamp>> for Arg {
+    fn from(v: Option<Timestamp>) -> Self {
         Arg::OptTime(v)
     }
 }
@@ -310,8 +311,9 @@ impl TestDb {
                 let row = q.fetch_optional(pool).await.expect(&sql)?;
                 row.try_get::<Option<String>, _>(0)
                     .or_else(|_| {
-                        row.try_get::<Option<DateTime<Utc>>, _>(0)
-                            .map(|t| t.map(|t| t.format("%Y-%m-%d %H:%M:%S").to_string()))
+                        row.try_get::<Option<jiff_sqlx::Timestamp>, _>(0).map(|t| {
+                            t.map(|t| t.to_jiff().strftime("%Y-%m-%d %H:%M:%S").to_string())
+                        })
                     })
                     .expect(&sql)
             }
@@ -507,8 +509,8 @@ fn bind_sqlite<'q>(
         Arg::Text(v) => q.bind(v),
         Arg::OptText(v) => q.bind(v),
         Arg::Bool(v) => q.bind(v),
-        Arg::Time(v) => q.bind(v.format("%Y-%m-%d %H:%M:%S").to_string()),
-        Arg::OptTime(v) => q.bind(v.map(|v| v.format("%Y-%m-%d %H:%M:%S").to_string())),
+        Arg::Time(v) => q.bind(v.strftime("%Y-%m-%d %H:%M:%S").to_string()),
+        Arg::OptTime(v) => q.bind(v.map(|v| v.strftime("%Y-%m-%d %H:%M:%S").to_string())),
     }
 }
 
@@ -522,8 +524,8 @@ fn bind_pg<'q>(
         Arg::Text(v) => q.bind(v),
         Arg::OptText(v) => q.bind(v),
         Arg::Bool(v) => q.bind(v),
-        Arg::Time(v) => q.bind(v),
-        Arg::OptTime(v) => q.bind(v),
+        Arg::Time(v) => q.bind(v.to_sqlx()),
+        Arg::OptTime(v) => q.bind(v.map(|v| v.to_sqlx())),
     }
 }
 

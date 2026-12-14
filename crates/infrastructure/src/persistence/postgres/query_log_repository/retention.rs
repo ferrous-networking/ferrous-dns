@@ -5,7 +5,8 @@ use super::super::whole_second;
 use super::rollup;
 use super::PostgresQueryLogRepository;
 use crate::persistence::shared::query_log::retention::{RetentionStore, RETENTION_BATCH_ROWS};
-use chrono::{DateTime, Utc};
+use jiff::Timestamp;
+use jiff_sqlx::ToSqlx;
 
 impl RetentionStore for PostgresQueryLogRepository {
     async fn prune_rollups_before(&self, cutoff_secs: i64) -> Result<(), sqlx::Error> {
@@ -18,7 +19,7 @@ impl RetentionStore for PostgresQueryLogRepository {
     /// backlog trusted the stale estimate and scanned the whole table to find
     /// nothing; PostgreSQL before 18 cannot skip the index's leading column.
     /// Autovacuum gives the space back to the table.
-    async fn delete_rows_before(&self, cutoff: DateTime<Utc>) -> Result<u64, sqlx::Error> {
+    async fn delete_rows_before(&self, cutoff: Timestamp) -> Result<u64, sqlx::Error> {
         sqlx::query(
             "DELETE FROM query_log WHERE id IN (
                  WITH RECURSIVE sources(source) AS (
@@ -36,7 +37,7 @@ impl RetentionStore for PostgresQueryLogRepository {
                  ) batch
                  LIMIT $2)",
         )
-        .bind(whole_second(cutoff))
+        .bind(whole_second(cutoff).to_sqlx())
         .bind(RETENTION_BATCH_ROWS)
         .execute(&self.write_pool)
         .await

@@ -12,7 +12,7 @@ mod helpers;
 use helpers::MockClientRepository;
 
 fn make_client(id: i64, ip: &str) -> Client {
-    let now = chrono::Utc::now().to_rfc3339();
+    let now = jiff::Timestamp::now().to_string();
     Client {
         id: Some(id),
         ip_address: ip.parse().unwrap(),

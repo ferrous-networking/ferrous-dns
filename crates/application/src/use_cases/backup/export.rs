@@ -1,7 +1,7 @@
 use std::sync::Arc;
 
-use chrono::Utc;
 use ferrous_dns_domain::{Config, DomainError};
+use jiff::Timestamp;
 use tokio::sync::RwLock;
 use tracing::{info, instrument};
 
@@ -82,7 +82,7 @@ impl ExportConfigUseCase {
         let snapshot = BackupSnapshot {
             version: SNAPSHOT_FORMAT_VERSION.to_string(),
             ferrous_version: FERROUS_VERSION.to_string(),
-            exported_at: Utc::now().to_rfc3339(),
+            exported_at: Timestamp::now().to_string(),
             config: snapshot_config,
             data: SnapshotData {
                 groups: group_snapshots,

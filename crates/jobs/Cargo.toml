@@ -10,10 +10,9 @@ ferrous-dns-application.workspace = true
 ferrous-dns-domain.workspace = true
 tokio.workspace = true
 tracing.workspace = true
-chrono.workspace = true
+jiff.workspace = true
 
 [dev-dependencies]
 async-trait.workspace = true
-chrono-tz = "0.10"
 parking_lot = "0.13"
 tokio = { workspace = true, features = ["test-util"] }
