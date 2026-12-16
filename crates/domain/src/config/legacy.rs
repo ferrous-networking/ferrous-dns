@@ -418,8 +418,8 @@ fn drop_invalid_entries(
 }
 
 /// The last instant the pre-jiff storage layer (chrono) could represent:
-/// 262143-12-31T23:59:59 UTC, in seconds since the Unix epoch.
-const LEGACY_MAX_EPOCH_SECS: i64 = 8_210_298_412_799;
+/// 262142-12-31T23:59:59 UTC, in seconds since the Unix epoch.
+const LEGACY_MAX_EPOCH_SECS: i64 = 8_210_266_876_799;
 
 /// Whether the pre-jiff storage layer could add `secs` to now at all; jiff's
 /// own range stops at year 9999, so the historical bound needs raw-second

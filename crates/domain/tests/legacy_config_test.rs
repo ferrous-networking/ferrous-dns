@@ -450,6 +450,13 @@ fn a_value_older_releases_failed_or_panicked_on_still_fails_to_load() {
             "[auth]\nmfa_challenge_ttl_secs = 9223372036854775807",
             "auth.mfa_challenge_ttl_secs",
         ),
+        // Within a year of the pre-jiff bound: a legacy bound one year late
+        // would default it, and validate would never refuse it.
+        (
+            "",
+            "[auth]\nsession_ttl_hours = 2280135000",
+            "auth.session_ttl_hours",
+        ),
     ] {
         let message = load_error(&load_sections(database_lines, tables));
         assert!(message.contains(key), "{key}: {message}");
