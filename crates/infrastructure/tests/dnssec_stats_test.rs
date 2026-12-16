@@ -3,6 +3,7 @@
 
 use ferrous_dns_application::ports::PageAt;
 use ferrous_dns_domain::{DnssecStatus, DnssecStatusFilter, QueryLogFilter};
+use jiff::Timestamp;
 
 #[path = "support/backend.rs"]
 #[macro_use]
@@ -14,7 +15,7 @@ async fn insert(db: &TestDb, dnssec_status: Option<&str>, query_source: &str) {
     db.exec(
         "INSERT INTO query_log (domain, record_type, client_ip, response_time_ms, dnssec_status, query_source, created_at)
          VALUES ('example.com', 'A', '192.168.1.1', 100, ?, ?, ?)",
-        args![dnssec_status, query_source, chrono::Utc::now()],
+        args![dnssec_status, query_source, Timestamp::now()],
     )
     .await;
 

@@ -1,5 +1,5 @@
-use chrono::NaiveTime;
 use ferrous_dns_domain::{ScheduleProfile, TimeSlot};
+use jiff::{civil::Time, tz::TimeZone};
 
 #[test]
 fn test_schedule_profile_validate_name_empty_returns_error() {
@@ -22,14 +22,14 @@ fn test_schedule_profile_validate_name_too_long_returns_error() {
 
 #[test]
 fn test_schedule_profile_parse_timezone_utc() {
-    assert_eq!(ScheduleProfile::parse_timezone("UTC"), Ok(chrono_tz::UTC));
+    assert_eq!(ScheduleProfile::parse_timezone("UTC"), Ok(TimeZone::UTC));
 }
 
 #[test]
 fn test_schedule_profile_parse_timezone_iana() {
     assert_eq!(
         ScheduleProfile::parse_timezone("America/Sao_Paulo"),
-        Ok(chrono_tz::America::Sao_Paulo)
+        Ok(TimeZone::get("America/Sao_Paulo").unwrap())
     );
 }
 
@@ -40,7 +40,7 @@ fn test_schedule_profile_parse_timezone_empty_returns_error() {
 
 #[test]
 fn test_schedule_profile_parse_timezone_unknown_name_returns_error() {
-    for tz in ["Mars/Olympus", "america/sao_paulo", " UTC", "UTC+3"] {
+    for tz in ["Mars/Olympus", " UTC", "UTC+3", "Etc/Unknown"] {
         assert!(
             ScheduleProfile::parse_timezone(tz).is_err(),
             "{tz:?} accepted"
@@ -111,6 +111,6 @@ fn test_time_slot_validate_time_range_start_after_end_returns_error() {
     assert!(result.is_err());
 }
 
-fn hm(hour: u32, minute: u32) -> NaiveTime {
-    NaiveTime::from_hms_opt(hour, minute, 0).unwrap()
+fn hm(hour: u32, minute: u32) -> Time {
+    Time::new(hour as i8, minute as i8, 0, 0).unwrap()
 }

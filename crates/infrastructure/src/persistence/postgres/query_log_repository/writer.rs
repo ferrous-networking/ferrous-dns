@@ -2,7 +2,8 @@ use super::super::{bind_all, numbered, pg_text, whole_second};
 use crate::persistence::shared::query_log::batch::{BatchTx, BatchWriter};
 use crate::persistence::shared::query_log::entry::QueryLogEntry;
 use crate::persistence::shared::Bind;
-use chrono::{DateTime, Utc};
+use jiff::Timestamp;
+use jiff_sqlx::ToSqlx;
 use sqlx::{Acquire, AssertSqlSafe, PgPool, Postgres, Transaction};
 use std::borrow::Cow;
 
@@ -34,7 +35,7 @@ pub(super) struct PostgresBatchWriter {
 /// One flush's transaction and the time its rows are stamped with.
 pub(super) struct PostgresBatch {
     tx: Transaction<'static, Postgres>,
-    created_at: DateTime<Utc>,
+    created_at: Timestamp,
 }
 
 /// The batch as one array per column.
@@ -96,7 +97,7 @@ impl BatchWriter for PostgresBatchWriter {
 
     /// Rows are stamped to the whole second, as SQLite stores them, so a row sits in
     /// the same minute on either backend.
-    async fn begin(&self, now: DateTime<Utc>) -> Result<PostgresBatch, sqlx::Error> {
+    async fn begin(&self, now: Timestamp) -> Result<PostgresBatch, sqlx::Error> {
         Ok(PostgresBatch {
             tx: self.pool.begin().await?,
             created_at: whole_second(now),
@@ -134,7 +135,7 @@ impl BatchTx for PostgresBatch {
             .bind(&c.coalesced)
             .bind(&c.cookie)
             .bind(&c.doh_client_id)
-            .bind(self.created_at)
+            .bind(self.created_at.to_sqlx())
             .execute(&mut *savepoint)
             .await;
         match inserted {

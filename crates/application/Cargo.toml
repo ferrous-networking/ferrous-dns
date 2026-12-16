@@ -21,10 +21,9 @@ rustc-hash.workspace = true
 bytes.workspace = true
 ring.workspace = true
 sha2.workspace = true
-chrono.workspace = true
-chrono-tz = "0.10"
+jiff.workspace = true
 subtle = "2"
 
 [dev-dependencies]
-chrono = "0.4"
+jiff.workspace = true
 tokio = { workspace = true, features = ["test-util"] }

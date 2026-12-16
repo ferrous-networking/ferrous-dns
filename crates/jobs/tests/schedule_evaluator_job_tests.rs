@@ -1,9 +1,8 @@
 use async_trait::async_trait;
-use chrono::{NaiveTime, Timelike, Utc};
-use chrono_tz::Tz;
 use ferrous_dns_application::ports::{ScheduleProfileRepository, ScheduleStatePort};
 use ferrous_dns_domain::{DomainError, GroupOverride, ScheduleAction, ScheduleProfile, TimeSlot};
 use ferrous_dns_jobs::ScheduleEvaluatorJob;
+use jiff::{civil::Time, tz::TimeZone, Timestamp};
 use parking_lot::Mutex;
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
@@ -25,7 +24,7 @@ impl ScheduleProfileRepository for MockScheduleRepo {
     async fn create(
         &self,
         _name: String,
-        _timezone: Tz,
+        _timezone: TimeZone,
         _comment: Option<String>,
     ) -> Result<ScheduleProfile, DomainError> {
         unimplemented!()
@@ -46,7 +45,7 @@ impl ScheduleProfileRepository for MockScheduleRepo {
         &self,
         _id: i64,
         _name: Option<String>,
-        _timezone: Option<Tz>,
+        _timezone: Option<TimeZone>,
         _comment: Option<String>,
     ) -> Result<ScheduleProfile, DomainError> {
         unimplemented!()
@@ -64,8 +63,8 @@ impl ScheduleProfileRepository for MockScheduleRepo {
         &self,
         _profile_id: i64,
         _days: u8,
-        _start_time: NaiveTime,
-        _end_time: NaiveTime,
+        _start_time: Time,
+        _end_time: Time,
         _action: ScheduleAction,
     ) -> Result<TimeSlot, DomainError> {
         unimplemented!()
@@ -121,7 +120,7 @@ impl ScheduleStatePort for MockScheduleState {
     fn sweep_expired(&self) {}
 }
 
-fn profile(timezone: Tz) -> ScheduleProfile {
+fn profile(timezone: TimeZone) -> ScheduleProfile {
     ScheduleProfile {
         id: Some(PROFILE_ID),
         name: Arc::from("Bedtime"),
@@ -135,10 +134,10 @@ fn profile(timezone: Tz) -> ScheduleProfile {
 /// A BlockAll slot covering every day from 00:00 to 23:59, in a timezone whose local time
 /// is currently far from 23:59 (the one minute such a slot cannot cover).
 fn always_blocking_repo() -> MockScheduleRepo {
-    let timezone = if Utc::now().hour() < 12 {
-        chrono_tz::UTC
+    let timezone = if Timestamp::now().to_zoned_datetime(TimeZone::UTC).hour() < 12 {
+        TimeZone::UTC
     } else {
-        chrono_tz::Etc::GMTPlus6
+        TimeZone::get("Etc/GMT+6").expect("Etc/GMT+6 is a valid IANA zone")
     };
     let slot = TimeSlot {
         id: Some(1),

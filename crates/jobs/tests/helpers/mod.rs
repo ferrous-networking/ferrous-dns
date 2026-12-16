@@ -1,6 +1,7 @@
 use async_trait::async_trait;
 use ferrous_dns_application::ports::ClientRepository;
 use ferrous_dns_domain::{Client, ClientStats, DomainError, HostnameSource};
+use jiff::{SignedDuration, Timestamp};
 use std::collections::HashMap;
 use std::net::IpAddr;
 use std::sync::Arc;
@@ -39,7 +40,7 @@ impl MockClientRepository {
 }
 
 pub fn make_client(id: i64, ip: &str) -> Client {
-    let now = chrono::Utc::now().to_rfc3339();
+    let now = Timestamp::now().to_string();
     Client {
         id: Some(id),
         ip_address: ip.parse().unwrap(),
@@ -72,7 +73,7 @@ impl ClientRepository for MockClientRepository {
     async fn update_last_seen(&self, ip_address: IpAddr) -> Result<(), DomainError> {
         let mut clients = self.clients.write().await;
         if let Some(c) = clients.values_mut().find(|c| c.ip_address == ip_address) {
-            c.last_seen = Some(chrono::Utc::now().to_rfc3339());
+            c.last_seen = Some(Timestamp::now().to_string());
             c.query_count += 1;
         }
         Ok(())
@@ -85,7 +86,7 @@ impl ClientRepository for MockClientRepository {
             .find(|c| c.ip_address == ip_address)
             .ok_or_else(|| DomainError::ClientNotFound(format!("Client {ip_address} not found")))?;
         c.mac_address = Some(Arc::from(mac));
-        c.last_mac_update = Some(chrono::Utc::now().timestamp());
+        c.last_mac_update = Some(Timestamp::now().as_second());
         Ok(())
     }
 
@@ -114,7 +115,7 @@ impl ClientRepository for MockClientRepository {
             .find(|c| c.ip_address == ip_address)
             .ok_or_else(|| DomainError::ClientNotFound(format!("Client {ip_address} not found")))?;
         c.hostname = Some(Arc::from(hostname));
-        c.last_hostname_update = Some(chrono::Utc::now().timestamp());
+        c.last_hostname_update = Some(Timestamp::now().as_second());
         Ok(())
     }
 
@@ -155,7 +156,8 @@ impl ClientRepository for MockClientRepository {
 
     async fn delete_older_than(&self, days: u32) -> Result<u64, DomainError> {
         let mut clients = self.clients.write().await;
-        let cutoff = (chrono::Utc::now() - chrono::Duration::days(days as i64)).to_rfc3339();
+        let cutoff =
+            (Timestamp::now() - SignedDuration::from_secs(i64::from(days) * 86_400)).to_string();
         let before = clients.len();
         clients.retain(|_, c| {
             c.last_seen

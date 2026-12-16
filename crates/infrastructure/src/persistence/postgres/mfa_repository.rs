@@ -4,7 +4,8 @@ use crate::persistence::shared::mappers::{
 };
 
 use async_trait::async_trait;
-use chrono::{DateTime, Utc};
+use jiff::Timestamp;
+use jiff_sqlx::ToSqlx;
 use sqlx::{AssertSqlSafe, PgPool};
 use tracing::{instrument, warn};
 
@@ -25,10 +26,10 @@ impl PostgresMfaRepository {
     }
 }
 
-type MfaRow = mappers::UserMfaRow<DateTime<Utc>>;
-type RecoveryRow = mappers::RecoveryCodeRow<DateTime<Utc>>;
-type ChallengeRow = mappers::ChallengeRow<DateTime<Utc>>;
-type CredentialRow = mappers::CredentialRow<DateTime<Utc>>;
+type MfaRow = mappers::UserMfaRow<jiff_sqlx::Timestamp>;
+type RecoveryRow = mappers::RecoveryCodeRow<jiff_sqlx::Timestamp>;
+type ChallengeRow = mappers::ChallengeRow<jiff_sqlx::Timestamp>;
+type CredentialRow = mappers::CredentialRow<jiff_sqlx::Timestamp>;
 
 #[async_trait]
 impl MfaRepository for PostgresMfaRepository {
@@ -69,7 +70,7 @@ impl MfaRepository for PostgresMfaRepository {
         sqlx::query(
             "UPDATE user_mfa SET totp_enabled = TRUE, confirmed_at = $1 WHERE username = $2",
         )
-        .bind(Utc::now())
+        .bind(Timestamp::now().to_sqlx())
         .bind(username)
         .execute(&self.pool)
         .await
@@ -170,7 +171,7 @@ impl MfaRepository for PostgresMfaRepository {
         let result = sqlx::query(
             "UPDATE mfa_recovery_codes SET used_at = $1 WHERE id = $2 AND used_at IS NULL",
         )
-        .bind(Utc::now())
+        .bind(Timestamp::now().to_sqlx())
         .bind(id)
         .execute(&self.pool)
         .await
@@ -192,7 +193,7 @@ impl MfaRepository for PostgresMfaRepository {
         .bind(challenge.remember_me)
         .bind(challenge.kind.as_str())
         .bind(challenge.state.as_deref())
-        .bind(parse_input_ts(&challenge.expires_at)?)
+        .bind(parse_input_ts(&challenge.expires_at)?.to_sqlx())
         .execute(&self.pool)
         .await
         .map_err(db_err("create mfa challenge"))?;
@@ -230,7 +231,7 @@ impl MfaRepository for PostgresMfaRepository {
     #[instrument(skip(self))]
     async fn delete_expired_challenges(&self) -> Result<u64, DomainError> {
         let result = sqlx::query("DELETE FROM mfa_challenges WHERE expires_at < $1")
-            .bind(Utc::now())
+            .bind(Timestamp::now().to_sqlx())
             .execute(&self.pool)
             .await
             .map_err(db_err("delete expired challenges"))?;
@@ -301,7 +302,7 @@ impl MfaRepository for PostgresMfaRepository {
         )
         .bind(sign_count)
         .bind(passkey_json)
-        .bind(Utc::now())
+        .bind(Timestamp::now().to_sqlx())
         .bind(credential_id)
         .execute(&self.pool)
         .await
@@ -351,7 +352,7 @@ impl PendingChallengeCounter for PostgresMfaRepository {
         let count: i64 = sqlx::query_scalar(
             "SELECT COUNT(*) FROM mfa_challenges WHERE username = '' AND expires_at >= $1",
         )
-        .bind(Utc::now())
+        .bind(Timestamp::now().to_sqlx())
         .fetch_one(&self.pool)
         .await
         .map_err(db_err("count pending challenges"))?;

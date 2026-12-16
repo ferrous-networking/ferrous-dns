@@ -1,14 +1,13 @@
 use async_trait::async_trait;
-use chrono::NaiveTime;
-use chrono_tz::Tz;
 use ferrous_dns_domain::{DomainError, ScheduleAction, ScheduleProfile, TimeSlot};
+use jiff::{civil::Time, tz::TimeZone};
 
 #[async_trait]
 pub trait ScheduleProfileRepository: Send + Sync {
     async fn create(
         &self,
         name: String,
-        timezone: Tz,
+        timezone: TimeZone,
         comment: Option<String>,
     ) -> Result<ScheduleProfile, DomainError>;
 
@@ -20,7 +19,7 @@ pub trait ScheduleProfileRepository: Send + Sync {
         &self,
         id: i64,
         name: Option<String>,
-        timezone: Option<Tz>,
+        timezone: Option<TimeZone>,
         comment: Option<String>,
     ) -> Result<ScheduleProfile, DomainError>;
 
@@ -32,8 +31,8 @@ pub trait ScheduleProfileRepository: Send + Sync {
         &self,
         profile_id: i64,
         days: u8,
-        start_time: NaiveTime,
-        end_time: NaiveTime,
+        start_time: Time,
+        end_time: Time,
         action: ScheduleAction,
     ) -> Result<TimeSlot, DomainError>;
 

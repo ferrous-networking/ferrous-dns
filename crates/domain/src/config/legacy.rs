@@ -16,7 +16,7 @@
 use std::fmt::Display;
 use std::str::FromStr;
 
-use chrono::{TimeDelta, Utc};
+use jiff::Timestamp;
 use toml::{Table, Value};
 use tracing::warn;
 
@@ -216,7 +216,7 @@ pub(super) fn normalize_values(config: &mut Config) {
 
     let (auth, default_auth) = (&mut config.auth, &defaults.auth);
     // A lifetime past year 9999 made older releases store an expiry that the
-    // hourly cleanup deleted; one chrono cannot add panicked at login instead.
+    // hourly cleanup deleted; one jiff cannot add panicked at login instead.
     let unusable_ttl = |secs: i64| secs <= 0 || (expiry_from_now(secs).is_none() && addable(secs));
     default_if(
         "auth.session_ttl_hours",
@@ -417,11 +417,19 @@ fn drop_invalid_entries(
     });
 }
 
-/// Whether chrono can add `secs` to now at all.
+/// The last instant the pre-jiff storage layer (chrono) could represent:
+/// 262142-12-31T23:59:59 UTC, in seconds since the Unix epoch.
+const LEGACY_MAX_EPOCH_SECS: i64 = 8_210_266_876_799;
+
+/// Whether the pre-jiff storage layer could add `secs` to now at all; jiff's
+/// own range stops at year 9999, so the historical bound needs raw-second
+/// arithmetic — a TTL representable in jiff but past the legacy bound still
+/// gets the historical treatment (stored, then deleted by cleanup).
 fn addable(secs: i64) -> bool {
-    TimeDelta::try_seconds(secs)
-        .and_then(|ttl| Utc::now().checked_add_signed(ttl))
-        .is_some()
+    Timestamp::now()
+        .as_second()
+        .checked_add(secs)
+        .is_some_and(|at| at <= LEGACY_MAX_EPOCH_SECS)
 }
 
 /// Sets `value` to `default`, with a warning, when `invalid` holds for it.

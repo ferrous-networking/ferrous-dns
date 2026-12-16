@@ -264,7 +264,7 @@ fn values_whose_derived_duration_overflows_are_rejected_naming_the_key() {
 #[test]
 fn long_but_representable_durations_are_accepted() {
     let mut config = valid_config();
-    // About 114 and 2,700 years: absurd, but chrono can add them to now.
+    // About 114 and 2,700 years: absurd, but jiff can add them to now.
     config.auth.session_ttl_hours = 1_000_000;
     config.auth.remember_me_days = 1_000_000;
     config.auth.mfa_challenge_ttl_secs = 86_400 * 365 * 1_000;
@@ -276,7 +276,7 @@ fn long_but_representable_durations_are_accepted() {
 /// `+10000-…`, sorts before today, and cleanup would delete it as expired.
 #[test]
 fn expiries_past_year_9999_are_rejected_naming_the_key() {
-    // About 8,200 years: representable by chrono, but not as a four-digit year.
+    // About 8,200 years: representable by jiff, but not as a four-digit year.
     let cases: [(&str, BreakConfig); 2] = [
         ("auth.remember_me_days", |c| {
             c.auth.remember_me_days = 3_000_000

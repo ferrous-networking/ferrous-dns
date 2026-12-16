@@ -2,12 +2,12 @@ use axum::extract::{Query, State};
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use axum::Json;
-use chrono::Utc;
 use ferrous_dns_application::ports::{PageAt, PagedQueryResult};
 use ferrous_dns_application::use_cases::PagedQueryInput;
 use ferrous_dns_domain::{
     DnssecStatus, DnssecStatusFilter, DomainError, RecordType, ReplyFilter, ReplyKind,
 };
+use jiff::Timestamp;
 use serde::Deserialize;
 
 use crate::{
@@ -230,7 +230,7 @@ async fn select_upstream(
 
 /// Hours from the Unix time `from` until now.
 fn hours_since(from: f64) -> f32 {
-    let hours = (Utc::now().timestamp() as f64 - from) / 3_600.0;
+    let hours = (Timestamp::now().as_second() as f64 - from) / 3_600.0;
     (hours as f32).clamp(0.0, MAX_PERIOD_HOURS)
 }
 

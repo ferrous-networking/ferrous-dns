@@ -8,7 +8,6 @@
 mod backend;
 
 use backend::TestDb;
-use chrono::{NaiveTime, SecondsFormat};
 use fancy_regex::{Captures, Regex};
 use ferrous_dns_application::ports::{ListSourceKind, NewManagedDomain};
 use ferrous_dns_domain::config::DatabaseConfig;
@@ -21,9 +20,11 @@ use ferrous_dns_domain::{
 use ferrous_dns_infrastructure::persistence::copy::{copy_database, CopyOptions, RFC3339_COLUMNS};
 use ferrous_dns_infrastructure::persistence::sqlite::database::create_write_pool;
 use ferrous_dns_infrastructure::persistence::Endpoint;
+use jiff::{civil::Time, tz::TimeZone, SignedDuration, Timestamp};
 use sqlx::{Row, SqlitePool, TypeInfo, ValueRef};
 use std::collections::BTreeMap;
 use std::path::Path;
+use std::str::FromStr;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -187,7 +188,7 @@ async fn seed(db: &TestDb) {
     let sync_status = &stores.block_filter.sync_status;
     // Sync times on a whole millisecond and a whole second, with nanoseconds below:
     // PostgreSQL keeps microseconds and prints them back as 3 and 0 digits.
-    let synced_at = |nanos| chrono::DateTime::from_timestamp(chrono::Utc::now().timestamp(), nanos);
+    let synced_at = |nanos: i64| Timestamp::now() + SignedDuration::from_nanos(nanos);
     for (kind, id, status, at) in [
         (
             ListSourceKind::Blocklist,
@@ -202,10 +203,7 @@ async fn seed(db: &TestDb) {
             synced_at(456),
         ),
     ] {
-        sync_status
-            .mark_synced(kind, &[id], at.unwrap())
-            .await
-            .unwrap();
+        sync_status.mark_synced(kind, &[id], at).await.unwrap();
         sync_status
             .record_status(kind, &[(id, status)])
             .await
@@ -251,7 +249,7 @@ async fn seed(db: &TestDb) {
         .schedule_profile
         .create(
             "Bedtime".to_string(),
-            chrono_tz::Europe::Lisbon,
+            TimeZone::get("Europe/Lisbon").expect("Europe/Lisbon is a valid IANA zone"),
             Some("school nights".to_string()),
         )
         .await
@@ -263,8 +261,8 @@ async fn seed(db: &TestDb) {
         .add_slot(
             profile,
             31,
-            NaiveTime::from_hms_opt(21, 0, 0).unwrap(),
-            NaiveTime::from_hms_opt(7, 0, 0).unwrap(),
+            Time::new(21, 0, 0, 0).unwrap(),
+            Time::new(7, 0, 0, 0).unwrap(),
             ScheduleAction::BlockAll,
         )
         .await
@@ -303,8 +301,8 @@ async fn seed(db: &TestDb) {
         .unwrap();
     let spent = stores.mfa.list_unused_recovery_codes("ana").await.unwrap()[1].id;
     stores.mfa.mark_recovery_code_used(spent).await.unwrap();
-    let in_a_day = (chrono::Utc::now() + chrono::TimeDelta::days(1))
-        .format("%Y-%m-%d %H:%M:%S")
+    let in_a_day = (Timestamp::now() + SignedDuration::from_secs(86_400))
+        .strftime("%Y-%m-%d %H:%M:%S")
         .to_string();
     stores
         .mfa
@@ -399,7 +397,7 @@ async fn seed(db: &TestDb) {
     // A row from two hours ago, so the hourly rollups hold a closed hour too.
     db.exec(
         "UPDATE query_log SET created_at = ? WHERE domain = 'ads.example'",
-        args![chrono::Utc::now() - chrono::TimeDelta::hours(2)],
+        args![Timestamp::now() - SignedDuration::from_secs(2 * 3_600)],
     )
     .await;
     db.rebuild_rollups().await;
@@ -407,8 +405,8 @@ async fn seed(db: &TestDb) {
 
 /// A cell as text, timestamps at microsecond precision: PostgreSQL keeps no more.
 fn normalize(cell: Option<String>) -> Option<String> {
-    cell.map(|text| match chrono::DateTime::parse_from_rfc3339(&text) {
-        Ok(at) => at.to_rfc3339_opts(SecondsFormat::Micros, false),
+    cell.map(|text| match Timestamp::from_str(&text) {
+        Ok(at) => at.strftime("%Y-%m-%dT%H:%M:%S%.6fZ").to_string(),
         Err(_) => text,
     })
 }
@@ -453,8 +451,8 @@ async fn dump(pool: &SqlitePool) -> BTreeMap<String, Vec<Vec<Option<String>>>> {
 }
 
 /// `text` with every RFC 3339 timestamp at six fractional-second digits: PostgreSQL
-/// keeps microseconds and chrono prints them back as 0, 3 or 6 digits, while SQLite's
-/// text keeps the nine chrono wrote.
+/// keeps microseconds and jiff prints them back as 0, 3 or 6 digits, while SQLite's
+/// text keeps the nine jiff wrote.
 fn to_micros(text: &str) -> String {
     let timestamp =
         Regex::new(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?([+-]\d{2}:\d{2}|Z)").unwrap();

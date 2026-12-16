@@ -3,13 +3,14 @@
 mod backend;
 
 use backend::TestDb;
+use jiff::{SignedDuration, Timestamp};
 use std::sync::Arc;
 
 use ferrous_dns_domain::{AuthSession, DomainError, UserRole, WebauthnCredential};
 
 fn session(id: &str, username: &str) -> AuthSession {
-    let expires_at = (chrono::Utc::now() + chrono::Duration::hours(1))
-        .format("%Y-%m-%d %H:%M:%S")
+    let expires_at = (Timestamp::now() + SignedDuration::from_secs(3_600))
+        .strftime("%Y-%m-%d %H:%M:%S")
         .to_string();
     AuthSession {
         id: Arc::from(id),

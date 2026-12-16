@@ -2,14 +2,15 @@ use crate::persistence::shared::db_err;
 use crate::persistence::shared::mappers::{self, row_to_client_subnet, CLIENT_SUBNET_COLUMNS};
 use crate::persistence::shared::write_errors;
 use async_trait::async_trait;
-use chrono::{DateTime, Utc};
 use ferrous_dns_application::ports::ClientSubnetRepository;
 use ferrous_dns_domain::{ClientSubnet, DomainError};
 use ipnetwork::IpNetwork;
+use jiff::Timestamp;
+use jiff_sqlx::ToSqlx;
 use sqlx::{AssertSqlSafe, PgPool};
 use tracing::instrument;
 
-type SubnetRow = mappers::ClientSubnetRow<DateTime<Utc>>;
+type SubnetRow = mappers::ClientSubnetRow<jiff_sqlx::Timestamp>;
 
 pub struct PostgresClientSubnetRepository {
     pool: PgPool,
@@ -30,7 +31,7 @@ impl ClientSubnetRepository for PostgresClientSubnetRepository {
         group_id: i64,
         comment: Option<String>,
     ) -> Result<ClientSubnet, DomainError> {
-        let now = Utc::now();
+        let now = Timestamp::now();
         let subnet_cidr = network.to_string();
 
         let row = sqlx::query_as::<_, SubnetRow>(AssertSqlSafe(format!(
@@ -41,8 +42,8 @@ impl ClientSubnetRepository for PostgresClientSubnetRepository {
         .bind(&subnet_cidr)
         .bind(group_id)
         .bind(&comment)
-        .bind(now)
-        .bind(now)
+        .bind(now.to_sqlx())
+        .bind(now.to_sqlx())
         .fetch_one(&self.pool)
         .await
         .map_err(write_errors::client_subnet(
@@ -96,7 +97,7 @@ impl ClientSubnetRepository for PostgresClientSubnetRepository {
         )))
         .bind(group_id)
         .bind(&comment)
-        .bind(Utc::now())
+        .bind(Timestamp::now().to_sqlx())
         .bind(id)
         .fetch_optional(&self.pool)
         .await

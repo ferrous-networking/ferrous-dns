@@ -1,6 +1,7 @@
 //! The TOML admin over SQLite users, and the challenge a correct password
 //! leaves behind, for driving the second-factor use cases end to end.
 
+use jiff::{SignedDuration, Timestamp};
 use std::sync::Arc;
 
 use ferrous_dns_application::ports::{MfaRepository, UserProvider};
@@ -29,8 +30,8 @@ pub fn admin_user_provider(pool: SqlitePool) -> Arc<dyn UserProvider> {
 
 /// The pending challenge `LoginUseCase` issues for `ADMIN` after a correct password.
 pub async fn password_accepted(mfa: &dyn MfaRepository, token: &str) {
-    let expires_at = (chrono::Utc::now() + chrono::Duration::minutes(5))
-        .format("%Y-%m-%d %H:%M:%S")
+    let expires_at = (Timestamp::now() + SignedDuration::from_secs(5 * 60))
+        .strftime("%Y-%m-%d %H:%M:%S")
         .to_string();
     mfa.create_challenge(&MfaChallenge {
         token: Arc::from(token),

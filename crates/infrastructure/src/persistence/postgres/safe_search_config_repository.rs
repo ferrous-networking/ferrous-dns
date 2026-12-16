@@ -4,12 +4,13 @@ use crate::persistence::shared::mappers::{
 };
 use crate::persistence::shared::write_errors;
 use async_trait::async_trait;
-use chrono::{DateTime, Utc};
 use ferrous_dns_application::ports::SafeSearchConfigRepository;
 use ferrous_dns_domain::{DomainError, SafeSearchConfig, SafeSearchEngine, YouTubeMode};
+use jiff::Timestamp;
+use jiff_sqlx::ToSqlx;
 use sqlx::{AssertSqlSafe, PgPool};
 
-type ConfigRow = mappers::SafeSearchConfigRow<DateTime<Utc>>;
+type ConfigRow = mappers::SafeSearchConfigRow<jiff_sqlx::Timestamp>;
 
 pub struct PostgresSafeSearchConfigRepository {
     pool: PgPool,
@@ -64,7 +65,7 @@ impl SafeSearchConfigRepository for PostgresSafeSearchConfigRepository {
         enabled: bool,
         youtube_mode: YouTubeMode,
     ) -> Result<SafeSearchConfig, DomainError> {
-        let now = Utc::now();
+        let now = Timestamp::now();
 
         let row = sqlx::query_as::<_, ConfigRow>(
             AssertSqlSafe(format!("INSERT INTO safe_search_configs (group_id, engine, enabled, youtube_mode, created_at, updated_at)
@@ -79,8 +80,8 @@ impl SafeSearchConfigRepository for PostgresSafeSearchConfigRepository {
         .bind(engine.to_str())
         .bind(enabled)
         .bind(youtube_mode.to_str())
-        .bind(now)
-        .bind(now)
+        .bind(now.to_sqlx())
+        .bind(now.to_sqlx())
         .fetch_one(&self.pool)
         .await
         .map_err(write_errors::group_member("Failed to upsert safe search config", group_id))?;

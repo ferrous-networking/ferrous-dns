@@ -4,13 +4,13 @@
 //! the backends spell differently: flag literals and case-insensitive matching.
 
 use crate::persistence::shared::{contains_pattern, Bind};
-use chrono::{DateTime, Utc};
 use ferrous_dns_application::ports::PageAt;
 use ferrous_dns_domain::entities::query_log::{
     ClientProtocol, CookieFilter, CookieStatus, DnssecStatusFilter, QueryCategory, QueryLogFilter,
     QueryLogOrder, QueryLogSort,
 };
 use ferrous_dns_domain::{BlockResponseMode, DomainError};
+use jiff::Timestamp;
 use std::borrow::Cow;
 
 /// The SQL a backend spells its own way.
@@ -176,10 +176,10 @@ pub fn build_filters(filter: &QueryLogFilter, dialect: SqlDialect) -> FilterSql<
         Some(CookieFilter::Without) => " AND q.cookie IS NULL",
         None => "",
     });
-    // A Unix time past chrono's range bounds nothing a stored row could hold.
+    // A Unix time past jiff's range bounds nothing a stored row could hold.
     if let Some(until) = filter
         .until
-        .and_then(|secs| DateTime::<Utc>::from_timestamp(secs, 0))
+        .and_then(|secs| Timestamp::from_second(secs).ok())
     {
         clauses.push_str(" AND q.created_at < ?");
         binds.push(Bind::Time(until));

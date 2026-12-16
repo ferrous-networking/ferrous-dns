@@ -3,9 +3,9 @@
 //! target's.
 
 use super::catalog::ColumnKind;
-use crate::persistence::shared::{parse_ts, sql_ts};
-use chrono::{DateTime, Utc};
+use crate::persistence::shared::{parse_ts, rfc3339, sql_ts};
 use ferrous_dns_domain::DomainError;
+use jiff::Timestamp;
 
 /// The SQLite text columns the stores fill with RFC 3339, not `YYYY-MM-DD HH:MM:SS`.
 /// A PostgreSQL `timestamptz` copied into one of them keeps that shape.
@@ -26,7 +26,7 @@ pub(crate) enum Value {
     Real(f64),
     Bool(bool),
     Text(String),
-    Time(DateTime<Utc>),
+    Time(Timestamp),
 }
 
 pub(crate) fn read_err(table: &str, column: &str, e: impl std::fmt::Display) -> DomainError {
@@ -74,15 +74,15 @@ pub(super) fn convert(
             Some(at) => Value::Time(at),
             None => return fail(&Value::Text(text), "not a timestamp"),
         },
-        (ColumnKind::Time, Value::Int(secs)) => match DateTime::from_timestamp(secs, 0) {
-            Some(at) => Value::Time(at),
-            None => return fail(&Value::Int(secs), "not a timestamp"),
+        (ColumnKind::Time, Value::Int(secs)) => match Timestamp::from_second(secs) {
+            Ok(at) => Value::Time(at),
+            Err(_) => return fail(&Value::Int(secs), "not a timestamp"),
         },
         (ColumnKind::Text, Value::Text(text)) => Value::Text(text),
         // A SQLite target keeps timestamps as text, in the shape its stores write.
         (ColumnKind::Text, Value::Time(at)) => {
             if RFC3339_COLUMNS.contains(&(table, column)) {
-                Value::Text(at.to_rfc3339())
+                Value::Text(rfc3339(at))
             } else {
                 Value::Text(sql_ts(at))
             }

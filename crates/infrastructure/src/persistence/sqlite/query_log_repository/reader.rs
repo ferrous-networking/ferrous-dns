@@ -12,10 +12,10 @@ use crate::persistence::shared::query_log::stats::{
 };
 use crate::persistence::shared::{db_err, hours_ago, sql_ts};
 use crate::persistence::sqlite::{hours_ago_cutoff, seconds_ago_cutoff};
-use chrono::{DateTime, Utc};
 use ferrous_dns_application::ports::{ClientActivity, PageAt, PagedQueryResult, QueryLogStorage};
 use ferrous_dns_domain::entities::query_log::{DnssecStats, QueryLogFilter};
 use ferrous_dns_domain::{DomainError, QueryLog, QueryStats};
+use jiff::Timestamp;
 use sqlx::sqlite::SqliteRow;
 use sqlx::{AssertSqlSafe, FromRow, Row, SqlitePool};
 use std::time::Instant;
@@ -27,12 +27,9 @@ type LogRow = QueryLogRow<String>;
 /// Client rows logged since `start`: raw rows up to the first complete minute,
 /// then the minute rollups, read in one transaction so a retention run cannot move
 /// the switch between the two.
-async fn count_client_rows_since(
-    pool: &SqlitePool,
-    start: DateTime<Utc>,
-) -> Result<i64, sqlx::Error> {
+async fn count_client_rows_since(pool: &SqlitePool, start: Timestamp) -> Result<i64, sqlx::Error> {
     let mut tx = pool.begin().await?;
-    let switch_bucket = rollup::first_complete_minute(&mut *tx, start.timestamp()).await?;
+    let switch_bucket = rollup::first_complete_minute(&mut *tx, start.as_second()).await?;
     let count = sqlx::query_scalar(
         "SELECT (SELECT COUNT(*) FROM query_log
                  WHERE query_source = 'client' AND created_at >= ? AND created_at < ?)
@@ -520,7 +517,7 @@ pub(super) async fn get_storage(
     const CONTEXT: &str = "Failed to read query log storage";
     let window_start = hours_ago(period_hours);
     let (stored, recent) = tokio::try_join!(
-        count_client_rows_since(pool, DateTime::<Utc>::MIN_UTC),
+        count_client_rows_since(pool, Timestamp::MIN),
         count_client_rows_since(pool, window_start),
     )
     .map_err(db_err(CONTEXT))?;

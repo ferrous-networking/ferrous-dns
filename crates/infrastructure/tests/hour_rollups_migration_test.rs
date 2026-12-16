@@ -1,7 +1,7 @@
 //! `20261027000001_create_query_log_hour_rollups`, run over a database migrated
 //! to the schema before it and holding rows earlier releases wrote.
 
-use chrono::Utc;
+use jiff::Timestamp;
 use sqlx::migrate::Migrator;
 use sqlx::sqlite::SqlitePoolOptions;
 use sqlx::{AssertSqlSafe, SqlitePool};
@@ -64,9 +64,9 @@ async fn test_an_existing_log_holds_no_hour_yet_and_its_oldest_minute_is_read_ra
     .await
     .unwrap();
 
-    let before = Utc::now().timestamp();
+    let before = Timestamp::now().as_second();
     MIGRATOR.run(&pool).await.unwrap();
-    let after = Utc::now().timestamp();
+    let after = Timestamp::now().as_second();
 
     // 2026-10-20 08:16:00 UTC: the minute after the oldest client row, which
     // retention may have cut into. Internal rows never reach the rollups.

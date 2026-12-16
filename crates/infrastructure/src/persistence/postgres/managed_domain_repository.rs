@@ -3,16 +3,17 @@ use crate::persistence::shared::mappers::{self, row_to_managed_domain, MANAGED_D
 use crate::persistence::shared::write_errors;
 use crate::persistence::shared::{contains_pattern, db_err};
 use async_trait::async_trait;
-use chrono::{DateTime, Utc};
 use ferrous_dns_application::ports::{
     BulkManagedDomain, CreateManyOutcome, ManagedDomainRepository, ManagedDomainUpdate,
     NewManagedDomain,
 };
 use ferrous_dns_domain::{DomainError, ManagedDomain};
+use jiff::Timestamp;
+use jiff_sqlx::ToSqlx;
 use sqlx::{AssertSqlSafe, PgPool, Postgres, Transaction};
 use tracing::instrument;
 
-type ManagedDomainRow = mappers::ManagedDomainRow<DateTime<Utc>>;
+type ManagedDomainRow = mappers::ManagedDomainRow<jiff_sqlx::Timestamp>;
 
 pub struct PostgresManagedDomainRepository {
     pool: PgPool,
@@ -27,7 +28,7 @@ impl PostgresManagedDomainRepository {
 /// A bulk import's reads and writes, inside its transaction.
 struct BulkCreate<'t> {
     tx: &'t mut Transaction<'static, Postgres>,
-    now: DateTime<Utc>,
+    now: Timestamp,
 }
 
 impl BulkCreateStore for BulkCreate<'_> {
@@ -48,7 +49,7 @@ impl BulkCreateStore for BulkCreate<'_> {
         &mut self,
         rule: &NewManagedDomain,
         name: &str,
-        expires_at: Option<DateTime<Utc>>,
+        expires_at: Option<Timestamp>,
     ) -> Result<Option<ManagedDomain>, sqlx::Error> {
         sqlx::query_as::<_, ManagedDomainRow>(AssertSqlSafe(format!(
             "INSERT INTO managed_domains (name, domain, action, group_id, comment, enabled, created_at, updated_at, expires_at)
@@ -62,9 +63,9 @@ impl BulkCreateStore for BulkCreate<'_> {
         .bind(rule.group_id)
         .bind(&rule.comment)
         .bind(rule.enabled)
-        .bind(self.now)
-        .bind(self.now)
-        .bind(expires_at)
+        .bind(self.now.to_sqlx())
+        .bind(self.now.to_sqlx())
+        .bind(expires_at.map(|t| t.to_sqlx()))
         .fetch_optional(&mut **self.tx)
         .await
         .map(|row| row.map(row_to_managed_domain))
@@ -84,7 +85,7 @@ impl ManagedDomainRepository for PostgresManagedDomainRepository {
             enabled,
             expires_in,
         } = new;
-        let now = Utc::now();
+        let now = Timestamp::now();
         let expires_at = expires_in.map(expiry_after).transpose()?;
 
         let row = sqlx::query_as::<_, ManagedDomainRow>(AssertSqlSafe(format!(
@@ -98,9 +99,9 @@ impl ManagedDomainRepository for PostgresManagedDomainRepository {
         .bind(group_id)
         .bind(&comment)
         .bind(enabled)
-        .bind(now)
-        .bind(now)
-        .bind(expires_at)
+        .bind(now.to_sqlx())
+        .bind(now.to_sqlx())
+        .bind(expires_at.map(|t| t.to_sqlx()))
         .fetch_one(&self.pool)
         .await
         .map_err(write_errors::new_managed_domain("Failed to create managed domain", &name, group_id))?;
@@ -128,7 +129,7 @@ impl ManagedDomainRepository for PostgresManagedDomainRepository {
         let outcomes = managed_domains::create_many(
             &mut BulkCreate {
                 tx: &mut tx,
-                now: Utc::now(),
+                now: Timestamp::now(),
             },
             &entries,
         )
@@ -253,7 +254,7 @@ impl ManagedDomainRepository for PostgresManagedDomainRepository {
         .bind(replace_comment)
         .bind(&comment)
         .bind(enabled)
-        .bind(Utc::now())
+        .bind(Timestamp::now().to_sqlx())
         .bind(id)
         .fetch_optional(&self.pool)
         .await
@@ -285,7 +286,7 @@ impl ManagedDomainRepository for PostgresManagedDomainRepository {
     #[instrument(skip(self))]
     async fn delete_expired(&self) -> Result<u64, DomainError> {
         let result = sqlx::query("DELETE FROM managed_domains WHERE expires_at <= $1")
-            .bind(Utc::now())
+            .bind(Timestamp::now().to_sqlx())
             .execute(&self.pool)
             .await
             .map_err(db_err("Failed to delete expired managed domains"))?;
@@ -300,7 +301,7 @@ impl ManagedDomainRepository for PostgresManagedDomainRepository {
         group_id: i64,
         domains: Vec<(String, String)>,
     ) -> Result<usize, DomainError> {
-        let now = Utc::now();
+        let now = Timestamp::now();
         let mut count = 0usize;
 
         let mut tx = self
@@ -320,8 +321,8 @@ impl ManagedDomainRepository for PostgresManagedDomainRepository {
             .bind(domain)
             .bind(group_id)
             .bind(service_id)
-            .bind(now)
-            .bind(now)
+            .bind(now.to_sqlx())
+            .bind(now.to_sqlx())
             .execute(&mut *tx)
             .await
             .map_err(db_err("Failed to bulk create managed domain"))?;

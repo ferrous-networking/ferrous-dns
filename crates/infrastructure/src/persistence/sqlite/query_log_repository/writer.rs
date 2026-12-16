@@ -2,7 +2,7 @@ use super::super::bind_all;
 use crate::persistence::shared::query_log::batch::{BatchTx, BatchWriter};
 use crate::persistence::shared::query_log::entry::QueryLogEntry;
 use crate::persistence::shared::{sql_ts, Bind};
-use chrono::{DateTime, Utc};
+use jiff::Timestamp;
 use sqlx::{AssertSqlSafe, Sqlite, SqlitePool, Transaction};
 
 const COLS_PER_ROW: usize = 21;
@@ -77,7 +77,7 @@ pub(super) struct SqliteBatch {
 impl BatchWriter for SqliteBatchWriter {
     type Tx = SqliteBatch;
 
-    async fn begin(&self, now: DateTime<Utc>) -> Result<SqliteBatch, sqlx::Error> {
+    async fn begin(&self, now: Timestamp) -> Result<SqliteBatch, sqlx::Error> {
         Ok(SqliteBatch {
             tx: self.pool.begin().await?,
             created_at: sql_ts(now),

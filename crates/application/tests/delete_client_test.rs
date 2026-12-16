@@ -6,7 +6,7 @@ mod helpers;
 use helpers::{MockBlockFilterEngine, MockClientRepository};
 
 fn create_test_client(id: i64, ip: &str) -> Client {
-    let now = chrono::Utc::now().to_rfc3339();
+    let now = jiff::Timestamp::now().to_string();
     Client {
         id: Some(id),
         ip_address: ip.parse().unwrap(),
@@ -29,7 +29,7 @@ fn create_test_client_with_data(
     hostname: Option<&str>,
     query_count: u64,
 ) -> Client {
-    let now = chrono::Utc::now().to_rfc3339();
+    let now = jiff::Timestamp::now().to_string();
     Client {
         id: Some(id),
         ip_address: ip.parse().unwrap(),
@@ -38,8 +38,8 @@ fn create_test_client_with_data(
         first_seen: Some(now.clone()),
         last_seen: Some(now.clone()),
         query_count,
-        last_mac_update: mac.map(|_| chrono::Utc::now().timestamp()),
-        last_hostname_update: hostname.map(|_| chrono::Utc::now().timestamp()),
+        last_mac_update: mac.map(|_| jiff::Timestamp::now().as_second()),
+        last_hostname_update: hostname.map(|_| jiff::Timestamp::now().as_second()),
         group_id: Some(1),
         comment: None,
     }

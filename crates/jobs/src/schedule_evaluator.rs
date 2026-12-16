@@ -1,5 +1,6 @@
 use ferrous_dns_application::ports::{ScheduleProfileRepository, ScheduleStatePort};
 use ferrous_dns_domain::{evaluate_slots, GroupOverride, ScheduleAction};
+use jiff::Timestamp;
 use std::collections::HashSet;
 use std::sync::Arc;
 use std::time::Duration;
@@ -86,9 +87,9 @@ impl ScheduleEvaluatorJob {
                 }
             };
 
-            let now = chrono::Utc::now()
-                .with_timezone(&profile.timezone)
-                .naive_local();
+            let now = Timestamp::now()
+                .to_zoned_datetime(profile.timezone)
+                .datetime();
 
             match evaluate_slots(&slots, now) {
                 Some(ScheduleAction::BlockAll) => {

@@ -3,13 +3,14 @@
 mod backend;
 
 use backend::TestDb;
+use jiff::{SignedDuration, Timestamp};
 use std::sync::Arc;
 
 use ferrous_dns_domain::{DomainError, MfaChallenge, MfaMethod, WebauthnCredential};
 
 fn future_ts(secs: i64) -> String {
-    (chrono::Utc::now() + chrono::Duration::seconds(secs))
-        .format("%Y-%m-%d %H:%M:%S")
+    (Timestamp::now() + SignedDuration::from_secs(secs))
+        .strftime("%Y-%m-%d %H:%M:%S")
         .to_string()
 }
 
@@ -273,7 +274,7 @@ backend_tests! {
         db.exec(
             "INSERT INTO mfa_challenges (token, username, remember_me, kind, expires_at)
          VALUES ('tok', 'admin', ?, 'sms', ?)",
-            args![false, chrono::Utc::now() + chrono::Duration::seconds(300)],
+            args![false, Timestamp::now() + SignedDuration::from_secs(300)],
         )
         .await;
 

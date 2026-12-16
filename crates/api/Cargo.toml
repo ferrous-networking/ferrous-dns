@@ -13,7 +13,7 @@ tokio.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 tracing.workspace = true
-chrono = "0.4"
+jiff.workspace = true
 hostname = "0.4"
 utoipa.workspace = true
 utoipa-axum.workspace = true
@@ -25,4 +25,3 @@ async-trait.workspace = true
 sqlx.workspace = true
 tower = { version = "0.5", features = ["util"] }
 http-body-util = "0.1"
-chrono-tz = "0.10"

@@ -1,10 +1,10 @@
 use axum::extract::{Query, State};
 use axum::response::{IntoResponse, Response};
 use axum::{http::StatusCode, Json};
-use chrono::{NaiveDateTime, Utc};
 use ferrous_dns_application::ports::TimeGranularity;
 use ferrous_dns_application::use_cases::{PagedQueryInput, RateUnit};
 use ferrous_dns_domain::{DnsProtocol, DomainError, QueryStats};
+use jiff::{civil, tz::TimeZone, Timestamp};
 use serde::Deserialize;
 use std::collections::HashMap;
 
@@ -91,7 +91,7 @@ impl DatabaseQueryParams {
         let (Some(from), Some(_until)) = (valid(self.from), valid(self.until)) else {
             return Err(DatabaseStatsError::MissingWindow);
         };
-        let hours = (Utc::now().timestamp() as f64 - from) / 3_600.0;
+        let hours = (Timestamp::now().as_second() as f64 - from) / 3_600.0;
         Ok((hours as f32).clamp(0.0, MAX_PERIOD_HOURS))
     }
 
@@ -228,7 +228,7 @@ pub(crate) async fn summary(
 /// Start of every `/history` bucket, oldest first, ending with the current
 /// one, and the window in hours from the oldest start until now.
 pub(crate) fn history_buckets() -> (Vec<i64>, f32) {
-    let now = Utc::now().timestamp();
+    let now = Timestamp::now().as_second();
     let newest = now - now.rem_euclid(HISTORY_BUCKET_SECS);
     let oldest = newest - (HISTORY_BUCKETS - 1) * HISTORY_BUCKET_SECS;
     let starts = (0..HISTORY_BUCKETS)
@@ -272,8 +272,15 @@ pub async fn get_history(
     let by_start: HashMap<i64, _> = buckets
         .into_iter()
         .filter_map(|b| {
-            let start = NaiveDateTime::parse_from_str(&b.timestamp, "%Y-%m-%d %H:%M:%S").ok()?;
-            Some((start.and_utc().timestamp(), b))
+            let start = civil::DateTime::strptime("%Y-%m-%d %H:%M:%S", &b.timestamp).ok()?;
+            Some((
+                start
+                    .to_zoned_datetime(TimeZone::UTC)
+                    .ok()?
+                    .timestamp()
+                    .as_second(),
+                b,
+            ))
         })
         .collect();
 

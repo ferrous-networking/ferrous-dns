@@ -1,15 +1,15 @@
 use crate::persistence::shared::sql_ts;
-use chrono::{DateTime, Utc};
 use ferrous_dns_application::ports::TimeGranularity;
+use jiff::Timestamp;
 
 pub(crate) const MINUTE_SECS: i64 = 60;
 pub const HOUR_SECS: i64 = 3_600;
 
 /// A bucket boundary as an instant. Boundaries come from the stored coverage, the clock
-/// or a window start, all inside chrono's range; a stored one outside it fails to
+/// or a window start, all inside jiff's range; a stored one outside it fails to
 /// decode rather than bounding a silently empty range.
-pub(crate) fn bucket_time(unix_secs: i64) -> Result<DateTime<Utc>, sqlx::Error> {
-    DateTime::from_timestamp(unix_secs, 0).ok_or_else(|| {
+pub(crate) fn bucket_time(unix_secs: i64) -> Result<Timestamp, sqlx::Error> {
+    Timestamp::from_second(unix_secs).map_err(|_| {
         sqlx::Error::Decode(format!("bucket {unix_secs} is outside the calendar").into())
     })
 }
@@ -34,7 +34,12 @@ pub fn ceil_bucket(unix_secs: i64, size: i64) -> i64 {
 /// Saturates at the epoch so an absurd window can't overflow the subtraction.
 pub fn window_start_bucket(hours: f32) -> i64 {
     let window_secs = (hours * 3_600.0) as i64;
-    minute_bucket(Utc::now().timestamp().saturating_sub(window_secs).max(0))
+    minute_bucket(
+        Timestamp::now()
+            .as_second()
+            .saturating_sub(window_secs)
+            .max(0),
+    )
 }
 
 /// Where a read of the window starting at `cutoff_secs` switches to the minute
@@ -58,5 +63,5 @@ pub fn bucket_width_secs(granularity: TimeGranularity) -> i64 {
 
 /// A timeline bucket's start as the API shows it.
 pub(crate) fn format_bucket(unix_secs: i64) -> String {
-    sql_ts(DateTime::from_timestamp(unix_secs, 0).unwrap_or_default())
+    sql_ts(Timestamp::from_second(unix_secs).unwrap_or_default())
 }

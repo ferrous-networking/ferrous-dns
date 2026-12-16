@@ -9,12 +9,13 @@ use crate::persistence::shared::mappers::{
     MANAGED_DOMAIN_RULE_COLUMNS, REGEX_FILTER_RULE_COLUMNS,
 };
 use async_trait::async_trait;
-use chrono::{DateTime, Utc};
 use ferrous_dns_application::ports::{
     AllowlistAssignment, BlockFilterRuleSource, ClientGroupAssignments, EnabledListSource,
     FilterRuleRecord, GroupMatch, ListAssignment, ListSourceKind, ListSyncStatusStore,
 };
 use ferrous_dns_domain::{DomainError, ListSyncStatus};
+use jiff::Timestamp;
+use jiff_sqlx::ToSqlx;
 use sqlx::{AssertSqlSafe, PgPool};
 
 pub struct PostgresBlockFilterStore {
@@ -68,13 +69,13 @@ impl BlockFilterRuleSource for PostgresBlockFilterStore {
 
     async fn active_managed_domains(
         &self,
-        now: DateTime<Utc>,
+        now: Timestamp,
     ) -> Result<Vec<FilterRuleRecord>, DomainError> {
         let rows: Vec<FilterRuleRow> = sqlx::query_as(AssertSqlSafe(format!(
             "SELECT {MANAGED_DOMAIN_RULE_COLUMNS} FROM managed_domains
              WHERE enabled AND (expires_at IS NULL OR expires_at > $1)"
         )))
-        .bind(now)
+        .bind(now.to_sqlx())
         .fetch_all(&self.pool)
         .await
         .map_err(db_err("Failed to load managed domains"))?;
@@ -118,7 +119,7 @@ impl ListSyncStatusStore for PostgresBlockFilterStore {
         &self,
         kind: ListSourceKind,
         ids: &[i64],
-        at: DateTime<Utc>,
+        at: Timestamp,
     ) -> Result<(), DomainError> {
         if ids.is_empty() {
             return Ok(());
@@ -128,7 +129,7 @@ impl ListSyncStatusStore for PostgresBlockFilterStore {
             "UPDATE {} SET last_synced_at = $1 WHERE id = ANY($2)",
             list_sources::tables(kind).sources
         )))
-        .bind(at)
+        .bind(at.to_sqlx())
         .bind(ids)
         .execute(&self.pool)
         .await

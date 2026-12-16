@@ -7,6 +7,7 @@ use ferrous_dns_domain::{
     BlockedService, Config, CustomService, DomainError, SafeSearchConfig, SafeSearchEngine,
     ScheduleAction, ScheduleProfile, ServiceDefinition, TimeSlot, YouTubeMode,
 };
+use jiff::{civil::Time, tz::TimeZone};
 use std::net::IpAddr;
 
 pub struct NullBlockFilterEngine;
@@ -209,7 +210,7 @@ impl ScheduleProfileRepository for NullScheduleProfileRepository {
     async fn create(
         &self,
         _name: String,
-        _tz: chrono_tz::Tz,
+        _tz: TimeZone,
         _comment: Option<String>,
     ) -> Result<ScheduleProfile, DomainError> {
         unimplemented!()
@@ -224,7 +225,7 @@ impl ScheduleProfileRepository for NullScheduleProfileRepository {
         &self,
         _id: i64,
         _name: Option<String>,
-        _tz: Option<chrono_tz::Tz>,
+        _tz: Option<TimeZone>,
         _comment: Option<String>,
     ) -> Result<ScheduleProfile, DomainError> {
         unimplemented!()
@@ -239,8 +240,8 @@ impl ScheduleProfileRepository for NullScheduleProfileRepository {
         &self,
         _pid: i64,
         _days: u8,
-        _start: chrono::NaiveTime,
-        _end: chrono::NaiveTime,
+        _start: Time,
+        _end: Time,
         _action: ScheduleAction,
     ) -> Result<TimeSlot, DomainError> {
         unimplemented!()

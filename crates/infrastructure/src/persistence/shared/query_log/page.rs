@@ -5,10 +5,10 @@ use super::filter::{build_filters, check_page, SqlDialect};
 use super::stats::{parse_answers, to_static_response_status};
 use crate::persistence::shared::mappers::StoredTime;
 use crate::persistence::shared::Bind;
-use chrono::{DateTime, Utc};
 use ferrous_dns_application::ports::{PageAt, PagedQueryResult};
 use ferrous_dns_domain::entities::query_log::{QueryLogFilter, QueryLogOrder, QueryLogSort};
 use ferrous_dns_domain::{DomainError, QueryLog, QuerySource};
+use jiff::Timestamp;
 use std::sync::Arc;
 use tracing::debug;
 
@@ -93,7 +93,7 @@ pub(crate) fn page_sql(
     filter: &QueryLogFilter,
     page: PageAt,
     limit: u32,
-    window_start: DateTime<Utc>,
+    window_start: Timestamp,
     dialect: SqlDialect,
 ) -> Result<PageSql<'_>, DomainError> {
     check_page(filter, page)?;

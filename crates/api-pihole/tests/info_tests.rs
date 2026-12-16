@@ -386,7 +386,7 @@ async fn database_info_counts_recent_and_stored_queries() {
     let json = get_json(pool, "/info/database").await;
     let info = helpers::ftl::assert_ftl_shape::<helpers::ftl::InfoDatabase>(&json);
 
-    let now = chrono::Utc::now().timestamp() as f64;
+    let now = jiff::Timestamp::now().as_second() as f64;
     assert_eq!(info.queries, 2, "queries of the last 24 hours");
     assert_eq!(info.queries_disk, 3, "every stored query");
     assert!(

@@ -3,14 +3,15 @@ use crate::persistence::shared::db_err;
 use crate::persistence::shared::mappers::{self, row_to_client, row_to_group, GROUP_COLUMNS};
 use crate::persistence::shared::write_errors;
 use async_trait::async_trait;
-use chrono::{DateTime, Utc};
 use ferrous_dns_application::ports::GroupRepository;
 use ferrous_dns_domain::{Client, DomainError, Group};
+use jiff::Timestamp;
+use jiff_sqlx::ToSqlx;
 use sqlx::{AssertSqlSafe, PgPool};
 use tracing::instrument;
 
-type GroupWithClientsRow = mappers::GroupWithClientsRow<DateTime<Utc>>;
-type GroupRow = mappers::GroupRow<DateTime<Utc>>;
+type GroupWithClientsRow = mappers::GroupWithClientsRow<jiff_sqlx::Timestamp>;
+type GroupRow = mappers::GroupRow<jiff_sqlx::Timestamp>;
 
 pub struct PostgresGroupRepository {
     pool: PgPool,
@@ -32,7 +33,7 @@ impl GroupRepository for PostgresGroupRepository {
         enabled: bool,
         malware_detection_enabled: bool,
     ) -> Result<Group, DomainError> {
-        let now = Utc::now();
+        let now = Timestamp::now();
 
         let row = sqlx::query_as::<_, GroupRow>(AssertSqlSafe(format!(
             "INSERT INTO groups
@@ -44,8 +45,8 @@ impl GroupRepository for PostgresGroupRepository {
         .bind(enabled)
         .bind(&comment)
         .bind(malware_detection_enabled)
-        .bind(now)
-        .bind(now)
+        .bind(now.to_sqlx())
+        .bind(now.to_sqlx())
         .fetch_one(&self.pool)
         .await
         .map_err(write_errors::group("Failed to create group", &name))?;
@@ -134,7 +135,7 @@ impl GroupRepository for PostgresGroupRepository {
         .bind(enabled)
         .bind(&comment)
         .bind(malware_detection_enabled)
-        .bind(Utc::now())
+        .bind(Timestamp::now().to_sqlx())
         .bind(id)
         .fetch_optional(&self.pool)
         .await

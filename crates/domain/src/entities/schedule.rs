@@ -1,7 +1,6 @@
 use crate::errors::domain_error::DomainError;
 use crate::value_objects::validators::exceeds_chars;
-use chrono::{Datelike, NaiveDateTime, NaiveTime};
-use chrono_tz::Tz;
+use jiff::{civil::DateTime, civil::Time, tz::TimeZone};
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
 
@@ -39,7 +38,7 @@ impl std::str::FromStr for ScheduleAction {
 pub struct ScheduleProfile {
     pub id: Option<i64>,
     pub name: Arc<str>,
-    pub timezone: Tz,
+    pub timezone: TimeZone,
     pub comment: Option<Arc<str>>,
     pub created_at: Option<Arc<str>>,
     pub updated_at: Option<Arc<str>>,
@@ -56,12 +55,17 @@ impl ScheduleProfile {
         Ok(())
     }
 
-    pub fn parse_timezone(tz: &str) -> Result<Tz, String> {
+    pub fn parse_timezone(tz: &str) -> Result<TimeZone, String> {
         if tz.is_empty() {
             return Err("timezone cannot be empty".into());
         }
-        tz.parse::<Tz>()
-            .map_err(|_| format!("unknown IANA timezone '{tz}'"))
+        let zone = TimeZone::get(tz).map_err(|_| format!("unknown IANA timezone '{tz}'"))?;
+        // A zone without an IANA name (Etc/Unknown) would store as the empty
+        // string and read back as UTC with a warning, so it is refused here.
+        if zone.iana_name().is_none() {
+            return Err(format!("unknown IANA timezone '{tz}'"));
+        }
+        Ok(zone)
     }
 }
 
@@ -70,8 +74,8 @@ pub struct TimeSlot {
     pub id: Option<i64>,
     pub profile_id: i64,
     pub days: u8,
-    pub start_time: NaiveTime,
-    pub end_time: NaiveTime,
+    pub start_time: Time,
+    pub end_time: Time,
     pub action: ScheduleAction,
     pub created_at: Option<Arc<str>>,
 }
@@ -91,7 +95,7 @@ impl TimeSlot {
     }
 
     /// Accepts only zero-padded `HH:MM`, the exact form written to the API and database.
-    pub fn parse_time(time: &str) -> Result<NaiveTime, String> {
+    pub fn parse_time(time: &str) -> Result<Time, String> {
         let &[h1, h2, b':', m1, m2] = time.as_bytes() else {
             return Err(format!("time must be in HH:MM format, got '{time}'"));
         };
@@ -100,16 +104,16 @@ impl TimeSlot {
         }
         let hours = u32::from(h1 - b'0') * 10 + u32::from(h2 - b'0');
         let minutes = u32::from(m1 - b'0') * 10 + u32::from(m2 - b'0');
-        NaiveTime::from_hms_opt(hours, minutes, 0)
-            .ok_or_else(|| format!("time must be between 00:00 and 23:59, got '{time}'"))
+        Time::new(hours as i8, minutes as i8, 0, 0)
+            .map_err(|_| format!("time must be between 00:00 and 23:59, got '{time}'"))
     }
 
-    pub fn validate_time_range(start_time: NaiveTime, end_time: NaiveTime) -> Result<(), String> {
+    pub fn validate_time_range(start_time: Time, end_time: Time) -> Result<(), String> {
         if start_time >= end_time {
             return Err(format!(
                 "start_time '{}' must be before end_time '{}'",
-                start_time.format(Self::TIME_FORMAT),
-                end_time.format(Self::TIME_FORMAT)
+                start_time.strftime(Self::TIME_FORMAT),
+                end_time.strftime(Self::TIME_FORMAT)
             ));
         }
         Ok(())
@@ -117,8 +121,8 @@ impl TimeSlot {
 }
 
 /// `now` is the wall-clock time in the profile's timezone; slots are `[start, end)`.
-pub fn evaluate_slots(slots: &[TimeSlot], now: NaiveDateTime) -> Option<ScheduleAction> {
-    let weekday_bit = 1u8 << now.weekday().num_days_from_monday();
+pub fn evaluate_slots(slots: &[TimeSlot], now: DateTime) -> Option<ScheduleAction> {
+    let weekday_bit = 1u8 << now.weekday().to_monday_zero_offset() as u32;
     let time = now.time();
     let mut found_allow = false;
     for slot in slots {

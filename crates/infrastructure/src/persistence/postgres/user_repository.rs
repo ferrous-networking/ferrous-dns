@@ -1,7 +1,8 @@
 use crate::persistence::shared::mappers::{self, row_to_user, USER_COLUMNS};
 
 use async_trait::async_trait;
-use chrono::{DateTime, Utc};
+use jiff::Timestamp;
+use jiff_sqlx::ToSqlx;
 use sqlx::{AssertSqlSafe, PgPool};
 use tracing::{info, instrument};
 
@@ -21,7 +22,7 @@ impl PostgresUserRepository {
     }
 }
 
-type UserRow = mappers::UserRow<DateTime<Utc>>;
+type UserRow = mappers::UserRow<jiff_sqlx::Timestamp>;
 
 #[async_trait]
 impl UserRepository for PostgresUserRepository {
@@ -33,7 +34,7 @@ impl UserRepository for PostgresUserRepository {
         password_hash: &str,
         role: UserRole,
     ) -> Result<User, DomainError> {
-        let now = Utc::now();
+        let now = Timestamp::now();
 
         let row: UserRow = sqlx::query_as(
             AssertSqlSafe(format!("INSERT INTO users (username, display_name, password_hash, role, enabled, created_at, updated_at)
@@ -44,8 +45,8 @@ impl UserRepository for PostgresUserRepository {
         .bind(display_name)
         .bind(password_hash)
         .bind(role.as_str())
-        .bind(now)
-        .bind(now)
+        .bind(now.to_sqlx())
+        .bind(now.to_sqlx())
         .fetch_one(&self.pool)
         .await
         .map_err(write_errors::user("Failed to create user", username))?;
@@ -100,7 +101,7 @@ impl UserRepository for PostgresUserRepository {
         let result =
             sqlx::query("UPDATE users SET password_hash = $1, updated_at = $2 WHERE id = $3")
                 .bind(password_hash)
-                .bind(Utc::now())
+                .bind(Timestamp::now().to_sqlx())
                 .bind(id)
                 .execute(&self.pool)
                 .await

@@ -11,6 +11,7 @@ use ferrous_dns_application::use_cases::{
 use ferrous_dns_domain::{ScheduleAction, TimeSlot};
 use ferrous_dns_infrastructure::persistence::sqlite::schedule_profile_repository::SqliteScheduleProfileRepository;
 use helpers::TestApp;
+use jiff::tz::TimeZone;
 use std::sync::Arc;
 use tower::ServiceExt;
 
@@ -115,11 +116,11 @@ async fn profile_and_slot_responses_keep_iana_and_hhmm_wire_format() {
 async fn delete_slot_only_removes_slots_of_the_addressed_profile() {
     let (app, repo) = schedule_app().await;
     let owner = repo
-        .create("Kids".to_string(), chrono_tz::UTC, None)
+        .create("Kids".to_string(), TimeZone::UTC, None)
         .await
         .unwrap();
     let other = repo
-        .create("Work".to_string(), chrono_tz::UTC, None)
+        .create("Work".to_string(), TimeZone::UTC, None)
         .await
         .unwrap();
     let (owner_id, other_id) = (owner.id.unwrap(), other.id.unwrap());

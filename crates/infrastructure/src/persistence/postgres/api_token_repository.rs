@@ -1,5 +1,6 @@
 use async_trait::async_trait;
-use chrono::{DateTime, Utc};
+use jiff::Timestamp;
+use jiff_sqlx::ToSqlx;
 use sqlx::{AssertSqlSafe, PgPool};
 use tracing::{info, instrument};
 
@@ -20,7 +21,7 @@ impl PostgresApiTokenRepository {
     }
 }
 
-type TokenRow = mappers::TokenRow<DateTime<Utc>>;
+type TokenRow = mappers::TokenRow<jiff_sqlx::Timestamp>;
 
 #[async_trait]
 impl ApiTokenRepository for PostgresApiTokenRepository {
@@ -39,7 +40,7 @@ impl ApiTokenRepository for PostgresApiTokenRepository {
         .bind(name)
         .bind(key_prefix)
         .bind(key_hash)
-        .bind(Utc::now())
+        .bind(Timestamp::now().to_sqlx())
         .fetch_one(&self.pool)
         .await
         .map_err(write_errors::api_token("Failed to create API token", name))?;
@@ -143,7 +144,7 @@ impl ApiTokenRepository for PostgresApiTokenRepository {
     #[instrument(skip(self))]
     async fn update_last_used(&self, id: i64) -> Result<(), DomainError> {
         sqlx::query("UPDATE api_tokens SET last_used_at = $1 WHERE id = $2")
-            .bind(Utc::now())
+            .bind(Timestamp::now().to_sqlx())
             .bind(id)
             .execute(&self.pool)
             .await

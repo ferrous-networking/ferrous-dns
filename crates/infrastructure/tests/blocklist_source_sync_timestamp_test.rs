@@ -20,6 +20,8 @@ use ferrous_dns_application::ports::{BlockFilterEnginePort, FilterDecision, List
 use ferrous_dns_domain::BlockSource;
 use ferrous_dns_infrastructure::dns::BlockFilterEngine;
 use ferrous_dns_infrastructure::schedule::ScheduleStateStore;
+use jiff::Timestamp;
+use std::str::FromStr;
 use std::sync::Arc;
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 use tokio::net::{TcpListener, TcpStream};
@@ -30,9 +32,9 @@ const DEFAULT_GROUP_ID: i64 = 1;
 
 /// RFC 3339 UTC, the shape the compiler writes so JavaScript's `new Date()`
 /// does not read the value as local time.
-const STAMP: &str = "2026-09-06T18:25:19+00:00";
+const STAMP: &str = "2026-09-06T18:25:19Z";
 
-fn stamp() -> chrono::DateTime<chrono::Utc> {
+fn stamp() -> Timestamp {
     STAMP.parse().unwrap()
 }
 
@@ -289,7 +291,7 @@ backend_tests! {
                     assert_eq!(stamp, STAMP, "failed fetch retains its previous sync date");
                 } else {
                     assert_ne!(stamp, STAMP, "successful fetch advances its sync date");
-                    chrono::DateTime::parse_from_rfc3339(&stamp).unwrap();
+                    Timestamp::from_str(&stamp).unwrap();
                 }
             }
         }
