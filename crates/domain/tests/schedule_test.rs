@@ -40,7 +40,7 @@ fn test_schedule_profile_parse_timezone_empty_returns_error() {
 
 #[test]
 fn test_schedule_profile_parse_timezone_unknown_name_returns_error() {
-    for tz in ["Mars/Olympus", " UTC", "UTC+3"] {
+    for tz in ["Mars/Olympus", " UTC", "UTC+3", "Etc/Unknown"] {
         assert!(
             ScheduleProfile::parse_timezone(tz).is_err(),
             "{tz:?} accepted"

@@ -59,7 +59,13 @@ impl ScheduleProfile {
         if tz.is_empty() {
             return Err("timezone cannot be empty".into());
         }
-        TimeZone::get(tz).map_err(|_| format!("unknown IANA timezone '{tz}'"))
+        let zone = TimeZone::get(tz).map_err(|_| format!("unknown IANA timezone '{tz}'"))?;
+        // A zone without an IANA name (Etc/Unknown) would store as the empty
+        // string and read back as UTC with a warning, so it is refused here.
+        if zone.iana_name().is_none() {
+            return Err(format!("unknown IANA timezone '{tz}'"));
+        }
+        Ok(zone)
     }
 }
 
