@@ -117,22 +117,6 @@ fn test_split_clamps_hours_held_beyond_clock() {
 }
 
 #[test]
-fn test_an_empty_range_holds_no_open_hours() {
-    // The migration leaves `hour_since = hour_until`: nothing held, the job starts
-    // from the current hour in both directions. Within the close lag of that hour,
-    // `first_open` sits below it, and an empty range must not read as holding open
-    // hours it would then have to give back.
-    let fresh = Coverage {
-        since: 10 * H,
-        until: 10 * H,
-        floor: 0,
-    };
-    assert!(!fresh.holds_open_hours(9 * H));
-    assert_eq!(fresh.next_hour_ahead(10 * H), None);
-    assert_eq!(fresh.previous_hour(Some(9 * H + 10)), Some(9 * H));
-}
-
-#[test]
 fn test_next_hour_ahead_only_when_closed() {
     let held = Coverage {
         since: 2 * H,

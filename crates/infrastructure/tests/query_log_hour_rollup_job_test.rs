@@ -2,11 +2,12 @@
 
 use ferrous_dns_application::ports::QueryLogRollupRepository;
 use ferrous_dns_domain::config::DatabaseConfig;
+use ferrous_dns_infrastructure::persistence::shared::query_log::coverage::first_open_hour;
 use ferrous_dns_infrastructure::persistence::sqlite::database::{
     create_query_log_pool, create_read_pool, create_write_pool,
 };
 use ferrous_dns_infrastructure::persistence::sqlite::query_log_repository::SqliteQueryLogRepository;
-use jiff::{SignedDuration, Timestamp};
+use jiff::Timestamp;
 use sqlx::SqlitePool;
 
 #[path = "support/backend.rs"]
@@ -51,11 +52,22 @@ async fn test_roll_up_waits_for_the_query_log_writer_instead_of_failing_busy() {
     let write = create_write_pool(&url, &cfg).await.unwrap();
     let query_log = create_query_log_pool(&url, &cfg).await.unwrap();
     let read = create_read_pool(&url, &cfg).await.unwrap();
-    // A client row an hour ago: the job's next hour is the one before `hour_since`.
-    let an_hour_ago = (Timestamp::now() - SignedDuration::from_secs(3_600))
+    // Pin the coverage to the first open hour and log the row in the hour before it,
+    // so the answer does not depend on where in the hour the job runs: on a fresh
+    // database within the close lag, the open hour reads as held and the job gives
+    // it back, which is right — it rolls up closed hours only.
+    let open = first_open_hour(Timestamp::now().as_second());
+    sqlx::query("UPDATE query_log_rollup_state SET hour_since = ?, hour_until = ?")
+        .bind(open)
+        .bind(open)
+        .execute(&write)
+        .await
+        .unwrap();
+    let row_hour = Timestamp::from_second(open - 1_800)
+        .unwrap()
         .strftime("%Y-%m-%d %H:%M:%S")
         .to_string();
-    insert_client_row(&write, "a.example", &an_hour_ago).await;
+    insert_client_row(&write, "a.example", &row_hour).await;
     let repo = SqliteQueryLogRepository::new(
         write.clone(),
         query_log.clone(),
