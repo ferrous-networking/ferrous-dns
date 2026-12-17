@@ -69,7 +69,10 @@ fn build_test_client_endpoint() -> quinn::Endpoint {
 /// Builds a `quinn` client endpoint bound to `local`, offering the given ALPN
 /// protocol list. Trusts any server certificate (self-signed test cert).
 fn build_client_endpoint(local: &str, alpn: Vec<Vec<u8>>) -> quinn::Endpoint {
-    let mut tls_config = rustls::ClientConfig::builder()
+    let provider = Arc::new(rustls::crypto::aws_lc_rs::default_provider());
+    let mut tls_config = rustls::ClientConfig::builder_with_provider(provider)
+        .with_safe_default_protocol_versions()
+        .unwrap()
         .dangerous()
         .with_custom_certificate_verifier(SkipServerVerification::new())
         .with_no_client_auth();

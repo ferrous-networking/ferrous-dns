@@ -163,22 +163,23 @@ fn require_resolved(addr: &UpstreamAddr, label: &str) -> Result<SocketAddr, Doma
 }
 
 /// Client TLS for encrypted upstreams: webpki roots and session resumption.
-fn tls_client_config() -> rustls::ClientConfig {
-    // `builder()` needs a process-wide provider; a second install is a harmless error.
-    let _ = rustls::crypto::aws_lc_rs::default_provider().install_default();
+fn tls_client_config() -> Result<rustls::ClientConfig, String> {
+    let provider = Arc::new(rustls::crypto::aws_lc_rs::default_provider());
     let mut root_store = rustls::RootCertStore::empty();
     root_store.extend(webpki_roots::TLS_SERVER_ROOTS.iter().cloned());
-    let mut config = rustls::ClientConfig::builder()
+    let mut config = rustls::ClientConfig::builder_with_provider(provider)
+        .with_safe_default_protocol_versions()
+        .map_err(|e| format!("TLS client config: {e}"))?
         .with_root_certificates(root_store)
         .with_no_client_auth();
     config.resumption = rustls::client::Resumption::in_memory_sessions(64);
-    config
+    Ok(config)
 }
 
 /// A QUIC client endpoint bound to `bind` that negotiates `alpn`.
 #[cfg(any(feature = "dns-over-quic", feature = "dns-over-h3"))]
 fn quic_client_endpoint(bind: SocketAddr, alpn: &[u8]) -> Result<quinn::Endpoint, String> {
-    let mut tls = tls_client_config();
+    let mut tls = tls_client_config()?;
     tls.alpn_protocols = vec![alpn.to_vec()];
     let crypto = quinn::crypto::rustls::QuicClientConfig::try_from(Arc::new(tls))
         .map_err(|e| format!("QUIC TLS config: {e}"))?;

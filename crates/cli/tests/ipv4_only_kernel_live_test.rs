@@ -63,7 +63,10 @@ async fn within<T>(what: &str, query: impl Future<Output = T>) -> T {
 }
 
 fn client_tls(alpn: &[u8]) -> rustls::ClientConfig {
-    let mut tls = rustls::ClientConfig::builder()
+    let provider = Arc::new(rustls::crypto::aws_lc_rs::default_provider());
+    let mut tls = rustls::ClientConfig::builder_with_provider(provider)
+        .with_safe_default_protocol_versions()
+        .unwrap()
         .dangerous()
         .with_custom_certificate_verifier(SkipServerVerification::new())
         .with_no_client_auth();
