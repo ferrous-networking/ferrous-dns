@@ -13,8 +13,8 @@ use tracing::debug;
 
 const MAX_IDLE_PER_HOST: usize = 12;
 
-static SHARED_TLS_CONFIG: LazyLock<Arc<rustls::ClientConfig>> =
-    LazyLock::new(|| Arc::new(tls_client_config()));
+static SHARED_TLS_CONFIG: LazyLock<Result<Arc<rustls::ClientConfig>, String>> =
+    LazyLock::new(|| tls_client_config().map(Arc::new));
 
 pub struct TlsTransport {
     upstream_addr: UpstreamAddr,
@@ -42,7 +42,10 @@ impl TlsTransport {
         deadline: Instant,
     ) -> Result<TlsStream<TcpStream>, DomainError> {
         let tcp_stream = connect_tcp(server_addr, deadline, "TLS").await?;
-        let connector = tokio_rustls::TlsConnector::from(Arc::clone(&SHARED_TLS_CONFIG));
+        let config = SHARED_TLS_CONFIG
+            .as_ref()
+            .map_err(|e| DomainError::ConfigError(e.clone()))?;
+        let connector = tokio_rustls::TlsConnector::from(Arc::clone(config));
 
         let tls_stream = timeout_at(
             deadline,
