@@ -74,7 +74,10 @@ async fn start_test_dot_server_on(bind: &str, conn_limiter: ConnectionLimiter) -
 /// Builds a TLS client that trusts any server certificate — the test server
 /// uses a throwaway self-signed cert, so there's nothing to chain to a root.
 fn build_test_tls_connector() -> TlsConnector {
-    let tls_config = rustls::ClientConfig::builder()
+    let provider = Arc::new(rustls::crypto::aws_lc_rs::default_provider());
+    let tls_config = rustls::ClientConfig::builder_with_provider(provider)
+        .with_safe_default_protocol_versions()
+        .unwrap()
         .dangerous()
         .with_custom_certificate_verifier(SkipServerVerification::new())
         .with_no_client_auth();

@@ -29,7 +29,12 @@ async fn server_config_builds_after_installing_crypto_provider() {
         .unwrap();
     let key = PrivateKeyDer::from_pem_file(&key_path).unwrap();
 
-    let result = rustls::ServerConfig::builder()
+    let provider = rustls::crypto::CryptoProvider::get_default()
+        .expect("install_crypto_provider installs a process-wide provider")
+        .clone();
+    let result = rustls::ServerConfig::builder_with_provider(provider)
+        .with_safe_default_protocol_versions()
+        .unwrap()
         .with_no_client_auth()
         .with_single_cert(cert_chain, key);
 

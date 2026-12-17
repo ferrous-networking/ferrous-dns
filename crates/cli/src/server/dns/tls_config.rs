@@ -46,7 +46,10 @@ pub fn load_server_tls_config(
     let key = PrivateKeyDer::from_pem_reader(key_file)
         .with_context(|| format!("No valid private key found in {key_path}"))?;
 
-    let mut config = rustls::ServerConfig::builder()
+    let provider = Arc::new(rustls::crypto::aws_lc_rs::default_provider());
+    let mut config = rustls::ServerConfig::builder_with_provider(provider)
+        .with_safe_default_protocol_versions()
+        .context("Failed to build rustls ServerConfig")?
         .with_no_client_auth()
         .with_single_cert(certs, key)
         .context("Failed to build rustls ServerConfig")?;
