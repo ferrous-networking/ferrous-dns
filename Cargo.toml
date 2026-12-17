@@ -73,8 +73,8 @@ tokio-rustls = "0.26"
 webpki-roots = "1.0"
 quinn = { version = "0.11", default-features = false, features = ["runtime-tokio", "rustls-aws-lc-rs"] }
 reqwest = { version = "0.12.28", default-features = false, features = ["rustls-tls", "http2"] }
-h3 = "0.0.8"
-h3-quinn = "0.0.10"
+h3 = "0.0.9"
+h3-quinn = "0.0.12"
 http = "1"
 bytes = "1"
 mimalloc = { version = "0.1", default-features = false }
