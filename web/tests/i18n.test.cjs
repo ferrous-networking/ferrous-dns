@@ -8,7 +8,7 @@ const vm = require('node:vm');
 const root = path.resolve(__dirname, '../..');
 const assets = path.join(root, 'web/static');
 const catalogDir = path.join(assets, 'i18n');
-// The server serves every catalog as one script (`/static/i18n/catalogs.js`); a
+// The server serves every catalog as one script (`/i18n-catalogs.js`); a
 // Rust test in web.rs keeps that list equal to this directory.
 const catalogFiles = fs.readdirSync(catalogDir).filter(f => f.endsWith('.js')).sort();
 const catalogSource = catalogFiles.map(f => fs.readFileSync(path.join(catalogDir, f), 'utf8')).join('\n');
@@ -273,7 +273,7 @@ test('every catalog translates the same keys', () => {
 test('all admin pages load the catalogs before the runtime and the runtime before page code', () => {
     for (const file of fs.readdirSync(assets).filter(f => f.endsWith('.html') && !['api-docs.html', 'index.html'].includes(f))) {
         const source = fs.readFileSync(path.join(assets, file), 'utf8');
-        const catalogsAt = source.indexOf('<script src="/static/i18n/catalogs.js"></script>');
+        const catalogsAt = source.indexOf('<script src="/i18n-catalogs.js"></script>');
         const runtimeAt = source.indexOf('<script src="/static/i18n.js"></script>');
         assert.ok(catalogsAt > 0, file);
         assert.ok(catalogsAt < runtimeAt, file);
@@ -281,7 +281,7 @@ test('all admin pages load the catalogs before the runtime and the runtime befor
     }
     const routes = fs.readFileSync(path.join(root, 'crates/cli/src/server/web.rs'), 'utf8');
     assert.match(routes, /"\/static\/i18n\.js" => \("i18n\.js", JS\)/);
-    assert.match(routes, /"\/static\/i18n\/catalogs\.js"/);
+    assert.match(routes, /"\/i18n-catalogs\.js"/);
 });
 
 test('login and Settings → Appearance list the registered languages; no other page offers the control', () => {

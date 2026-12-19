@@ -7,7 +7,7 @@ impact: structural
 paths: web/static/i18n.js, web/static/i18n/*
 ---
 
-**Decision:** the admin UI is localized client-side. English is the source text and the lookup key; every other language is one self-registering catalog in `web/static/i18n/<BCP 47 tag>.js`. `web.rs` concatenates them at compile time (`i18n_catalogs!`) into `/static/i18n/catalogs.js`, which every page loads before `i18n.js`. Built on `feat/web-i18n` (2026-12-18) by merging Lib-LOCALE's PR #373 (French) over main with its commits intact, then adding Simplified Chinese for issue #446.
+**Decision:** the admin UI is localized client-side. English is the source text and the lookup key; every other language is one self-registering catalog in `web/static/i18n/<BCP 47 tag>.js`. `web.rs` concatenates them at compile time (`i18n_catalogs!`) into `/i18n-catalogs.js`, which every page loads before `i18n.js`. Built on `feat/web-i18n` (2026-12-18) by merging Lib-LOCALE's PR #373 (French) over main with its commits intact, then adding Simplified Chinese for issue #446.
 
 **Why:**
 - **One script for all catalogs.** A page needs its catalog before Alpine starts, and the choice lives in `localStorage`, which the server never sees. Loading only the active catalog takes `document.write` or a synchronous XHR; a script per language means a `<script>` line on 13 pages per new language. The bundle costs every page all catalogs (~100 KB raw each, gzipped by `CompressionLayer`).

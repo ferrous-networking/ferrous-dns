@@ -362,7 +362,7 @@ fn create_app(
     })
     .route(VENDOR_ROUTE, get(vendor_file_handler))
     .route(
-        "/static/i18n/catalogs.js",
+        "/i18n-catalogs.js",
         get(|| async { ([(header::CONTENT_TYPE, JS)], I18N_CATALOGS_JS) }),
     )
     .layer(CompressionLayer::new().gzip(true))

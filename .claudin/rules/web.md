@@ -27,7 +27,7 @@ paths: web/**
 - A new key needs an entry in every catalog in `web/static/i18n/`: `web/tests/i18n.test.cjs` fails on a literal lookup missing from one, and on catalogs whose key sets differ.
 - Never translate what reaches the API or config, a value compared in logic, user data or server error text — translate where it is displayed (`t(strategy)`, `t("Failed: ") + await res.text()`). A value the server sends and the UI shows (service categories, rule kinds, success messages) gets a catalog entry under its exact text.
 - Numbers and dates go through `FerrousI18n.number`/`decimal`/`date` or `toLocaleString(FerrousI18n.formatLocale(), …)`, never `toFixed` or `toLocaleString(undefined)`.
-- Every admin page loads `/static/i18n/catalogs.js`, then `/static/i18n.js`, after `/ferrous-config.js` and before `shared.js`. A page test that runs page code in a `vm` context needs `t` in that context.
+- Every admin page loads `/i18n-catalogs.js`, then `/static/i18n.js`, after `/ferrous-config.js` and before `shared.js`. A page test that runs page code in a `vm` context needs `t` in that context.
 
 ## Don't
 

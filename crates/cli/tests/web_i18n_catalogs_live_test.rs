@@ -1,5 +1,5 @@
 //! Every UI language but English is one catalog file in `web/static/i18n`, and
-//! pages load them all as `/static/i18n/catalogs.js`. A catalog left out of
+//! pages load them all as `/i18n-catalogs.js`. A catalog left out of
 //! that script never reaches the language selector; checked against the real
 //! binary.
 
@@ -17,7 +17,7 @@ fn test_catalogs_script_serves_every_catalog_file() {
     let _server = config.start();
     let web = SocketAddr::new(IpAddr::V4(Ipv4Addr::LOCALHOST), config.web_port);
 
-    let (status, script) = http_get(web, "/static/i18n/catalogs.js");
+    let (status, script) = http_get(web, "/i18n-catalogs.js");
 
     assert_eq!(status, 200);
     let mut catalogs = 0;
@@ -26,7 +26,7 @@ fn test_catalogs_script_serves_every_catalog_file() {
         let catalog = fs::read_to_string(&path).unwrap();
         assert!(
             script.contains(&catalog),
-            "{} is missing from /static/i18n/catalogs.js",
+            "{} is missing from /i18n-catalogs.js",
             path.display()
         );
         catalogs += 1;

@@ -1,7 +1,7 @@
 // UI-only localization. DNS configuration, API enums and user data stay unchanged.
 // Locale preference belongs to this browser; there is no server-wide setting.
 // English is the source text. Every other language is a catalog in web/static/i18n/,
-// served together as /static/i18n/catalogs.js, which registers itself in
+// served together as /i18n-catalogs.js, which registers itself in
 // FERROUS_I18N_CATALOGS before this file runs.
 (function () {
     'use strict';
