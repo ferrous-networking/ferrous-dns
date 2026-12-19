@@ -4,6 +4,45 @@ All notable changes to Ferrous DNS, newest first. Each entry links the pull requ
 
 <!-- --8<-- [start:releases] -->
 
+## [1.0.2](https://github.com/ferrous-networking/ferrous-dns/compare/v1.0.1...v1.0.2) - 2026-12-19
+
+### ✨ Features
+
+- **queries:** add response-time sorting and filtering by @rayw-lab in [#424](https://github.com/ferrous-networking/ferrous-dns/pull/424)
+- **database:** add PostgreSQL as an opt-in database backend by @andersonviudes in [#425](https://github.com/ferrous-networking/ferrous-dns/pull/425)
+- **cache:** flush the whole DNS cache from the API and Cache Control by @andersonviudes in [#426](https://github.com/ferrous-networking/ferrous-dns/pull/426)
+- **clients:** resolve IPv6 client MAC addresses from the neighbour table by @a1ien in [#433](https://github.com/ferrous-networking/ferrous-dns/pull/433)
+- **dns:** answer the Firefox DoH canary and block public resolvers by @andersonviudes in [#436](https://github.com/ferrous-networking/ferrous-dns/pull/436)
+- **web:** add French and Simplified Chinese to the admin interface by @andersonviudes in [#447](https://github.com/ferrous-networking/ferrous-dns/pull/447)
+
+### 🐛 Bug Fixes
+
+- **config:** use the API filename for backup downloads by @rayw-lab in [#419](https://github.com/ferrous-networking/ferrous-dns/pull/419)
+- **web:** enable Safe Search and catalog switches on load by @a1ien in [#434](https://github.com/ferrous-networking/ferrous-dns/pull/434)
+
+### ⬆️ Dependencies
+
+- bump the pip-minor-patch group with 2 updates by @dependabot[bot] in [#421](https://github.com/ferrous-networking/ferrous-dns/pull/421)
+- bump the cargo-minor-patch group with 6 updates by @dependabot[bot] in [#420](https://github.com/ferrous-networking/ferrous-dns/pull/420)
+- bump the cargo-minor-patch group with 3 updates by @dependabot[bot] in [#427](https://github.com/ferrous-networking/ferrous-dns/pull/427)
+- bump mkdocs-git-revision-date-localized-plugin from 1.7.2 to 1.7.4 in the pip-minor-patch group by @dependabot[bot] in [#430](https://github.com/ferrous-networking/ferrous-dns/pull/430)
+- bump fancy-regex from 0.20.2 to 0.21.0 by @dependabot[bot] in [#428](https://github.com/ferrous-networking/ferrous-dns/pull/428)
+- bump alpine from 3.24 to 3.25 by @dependabot[bot] in [#429](https://github.com/ferrous-networking/ferrous-dns/pull/429)
+- bump p521 to 0.14.1 for RUSTSEC-2026-0662 by @andersonviudes in [#435](https://github.com/ferrous-networking/ferrous-dns/pull/435)
+- bump rsa to 0.10.0 for RUSTSEC-2023-0071 by @andersonviudes in [#438](https://github.com/ferrous-networking/ferrous-dns/pull/438)
+- bump mkdocs-git-revision-date-localized-plugin from 1.7.4 to 1.8.0 in the pip-minor-patch group by @dependabot[bot] in [#442](https://github.com/ferrous-networking/ferrous-dns/pull/442)
+- bump the cargo-minor-patch group across 1 directory with 11 updates by @dependabot[bot] in [#444](https://github.com/ferrous-networking/ferrous-dns/pull/444)
+- bump h3 from 0.0.8 to 0.0.9 by @dependabot[bot] in [#440](https://github.com/ferrous-networking/ferrous-dns/pull/440)
+
+### 🔧 Miscellaneous
+
+- remove unused workspace dependencies by @a1ien in [#437](https://github.com/ferrous-networking/ferrous-dns/pull/437)
+- replace chrono and chrono-tz with jiff across the workspace by @a1ien in [#443](https://github.com/ferrous-networking/ferrous-dns/pull/443)
+
+### 🎉 New contributors
+
+- @a1ien made their first contribution in [#443](https://github.com/ferrous-networking/ferrous-dns/pull/443)
+
 ## [1.0.1](https://github.com/ferrous-networking/ferrous-dns/compare/v1.0.0...v1.0.1) - 2026-11-28
 
 ### 🐛 Bug Fixes
