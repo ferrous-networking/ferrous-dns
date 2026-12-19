@@ -384,7 +384,7 @@ The database has a large `-wal` file, left behind by a process that was killed i
 - each restart began the read again from scratch;
 - the server did not handle `docker stop`, so every stop, upgrade or reboot left a WAL behind.
 
-Current releases read the WAL on a connection with no timeout, copy it back into the database and truncate it. A large WAL only makes that start slower, and the log reports its size. On `SIGTERM` the server closes the database, which removes the WAL. While it runs, any WAL past 64 MiB is truncated.
+Current releases read the WAL on a connection with no timeout, copy it back into the database and truncate it. A large WAL only makes that start slower, and the log reports its size and says every 15 s that the copy is still running: see [Startup Takes Minutes Before the Ports Open](#startup-takes-minutes). On `SIGTERM` the server closes the database, which removes the WAL. While it runs, any WAL past 64 MiB is truncated.
 
 ### Solution
 
@@ -399,6 +399,41 @@ docker start ferrous-dns
 ```
 
 If the `-wal` file was already deleted, check the database with `sqlite3 ferrous-dns.db 'PRAGMA quick_check;'`.
+
+---
+
+## Startup Takes Minutes Before the Ports Open {#startup-takes-minutes}
+
+### Symptom
+
+DNS and the dashboard stay closed for minutes after a start. The log stops at one of these steps and repeats its `Still` line every 15 s:
+
+```text
+INFO  ...sqlite::database: Copying the WAL the previous run left back into the database; a large one takes minutes on slow storage. Do not delete the -wal file: it holds committed changes wal_bytes=724563832
+INFO  ...sqlite::database: Still copying the WAL back into the database; do not delete the -wal file, it holds committed changes, and a stop now starts the copy over elapsed_secs=15
+```
+
+```text
+INFO  ...sqlite::database: Applying 2 database migration(s) before opening the ports: query log response time index; add rules fingerprint to blocked services
+INFO  ...sqlite::database: Still applying database migrations; a stop now starts them over elapsed_secs=15
+```
+
+### Cause
+
+Both steps run before any port opens, and on slow storage each can take minutes:
+
+- **A WAL left by the previous run.** A process that was killed, or that was still writing when it was stopped (`Database still in use at shutdown`), leaves its WAL for the next start to copy back.
+- **Migrations that rewrite the query log.** The first start after upgrading from v1.0.1 or earlier indexes every logged row for the Query Log's response-time sort and filter, then copies what the build wrote back into the database. On a Raspberry Pi holding a few million rows, that takes minutes.
+
+### Solution
+
+Wait for `Web server started successfully`. Until then, the log says every 15 s that the server is still working.
+
+- **Do not delete the `-wal` file.** It holds committed changes, and an interrupted copy has already moved part of them into the `.db` file. Without the WAL, the database is corrupted.
+- **Do not restart the server.** A stop during either step makes the next start do it over. Docker's health check marks a long start `unhealthy` but does not restart it. An autoheal tool does restart it, so pause that tool during an upgrade.
+- **To shorten the wait on slow storage,** stop the server and copy the `.db` and its `-wal` together to a faster machine. Run `sqlite3 ferrous-dns.db 'PRAGMA wal_checkpoint(TRUNCATE);'` there, then copy the `.db` back with no `-wal` or `-shm` beside it.
+
+If the `-wal` file was already deleted, check the database with `sqlite3 ferrous-dns.db 'PRAGMA quick_check;'`. If the result is anything other than `ok`, restore a [backup](operations/backups-upgrades.md), or salvage what is readable into a new file with `sqlite3 ferrous-dns.db .recover | sqlite3 recovered.db`.
 
 ---
 
@@ -496,6 +531,7 @@ docker inspect --format '{{json .State.Health.Log}}' ferrous-dns
 
 - **`503 Service Unavailable` with `"status":"unavailable"`:** the DNS port could not be bound. Look for `DNS server error` in `docker logs ferrous-dns`, and see [Port 53 Already in Use](#port-53-already-in-use).
 - **`error sending request` or `Connection refused`:** nothing answers on the web port the probe uses. The probe takes the port and bind address from the config file and the `FERROUS_*` variables. Flags given in a compose `command:` do not reach it, so set them there instead.
+- **No answer while the log repeats `Still copying the WAL back` or `Still applying database migrations`:** the start is still doing database work, and the ports open once it finishes. Wait, and pause any autoheal tool, because a restart makes the next start do that work over. See [Startup Takes Minutes Before the Ports Open](#startup-takes-minutes).
 
 ---
 

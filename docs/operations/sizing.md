@@ -38,14 +38,14 @@ That is roughly 650–750 bytes per entry. On a 1 GB device, `cache_max_entries 
 
 ## Query log on disk
 
-Each logged query takes about **156 bytes** in the database: 115 for the row and 41 for its index. The per-minute and hourly summaries the dashboard reads add almost nothing. The figure held at 1 and 2 million rows. The file then grows with your average query rate and `queries_log_stored`, the days kept (30 by default):
+Each logged query takes about **242 bytes** in the database. The row takes 115 bytes, its time-window index 41, and the two response-time indexes behind the Query Log's sort and filter 86. The per-minute and hourly summaries the dashboard reads add almost nothing. The row and time-window figures held at 1 and 2 million rows, and the response-time figure was measured at 1 million. The file then grows with your average query rate and `queries_log_stored`, the days kept (30 by default):
 
 | Average queries per second | Per day | Kept 30 days |
 |---------------------------:|--------:|-------------:|
-| 1 | 13 MB | 0.4 GB |
-| 10 | 135 MB | 4 GB |
-| 50 | 674 MB | 20 GB |
-| 100 | 1.35 GB | 40 GB |
+| 1 | 21 MB | 0.6 GB |
+| 10 | 209 MB | 6 GB |
+| 50 | 1.05 GB | 31 GB |
+| 100 | 2.09 GB | 63 GB |
 
 Your average is the dashboard's query count for the last 24 hours divided by 86,400 (`ferrousdns_queries / 86400` on [`/metrics`](../features/metrics.md)). Most networks peak at many times their average.
 
@@ -61,7 +61,7 @@ Either way, `ferrousdns_responses_total` keeps counting every reply, because it 
 
 Leave free disk space of about the size of the data for [`--backup-database`](backups-upgrades.md#backing-up-the-database) and `--compact-database`, which both write a full copy.
 
-On [PostgreSQL](../configuration/database.md#postgresql) the same rows take more room: about **370 bytes** per logged query with its indexes, measured on 500,000 synthetic rows on PostgreSQL 18, so roughly 2.4 times the SQLite figures above. Rows the cleanup deletes are reused by autovacuum rather than given back to the disk, so the table settles at about the size of the days kept.
+On [PostgreSQL](../configuration/database.md#postgresql) the same rows take more room: about **370 bytes** per logged query with its indexes, measured on 500,000 synthetic rows on PostgreSQL 18, so roughly 1.5 times the SQLite figures above. Rows the cleanup deletes are reused by autovacuum rather than given back to the disk, so the table settles at about the size of the days kept.
 
 ---
 

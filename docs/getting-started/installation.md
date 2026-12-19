@@ -309,6 +309,12 @@ A database created by an earlier release keeps the space that the query-log clea
 
 The top domain and client lists now read hourly aggregates. They start empty: a background job fills them in from the existing log, newest hour first, about a day of history every five minutes. Until it reaches an hour, that hour is read from the log as before, so the lists speed up as the job progresses.
 
+### A long first start on a large query log
+
+The Query Log's response-time sort and filter, added in v1.0.2, read two indexes over the query log. The first start after upgrading from v1.0.1 or earlier builds them over every row already logged, before it opens any port. It then copies what the build wrote back into the database. That takes seconds on a desktop and minutes on a Raspberry Pi holding a few million rows. The indexes add about 86 bytes per logged row: see [Query log on disk](../operations/sizing.md#query-log-on-disk).
+
+The log names the migrations and says every 15 s that the start is still running. Let it finish. A restart makes the next start do the work over, and deleting the `-wal` file corrupts the database. See [Startup Takes Minutes Before the Ports Open](../troubleshooting.md#startup-takes-minutes).
+
 ### DoH behind a reverse proxy
 
 DoH requests now believe `X-Forwarded-For` and `X-Real-IP` only from the addresses in `[server] trusted_proxies`, which by default is loopback only. A reverse proxy on another host or on a Docker bridge network must be listed there. Otherwise every DoH query is attributed to the proxy's address, so per-client groups and rules stop applying to DoH clients. See [DoH client identity](../configuration/server.md#doh-client-identity).
