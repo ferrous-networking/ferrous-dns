@@ -104,7 +104,7 @@
             <div>
                 <p class="icon-stat-label" x-text="t(&quot;Validated&quot;)">Validated</p>
                 <p class="icon-stat-value" x-text="FerrousI18n.number(stats.validated)">0</p>
-                <p class="icon-stat-sub"><span x-text="coverage"></span><span x-text="t(&quot;% of&quot;)">% of</span> <span x-text="FerrousI18n.number(stats.total)"></span> <span x-text="t(&quot;queries&quot;)">queries</span></p>
+                <p class="icon-stat-sub" x-text="t(&quot;{percent}% of {total} queries&quot;, {percent: coverage, total: FerrousI18n.number(stats.total)})"></p>
             </div>
         </div>
         <div class="card icon-stat" style="--tone:var(--color-success)">
@@ -207,9 +207,7 @@
         </table>
         <div class="pagination">
             <div class="pagination-info">
-                <span x-text="t(&quot;Showing&quot;)">Showing</span> <span x-text="total === 0 ? 0 : (currentPage-1)*pageSize+1"></span> <span x-text="t(&quot;to&quot;)">to</span> <span
-                    x-text="Math.min(currentPage*pageSize,total)"></span> <span x-text="t(&quot;of&quot;)">of</span> <span
-                    x-text="total"></span>
+                <span x-text="t(&quot;Showing {from} to {to} of {total}&quot;, {from: total === 0 ? 0 : (currentPage-1)*pageSize+1, to: Math.min(currentPage*pageSize,total), total: total})">Showing 0 to 0 of 0</span>
             </div>
             <div class="pagination-buttons">
                 <button class="btn btn-secondary" @click="changePage(-1)" :disabled="currentPage===1" x-text="t(&quot;Previous&quot;)">Previous</button>

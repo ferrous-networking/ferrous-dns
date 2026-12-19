@@ -324,9 +324,7 @@
         </table>
         <div class="pagination">
             <div class="pagination-info">
-                <span x-text="t(&quot;Showing&quot;)">Showing</span> <span x-text="total === 0 ? 0 : (currentPage-1)*pageSize+1"></span> <span x-text="t(&quot;to&quot;)">to</span> <span
-                    x-text="Math.min(currentPage*pageSize,total)"></span> <span x-text="t(&quot;of&quot;)">of</span> <span
-                    x-text="total"></span>
+                <span x-text="t(&quot;Showing {from} to {to} of {total}&quot;, {from: total === 0 ? 0 : (currentPage-1)*pageSize+1, to: Math.min(currentPage*pageSize,total), total: total})">Showing 0 to 0 of 0</span>
             </div>
             <div class="pagination-buttons">
                 <button class="btn btn-secondary" @click="changePage(-1)" :disabled="currentPage===1" x-text="t(&quot;Previous&quot;)">Previous</button>

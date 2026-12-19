@@ -427,7 +427,7 @@
         <!-- Group schedule assignment -->
         <div class="card" style="margin-bottom:var(--gap)">
             <h3 class="card-title">
-                <span x-text="t(&quot;Schedule for group:&quot;)">Schedule for group:</span> <span x-text="groupName(selectedGroupId)"></span>
+                <span x-text="t(&quot;Schedule for group: {name}&quot;, {name: groupName(selectedGroupId)})">Schedule for group:</span>
             </h3>
             <template x-if="!groupSchedule">
                 <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap">
