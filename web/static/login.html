@@ -10,7 +10,7 @@
     <link rel="stylesheet" href="/static/shared.css">
     <link rel="stylesheet" href="/static/login.css">
     <script src="/ferrous-config.js"></script>
-    <script src="/static/i18n-fr.js"></script>
+    <script src="/static/i18n/catalogs.js"></script>
     <script src="/static/i18n.js"></script>
     <script src="/static/shared.js"></script>
     <link rel="icon" type="image/svg+xml" href="/static/logo.svg">
@@ -25,10 +25,11 @@
     <label class="language-selector">
         <span x-text="t('Language')">Language</span>
         <select aria-label="Interface language" :aria-label="t('Interface language')"
-                x-init="$el.value = FerrousI18n.locale()"
                 @change="if (!FerrousI18n.setLocale($event.target.value)) $el.value = FerrousI18n.locale()">
-            <option value="en" lang="en">English</option>
-            <option value="fr" lang="fr">Français</option>
+            <template x-for="language in FerrousI18n.languages()" :key="language.tag">
+                <option :value="language.tag" :lang="language.tag" :selected="language.tag === FerrousI18n.locale()"
+                        x-text="language.name"></option>
+            </template>
         </select>
     </label>
 

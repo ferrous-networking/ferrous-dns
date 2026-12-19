@@ -90,6 +90,8 @@ fn test_scripts_and_stylesheets_keep_their_content_types() {
 
     for (path, kind) in [
         ("/static/shared.js", "application/javascript"),
+        ("/static/i18n.js", "application/javascript"),
+        ("/static/i18n/catalogs.js", "application/javascript"),
         ("/static/shared.css", "text/css"),
         (
             "/static/vendor/alpinejs-3.13.5.min.js",

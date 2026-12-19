@@ -9,7 +9,7 @@
     <script src="/static/vendor/lucide-0.469.0.min.js"></script>
     <link rel="stylesheet" href="/static/shared.css">
     <script src="/ferrous-config.js"></script>
-    <script src="/static/i18n-fr.js"></script>
+    <script src="/static/i18n/catalogs.js"></script>
     <script src="/static/i18n.js"></script>
     <script src="/static/shared.js"></script>
     <link rel="icon" type="image/svg+xml" href="/static/logo.svg">
@@ -1741,7 +1741,7 @@
                         <i data-lucide="palette" style="width:20px;height:20px;color:var(--color-primary)"></i>
                         <h2 class="card-title" x-text="t(&quot;Appearance&quot;)">Appearance</h2>
                     </div>
-                    <p class="card-desc" x-text="t(&quot;Choose the color scheme for the web interface.&quot;)">Choose the color scheme for the web interface.</p>
+                    <p class="card-desc" x-text="t(&quot;Choose the color scheme and language of the web interface. Both are saved in this browser only.&quot;)">Choose the color scheme and language of the web interface. Both are saved in this browser only.</p>
                 </div>
             </div>
             <div class="form-group" style="max-width:240px">
@@ -1756,10 +1756,11 @@
                 <label class="form-label" for="interface-language" x-text="t(&quot;Language&quot;)">Language</label>
                 <!-- Switching reloads the page so charts, validation messages and dialogs follow. -->
                 <select id="interface-language"
-                        x-init="$el.value = FerrousI18n.locale()"
                         @change="if (!FerrousI18n.setLocale($event.target.value)) $el.value = FerrousI18n.locale()">
-                    <option value="en" lang="en">English</option>
-                    <option value="fr" lang="fr">Français</option>
+                    <template x-for="language in FerrousI18n.languages()" :key="language.tag">
+                        <option :value="language.tag" :lang="language.tag" :selected="language.tag === FerrousI18n.locale()"
+                                x-text="language.name"></option>
+                    </template>
                 </select>
             </div>
         </div>
@@ -2249,7 +2250,7 @@
                     <div style="margin-bottom:10px">
                         <template x-for="p in mfa.passkeys" :key="p.id">
                             <div style="display:flex;align-items:center;justify-content:space-between;padding:8px 0;border-bottom:1px solid var(--border-color)">
-                                <span style="font-size:12px;color:var(--text-primary)" x-text="p.label || (t(&quot;Passkey #&quot;) + p.id)"></span>
+                                <span style="font-size:12px;color:var(--text-primary)" x-text="p.label || t(&quot;Passkey #{id}&quot;, {id: p.id})"></span>
                                 <button @click="deletePasskey(p.id)" class="btn-icon btn-icon-danger" aria-label="Delete passkey" :aria-label="t(&quot;Delete passkey&quot;)">
                                     <i data-lucide="trash-2"></i>
                                 </button>
