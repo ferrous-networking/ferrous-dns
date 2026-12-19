@@ -2,7 +2,9 @@
 name: upgrade-migration-wal-left-behind
 description: Issue 449 — a query_log index migration left its build in the WAL; a deleted -wal corrupted the DB
 type: project
-paths: crates/infrastructure/src/persistence/sqlite/database/mod.rs, migrations/sqlite/
+paths:
+  - crates/infrastructure/src/persistence/sqlite/database/mod.rs
+  - migrations/sqlite/
 ---
 
 **Symptom (v1.0.2, Raspberry Pi with an SSD, Docker, 3-day log, 2026-12-19):**

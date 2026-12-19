@@ -398,7 +398,7 @@ sqlite3 /path/to/data/ferrous-dns.db 'PRAGMA wal_checkpoint(TRUNCATE);'
 docker start ferrous-dns
 ```
 
-If the `-wal` file was already deleted, check the database with `sqlite3 ferrous-dns.db 'PRAGMA quick_check;'`.
+If the `-wal` file was already deleted, see the end of [Startup Takes Minutes Before the Ports Open](#startup-takes-minutes) to check the database and salvage what is readable.
 
 ---
 
@@ -414,8 +414,8 @@ INFO  ...sqlite::database: Still copying the WAL back into the database; do not 
 ```
 
 ```text
-INFO  ...sqlite::database: Applying 2 database migration(s) before opening the ports: query log response time index; add rules fingerprint to blocked services
-INFO  ...sqlite::database: Still applying database migrations; a stop now starts them over elapsed_secs=15
+INFO  ...sqlite::database: Applying 2 database migration(s): query log response time index; add rules fingerprint to blocked services
+INFO  ...sqlite::database: Still applying database migrations; do not delete the -wal file, it holds committed changes, and a stop now starts them over elapsed_secs=15
 ```
 
 ### Cause
@@ -431,7 +431,7 @@ Wait for `Web server started successfully`. Until then, the log says every 15 s 
 
 - **Do not delete the `-wal` file.** It holds committed changes, and an interrupted copy has already moved part of them into the `.db` file. Without the WAL, the database is corrupted.
 - **Do not restart the server.** A stop during either step makes the next start do it over. Docker's health check marks a long start `unhealthy` but does not restart it. An autoheal tool does restart it, so pause that tool during an upgrade.
-- **To shorten the wait on slow storage,** stop the server and copy the `.db` and its `-wal` together to a faster machine. Run `sqlite3 ferrous-dns.db 'PRAGMA wal_checkpoint(TRUNCATE);'` there, then copy the `.db` back with no `-wal` or `-shm` beside it.
+- **To shorten a WAL copy on slow storage,** stop the server and copy the `.db` and its `-wal` together to a faster machine. Run `sqlite3 ferrous-dns.db 'PRAGMA wal_checkpoint(TRUNCATE);'` there, then copy the `.db` back with no `-wal` or `-shm` beside it. Migrations still run on the server at its next start.
 
 If the `-wal` file was already deleted, check the database with `sqlite3 ferrous-dns.db 'PRAGMA quick_check;'`. If the result is anything other than `ok`, restore a [backup](operations/backups-upgrades.md), or salvage what is readable into a new file with `sqlite3 ferrous-dns.db .recover | sqlite3 recovered.db`.
 
