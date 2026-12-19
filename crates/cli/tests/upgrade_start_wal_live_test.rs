@@ -11,7 +11,7 @@ mod server_process;
 use server_process::{server_log, Server, TestConfig};
 use sqlx::migrate::Migrator;
 use sqlx::sqlite::{SqliteConnectOptions, SqliteJournalMode};
-use sqlx::{ConnectOptions, Connection, SqliteConnection};
+use sqlx::{ConnectOptions, Connection};
 use std::borrow::Cow;
 use std::fs;
 use std::path::{Path, PathBuf};

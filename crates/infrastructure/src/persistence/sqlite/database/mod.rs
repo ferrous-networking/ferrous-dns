@@ -1,11 +1,12 @@
 use ferrous_dns_domain::config::DatabaseConfig;
 use ferrous_dns_domain::DomainError;
-use sqlx::migrate::Migrator;
+use sqlx::migrate::{Migration, Migrator};
 use sqlx::sqlite::{
     SqliteAutoVacuum, SqliteConnectOptions, SqliteConnection, SqliteJournalMode, SqlitePool,
     SqlitePoolOptions, SqliteSynchronous,
 };
 use sqlx::{AssertSqlSafe, Connection};
+use std::collections::HashSet;
 use std::ffi::OsString;
 use std::fs::{self, File};
 use std::path::{Path, PathBuf};
@@ -126,19 +127,15 @@ fn wal_file_len(db_path: &Path) -> u64 {
     std::fs::metadata(wal).map_or(0, |m| m.len())
 }
 
-/// Copies the WAL a previous run left behind back into the database and truncates it.
-///
-/// A killed run never cleans up its WAL, and the first connection after it rebuilds the
-/// WAL index by reading the whole file. On slow storage a large WAL takes minutes; inside
-/// a pool that would race `acquire_timeout` and fail every start the same way, so this
-/// runs on a connection of its own, before any pool exists.
-async fn checkpoint_leftover_wal(options: &SqliteConnectOptions) -> Result<(), sqlx::Error> {
+/// Copies the WAL back into the database and truncates it, on a connection of its own;
+/// `copying` is logged first when there is a WAL to copy.
+async fn truncate_wal(
+    options: &SqliteConnectOptions,
+    copying: &'static str,
+) -> Result<(), sqlx::Error> {
     let wal_bytes = wal_file_len(options.get_filename());
     if wal_bytes > 0 {
-        info!(
-            wal_bytes,
-            "Checkpointing the WAL left by the previous run; a large one takes a while on slow storage"
-        );
+        info!(wal_bytes, "{copying}");
     }
 
     let started = Instant::now();
@@ -163,6 +160,45 @@ async fn checkpoint_leftover_wal(options: &SqliteConnectOptions) -> Result<(), s
         );
     }
     Ok(())
+}
+
+/// Copies the WAL a previous run left behind back into the database and truncates it.
+///
+/// A killed run never cleans up its WAL, and the first connection after it rebuilds the
+/// WAL index by reading the whole file. On slow storage a large WAL takes minutes; inside
+/// a pool that would race `acquire_timeout` and fail every start the same way, so this
+/// runs on a connection of its own, before any pool exists.
+async fn checkpoint_leftover_wal(options: &SqliteConnectOptions) -> Result<(), sqlx::Error> {
+    truncate_wal(
+        options,
+        "Checkpointing the WAL left by the previous run; a large one takes a while on slow storage",
+    )
+    .await
+}
+
+/// The migrations this start applies, oldest first; `None` on a file that has none yet.
+async fn pending_migrations(
+    pool: &SqlitePool,
+) -> Result<Option<Vec<&'static Migration>>, sqlx::Error> {
+    let has_table: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM sqlite_master WHERE type = 'table' AND name = '_sqlx_migrations'",
+    )
+    .fetch_one(pool)
+    .await?;
+    if has_table == 0 {
+        return Ok(None);
+    }
+    let applied: HashSet<i64> = sqlx::query_scalar("SELECT version FROM _sqlx_migrations")
+        .fetch_all(pool)
+        .await?
+        .into_iter()
+        .collect();
+    Ok(Some(
+        MIGRATOR
+            .iter()
+            .filter(|m| !applied.contains(&m.version))
+            .collect(),
+    ))
 }
 
 /// Planner statistics for the `query_log` indexes, written when `sqlite_stat1` has none.
@@ -316,7 +352,8 @@ pub async fn create_write_pool(
     cfg: &DatabaseConfig,
 ) -> Result<SqlitePool, sqlx::Error> {
     let busy = Duration::from_secs(cfg.write_busy_timeout_secs);
-    checkpoint_leftover_wal(&base_options(database_url)?.busy_timeout(busy)).await?;
+    let options = base_options(database_url)?.busy_timeout(busy);
+    checkpoint_leftover_wal(&options).await?;
 
     let pool = build_pool(
         database_url,
@@ -329,6 +366,24 @@ pub async fn create_write_pool(
     .await?;
 
     let plaintext_keys = count_plaintext_api_keys(&pool).await?;
+    // A migration that rewrites the query log writes all of it into the WAL. It is copied
+    // back before the ports open, so a stop right after the start cannot leave it behind.
+    let migrating = match pending_migrations(&pool).await? {
+        None => {
+            info!("Creating the database schema");
+            true
+        }
+        Some(pending) if !pending.is_empty() => {
+            let names: Vec<&str> = pending.iter().map(|m| &*m.description).collect();
+            info!(
+                "Applying {} database migration(s) before opening the ports: {}",
+                pending.len(),
+                names.join("; ")
+            );
+            true
+        }
+        Some(_) => false,
+    };
     MIGRATOR.run(&pool).await?;
     crate::persistence::sqlite::client_subnet_repository::canonicalize_stored_subnets(&pool)
         .await?;
@@ -343,6 +398,13 @@ pub async fn create_write_pool(
     sqlx::query("PRAGMA optimize").execute(&mut *conn).await?;
     drop(conn);
     warn_about_unreclaimable_space(&pool).await?;
+    if migrating {
+        truncate_wal(
+            &options,
+            "Copying the WAL the migrations wrote back into the database before opening the ports",
+        )
+        .await?;
+    }
 
     Ok(pool)
 }
