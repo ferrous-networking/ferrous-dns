@@ -748,7 +748,7 @@
                         this.showServerErrors = false;
                         // Only upstream pools are hot-applied; honor the backend flag for everything else.
                         if (data.restart_required) this.restartRequired = true;
-                        this.showAlert('success', data.message || t("Configuration saved."));
+                        this.showAlert('success', data.message ? t(data.message) : t("Configuration saved."));
                         scheduleLucide(50);
                     } else {
                         this.showAlert('error', t("Failed to save: ") + (data.error || data.message || t("Unknown error")))
@@ -1229,7 +1229,8 @@
                     const r = await apiFetch(`${API_BASE}/tls/upload`, {method: 'POST', body: fd});
                     const data = await r.json();
                     if (data.success) {
-                        this.showAlert('success', data.message);
+                        // The server's own success text: the catalogs carry the ones it sends.
+                        this.showAlert('success', t(data.message));
                         await this.loadTlsStatus();
                         if (data.restart_required) this.restartRequired = true;
                         scheduleLucide(50);
@@ -1244,7 +1245,8 @@
                     const r = await apiFetch(`${API_BASE}/tls/generate${force}`, {method: 'POST'});
                     const data = await r.json();
                     if (data.success) {
-                        this.showAlert('success', data.message);
+                        // The server's own success text: the catalogs carry the ones it sends.
+                        this.showAlert('success', t(data.message));
                         await this.loadTlsStatus();
                         if (data.restart_required) this.restartRequired = true;
                         scheduleLucide(50);
