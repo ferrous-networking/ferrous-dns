@@ -12,7 +12,7 @@ mod server_process;
 use server_process::{wait_for_log_line, Server, TestConfig};
 use sqlx::migrate::Migrator;
 use sqlx::sqlite::{SqliteConnectOptions, SqliteJournalMode};
-use sqlx::{ConnectOptions, Connection};
+use sqlx::ConnectOptions;
 use std::borrow::Cow;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -60,11 +60,25 @@ fn warns_against_deleting_the_wal(line: &str) -> bool {
     line.to_lowercase().contains("do not delete the -wal file")
 }
 
+/// A runtime with no worker threads. Under tarpaulin's ptrace (CI coverage), a server
+/// spawned while threads of this process were exiting crashed on its first
+/// allocation, so these tests start as few threads as they can and keep every one
+/// alive until their server has been killed.
+fn runtime() -> tokio::runtime::Runtime {
+    tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .unwrap()
+}
+
 #[test]
 fn test_a_start_that_applies_a_migration_opens_its_ports_with_the_wal_folded() {
     let config = TestConfig::new();
     let db = config.dir.path().join("ferrous.db");
-    tokio::runtime::Runtime::new().unwrap().block_on(async {
+    let runtime = runtime();
+    // Left open, idle, until the server is gone: closing it ends sqlx's connection
+    // thread (see `runtime`). Its frames are copied back and the WAL emptied instead.
+    let _conn = runtime.block_on(async {
         let mut conn = options(&db).connect().await.unwrap();
         let v1_0_1 = Migrator {
             migrations: Cow::Owned(
@@ -84,9 +98,14 @@ fn test_a_start_that_applies_a_migration_opens_its_ports_with_the_wal_folded() {
             .execute(&mut conn)
             .await
             .unwrap();
-        conn.close().await.unwrap();
+        sqlx::query("PRAGMA wal_checkpoint(TRUNCATE)")
+            .execute(&mut conn)
+            .await
+            .unwrap();
+        conn
     });
-    assert!(!wal(&db).exists(), "closing the database left its WAL");
+    let wal_left = fs::metadata(wal(&db)).map_or(0, |m| m.len());
+    assert_eq!(wal_left, 0, "the setup left frames in the WAL");
 
     let _server = config.start();
     // `start` returns once anything accepts on the web port; this line says it was ours.
@@ -139,7 +158,7 @@ fn test_a_long_wal_copy_at_startup_logs_progress_and_warns_not_to_delete_the_wal
         .replace("[database]\n", "[database]\nwrite_busy_timeout_secs = 20\n");
     fs::write(&config.path, toml).unwrap();
     let db = config.dir.path().join("ferrous.db");
-    let runtime = tokio::runtime::Runtime::new().unwrap();
+    let runtime = runtime();
     // The writer leaves its frames in the WAL, and the reader keeps reading them, so
     // the start's TRUNCATE waits for the reader until the write busy timeout.
     let (_writer, _reader) = runtime.block_on(async {
