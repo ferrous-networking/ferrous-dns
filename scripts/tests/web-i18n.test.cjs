@@ -108,10 +108,6 @@ test('number formatting follows the selected interface language', () => {
 
 test('formatting keeps the browser region within the selected language', () => {
     const cases = [
-        // English UI: the regional English variant, or the browser default as before localization.
-        [{saved: 'en', languages: ['en-GB', 'en']}, 'en-GB'],
-        [{saved: 'en', languages: ['pt-BR']}, undefined],
-        [{languages: ['en-US']}, 'en-US'],
         // French UI: a French region when the browser has one, plain French otherwise.
         [{languages: ['fr-CA', 'en']}, 'fr-CA'],
         [{saved: 'fr', languages: ['de-CH', 'fr-CH']}, 'fr-CH'],
@@ -120,10 +116,22 @@ test('formatting keeps the browser region within the selected language', () => {
     for (const [options, expected] of cases) {
         assert.equal(browser(options).context.FerrousI18n.formatLocale(), expected, JSON.stringify(options));
     }
-    const gb = browser({saved: 'en', languages: ['en-GB']}).context.FerrousI18n;
+});
+
+test('an English interface formats like the browser default, whatever English the browser lists', () => {
+    // A fresh pt-BR Chromium profile lists pt-BR, pt, en-US, en: picking en-US from it
+    // gave a Brazilian reader a 12-hour clock and en-US separators.
+    for (const options of [
+        {saved: 'en', languages: ['pt-BR', 'pt', 'en-US', 'en']},
+        {languages: ['de-DE', 'de', 'en-US', 'en']},
+        {saved: 'en', languages: ['en-GB', 'en']},
+        {languages: ['en-US']},
+    ]) {
+        assert.equal(browser(options).context.FerrousI18n.formatLocale(), undefined, JSON.stringify(options));
+    }
+    const br = browser({saved: 'en', languages: ['pt-BR', 'pt', 'en-US', 'en']}).context.FerrousI18n;
     const when = Date.UTC(2026, 10, 8, 14, 30);
-    assert.equal(gb.date(when, {timeZone: 'UTC'}), new Date(when).toLocaleString('en-GB', {timeZone: 'UTC'}));
-    const br = browser({saved: 'en', languages: ['pt-BR']}).context.FerrousI18n;
+    assert.equal(br.date(when, {timeZone: 'UTC'}), new Date(when).toLocaleString(undefined, {timeZone: 'UTC'}));
     assert.equal(br.number(1234567), (1234567).toLocaleString(undefined));
 });
 
