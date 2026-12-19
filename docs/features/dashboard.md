@@ -12,7 +12,7 @@ Open your browser and navigate to:
 http://<your-server-ip>:8080
 ```
 
-The dashboard is built with **Alpine.js**, **Chart.js** and **Lucide** icons, and every file it loads — libraries and fonts included — is compiled into the server binary. It makes no request to third-party hosts, so it works on networks without internet access. No Node.js, no build step.
+The dashboard is built with **Alpine.js**, **Chart.js** and **Lucide** icons, and every file it loads — libraries and fonts included — is compiled into the server binary. It makes no request to third-party hosts, so it works on networks without internet access. Serving it requires no Node.js runtime or build step.
 
 ---
 
@@ -155,6 +155,62 @@ is otherwise only written to the log.
 ## Dark Mode
 
 The dashboard supports light and dark themes. Toggle via the theme button in the top navigation bar. The preference is saved in `localStorage`.
+
+---
+
+## Interface Language
+
+The administration interface is available in **English**, **French** and
+**Simplified Chinese**. Use the **Language** selector on the login screen, or
+under **Settings → Appearance** next to the theme once signed in. Changing it
+reloads the current page, including chart labels and confirmation dialogs; save
+any unfinished form before switching. Other open tabs reload into the new
+language as well.
+
+The initial language is the first browser language the interface offers,
+matched by language and script: `fr-CA` gets French; `zh`, `zh-CN` and `zh-SG`
+get Simplified Chinese; `zh-TW` and `zh-HK` (Traditional Chinese) move on to the
+next browser language, or English. An explicit choice is stored as
+`ferrous_locale` in that browser's
+`localStorage` and takes precedence on later visits. It does not change another
+user's language or require a server restart. If browser storage is blocked, the
+interface still loads using the browser language, but cannot save a preference.
+
+![French dashboard with translated navigation, query metrics and charts](../assets/dashboard/dashboard-french-dashboard.png)
+
+![French login screen with the language selector and translated account fields](../assets/dashboard/dashboard-french-login.png)
+
+The translation includes navigation, help text, forms, validation messages,
+authentication and MFA screens, charts, filtering tools, and backup controls.
+Plurals follow the selected language. An English interface formats numbers and
+timestamps with the browser's defaults, as it always has; any other language
+keeps the browser's regional conventions for it, so a fr-CA browser keeps its
+own date format in French. DNS record types,
+protocols, API enum values, configured names, and user-entered data keep their
+original values. Raw technical diagnostics returned by the API and the generated
+OpenAPI reference remain in their original language.
+
+### Adding or improving a translation
+
+Translations are compiled into the binary and work offline. Each language other
+than English is one file in `web/static/i18n/`, named after its BCP 47 tag
+(`fr.js`, `zh-CN.js`): the English source text is the lookup key and the
+fallback, and the file registers the language's native name for the selector.
+
+- **Fix a translation**: edit the value in that language's file. Keep
+  placeholders such as `{count}` and any leading or trailing space, and write
+  plain text, never HTML.
+- **Add a language**: copy `fr.js` to `<tag>.js`, change the tag and the native
+  `name` it registers, translate every value, and add the file to the
+  `i18n_catalogs!` list in `crates/cli/src/server/web.rs`.
+- **Add a visible string**: wrap it in `t("English text")`, or
+  `tn(singular, plural, count)` when it depends on a count, and add an entry to
+  every catalog. Keep bound form values and wire-format identifiers
+  untranslated.
+
+`node --test web/tests/*.test.cjs` checks it all without npm: every lookup has
+an entry in every catalog, the catalogs translate the same keys, placeholders
+and edges survive, and language selection and fallback behave.
 
 ---
 

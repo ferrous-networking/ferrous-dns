@@ -276,6 +276,16 @@ const VENDOR_FILES: &[(&str, &[u8], &str)] = vendor_files![
 
 const VENDOR_ROUTE: &str = "/static/vendor/{*file}";
 
+/// Every UI language but English, the source text: one catalog per file in
+/// `web/static/i18n`, all served as one script that `i18n.js` picks from.
+macro_rules! i18n_catalogs {
+    ($($file:literal),* $(,)?) => {
+        concat!($(include_str!(concat!("../../../../web/static/i18n/", $file)), "\n"),*)
+    };
+}
+
+const I18N_CATALOGS_JS: &str = i18n_catalogs!["fr.js", "zh-CN.js"];
+
 /// Every vendored file name carries its upstream version, so a browser can
 /// keep it for good instead of re-downloading it on each page.
 async fn vendor_file_handler(Path(file): Path<String>) -> Response {
@@ -310,6 +320,7 @@ fn create_app(
     let mut app = static_files!(router, {
         "/static/shared.css" => ("shared.css", CSS),
         "/static/shared.js" => ("shared.js", JS),
+        "/static/i18n.js" => ("i18n.js", JS),
         "/static/logo.svg" => ("logo.svg", SVG),
         "/static/dashboard.css" => ("dashboard.css", CSS),
         "/static/dashboard.js" => ("dashboard.js", JS),
@@ -350,6 +361,10 @@ fn create_app(
         "/block-services.html" => ("block-services.html", HTML),
     })
     .route(VENDOR_ROUTE, get(vendor_file_handler))
+    .route(
+        "/i18n-catalogs.js",
+        get(|| async { ([(header::CONTENT_TYPE, JS)], I18N_CATALOGS_JS) }),
+    )
     .layer(CompressionLayer::new().gzip(true))
     .layer(build_cors_layer(cors_allowed_origins));
 

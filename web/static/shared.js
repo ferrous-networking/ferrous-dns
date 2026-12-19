@@ -115,7 +115,7 @@ async function logout() {
 // --- User-agent parser ---
 
 function parseBrowser(ua) {
-    if (!ua || ua === 'unknown') return 'Unknown';
+    if (!ua || ua === 'unknown') return t("Unknown");
     if (ua.includes('Edg/')) return 'Edge';
     if (ua.includes('OPR/') || ua.includes('Opera')) return 'Opera';
     if (ua.includes('Vivaldi/')) return 'Vivaldi';
@@ -137,6 +137,7 @@ function showRestartBanner() {
     banner.id = 'global-restart-banner';
     banner.className = 'notice notice-warning page-banner';
     banner.innerHTML = '<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4"/><path d="M12 17h.01"/></svg><p>Configuration saved. Restart the server to apply changes.</p>';
+    banner.querySelector('p').textContent = t('Configuration saved. Restart the server to apply changes.');
     main.insertBefore(banner, main.children[1] || null);
 }
 
@@ -172,16 +173,16 @@ function showCertificateBanner(expiresAt) {
     banner.id = 'global-certificate-banner';
     banner.className = `notice ${expired ? 'notice-error' : 'notice-warning'} page-banner`;
     banner.innerHTML = '<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/><path d="M12 8v4"/><path d="M12 16h.01"/></svg><p></p>';
-    const date = new Date(expiresAtMs).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' });
-    const when = expired ? `expired on ${date}`
-        : days === 0 ? `expires today, ${date}`
-        : days === 1 ? `expires tomorrow, ${date}`
-        : `expires in ${days} days, on ${date}`;
+    const date = new Date(expiresAtMs).toLocaleDateString(FerrousI18n.formatLocale(), { year: 'numeric', month: 'short', day: 'numeric' });
     const message = banner.querySelector('p');
-    message.append(`This server's web TLS certificate ${when}. Replace it under `);
+    message.append(expired ? t("This server's web TLS certificate expired on {date}.", {date})
+        : days === 0 ? t("This server's web TLS certificate expires today, {date}.", {date})
+        : days === 1 ? t("This server's web TLS certificate expires tomorrow, {date}.", {date})
+        : t("This server's web TLS certificate expires in {count} days, on {date}.", {count: FerrousI18n.number(days), date}));
+    message.append(' ' + t("Replace it under") + ' ');
     const link = document.createElement('a');
     link.href = '/settings.html#security';
-    link.textContent = 'Settings → Security';
+    link.textContent = t("Settings → Security");
     link.addEventListener('click', event => {
         // Already on Settings, where the hash may not change: tell the page anyway.
         if (document.body.dataset.page !== 'settings') return;
@@ -189,7 +190,7 @@ function showCertificateBanner(expiresAt) {
         history.replaceState(null, '', '#security');
         window.dispatchEvent(new HashChangeEvent('hashchange'));
     });
-    message.append(link, ', restart the server, and update any copy of it a reverse proxy or Prometheus checks against.');
+    message.append(link, t(", restart the server, and update any copy of it a reverse proxy or Prometheus checks against."));
     // A page can place it in a slot of its own; otherwise it goes on top, like the restart banner.
     const slot = document.getElementById('certificate-banner-slot');
     if (slot) slot.append(banner);
@@ -282,8 +283,8 @@ document.addEventListener('DOMContentLoaded', function() {
 function formatExpiry(expiresAt) {
     const at = new Date(expiresAt.replace(' ', 'T') + 'Z');
     return at.toDateString() === new Date().toDateString()
-        ? at.toLocaleTimeString([], {hour: '2-digit', minute: '2-digit'})
-        : at.toLocaleString([], {month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit'});
+        ? at.toLocaleTimeString(FerrousI18n.formatLocale(), {hour: '2-digit', minute: '2-digit'})
+        : at.toLocaleString(FerrousI18n.formatLocale(), {month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit'});
 }
 
 // --- Mobile sidebar toggle ---
@@ -377,10 +378,11 @@ function upstreamNoRouteNotice(upstreams) {
     }
     const v4 = skipped.ipv4.size;
     const v6 = skipped.ipv6.size;
-    const count = (n, family) => `${n} ${family} upstream address${n === 1 ? ' is' : 'es are'} skipped`;
-    if (v6 && !v4) return `No IPv6 route on this host: ${count(v6, 'IPv6')}. IPv4 is used.`;
-    if (v4 && !v6) return `No IPv4 route on this host: ${count(v4, 'IPv4')}. IPv6 is used.`;
-    if (v4 && v6) return `No route on this host to ${v4 + v6} upstream addresses: they are skipped.`;
+    if (v6 && !v4) return tn('No IPv6 route on this host: {count} IPv6 upstream address is skipped. IPv4 is used.',
+        'No IPv6 route on this host: {count} IPv6 upstream addresses are skipped. IPv4 is used.', v6);
+    if (v4 && !v6) return tn('No IPv4 route on this host: {count} IPv4 upstream address is skipped. IPv6 is used.',
+        'No IPv4 route on this host: {count} IPv4 upstream addresses are skipped. IPv6 is used.', v4);
+    if (v4 && v6) return t('No route on this host to {count} upstream addresses: they are skipped.', {count: FerrousI18n.number(v4 + v6)});
     return '';
 }
 

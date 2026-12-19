@@ -157,17 +157,17 @@
                 try {
                     const res = await fetch(`${API_BASE}/blocklist-sources/${source.id}/sync`, {method: 'POST'});
                     if (res.status === 202) {
-                        this.syncMessage = `Refreshing "${source.name}". Rebuilding the index re-downloads every enabled list, so this can take a minute; Last Sync updates when it finishes.`;
+                        this.syncMessage = t("Refreshing \"{0}\". Rebuilding the index re-downloads every enabled list, so this can take a minute; Last Sync updates when it finishes.", {0: source.name});
                         this.pollForSync(source.id, source.last_synced_at);
                     } else if (res.status === 409) {
-                        this.syncMessage = 'A sync is already running.';
+                        this.syncMessage = t("A sync is already running.");
                     } else {
                         const errorText = await res.text();
-                        this.syncError = errorText || `Failed to start sync (HTTP ${res.status})`;
+                        this.syncError = errorText || t("Failed to start sync (HTTP {0})", {0: res.status});
                     }
                 } catch (e) {
                     console.error('Error starting blocklist sync:', e);
-                    this.syncError = 'Network error: ' + e.message;
+                    this.syncError = t("Network error: ") + e.message;
                 } finally {
                     this.syncingId = null;
                 }
@@ -195,7 +195,7 @@
             },
 
             formatSyncDate(value) {
-                return value ? new Date(value).toLocaleString() : '—';
+                return value ? new Date(value).toLocaleString(FerrousI18n.formatLocale()) : '—';
             },
 
             async toggleGroup(source, groupId, add) {
@@ -212,7 +212,7 @@
                         source.group_ids = newIds;
                     } else {
                         const errorText = await res.text();
-                        showToast('Failed to update groups: ' + errorText, 'error');
+                        showToast(t("Failed to update groups: ") + errorText, 'error');
                         await this.loadSources();
                     }
                 } catch (e) {
@@ -278,11 +278,11 @@
                         this.cancelForm(); 
                     } else {
                         const errorText = await res.text();
-                        this.formError = errorText || 'Failed to save blocklist source';
+                        this.formError = errorText || t("Failed to save blocklist source");
                     }
                 } catch (e) {
                     console.error('Error saving source:', e);
-                    this.formError = 'Network error: ' + e.message;
+                    this.formError = t("Network error: ") + e.message;
                 }
             },
 
@@ -296,7 +296,7 @@
                     if (res.ok) {
                         source.enabled = !source.enabled;
                     } else {
-                        showToast('Failed to toggle status', 'error');
+                        showToast(t("Failed to toggle status"), 'error');
                     }
                 } catch (e) {
                     console.error('Error toggling status:', e);
@@ -305,7 +305,7 @@
 
 
             async deleteSource(source) {
-                if (!confirm(`Delete blocklist source "${source.name}"? This cannot be undone.`)) {
+                if (!confirm(t("Delete blocklist source \"{0}\"? This cannot be undone.", {0: source.name}))) {
                     return;
                 }
 
@@ -317,11 +317,11 @@
                         await this.loadSources();
                     } else {
                         const errorText = await res.text();
-                        showToast('Failed to delete: ' + errorText, 'error');
+                        showToast(t("Failed to delete: ") + errorText, 'error');
                     }
                 } catch (e) {
                     console.error('Error deleting source:', e);
-                    showToast('Network error: ' + e.message, 'error');
+                    showToast(t("Network error: ") + e.message, 'error');
                 }
             },
 
@@ -357,7 +357,7 @@
                         source.group_ids = newIds;
                     } else {
                         const errorText = await res.text();
-                        showToast('Failed to update groups: ' + errorText, 'error');
+                        showToast(t("Failed to update groups: ") + errorText, 'error');
                         await this.loadWhitelistSources();
                     }
                 } catch (e) {
@@ -423,11 +423,11 @@
                         this.wCancelForm();
                     } else {
                         const errorText = await res.text();
-                        this.wFormError = errorText || 'Failed to save allowlist source';
+                        this.wFormError = errorText || t("Failed to save allowlist source");
                     }
                 } catch (e) {
                     console.error('Error saving allowlist source:', e);
-                    this.wFormError = 'Network error: ' + e.message;
+                    this.wFormError = t("Network error: ") + e.message;
                 }
             },
 
@@ -441,7 +441,7 @@
                     if (res.ok) {
                         source.enabled = !source.enabled;
                     } else {
-                        showToast('Failed to toggle status', 'error');
+                        showToast(t("Failed to toggle status"), 'error');
                     }
                 } catch (e) {
                     console.error('Error toggling allowlist status:', e);
@@ -450,7 +450,7 @@
 
 
             async wDeleteSource(source) {
-                if (!confirm(`Delete allowlist source "${source.name}"? This cannot be undone.`)) {
+                if (!confirm(t("Delete allowlist source \"{0}\"? This cannot be undone.", {0: source.name}))) {
                     return;
                 }
 
@@ -462,11 +462,11 @@
                         await this.loadWhitelistSources();
                     } else {
                         const errorText = await res.text();
-                        showToast('Failed to delete: ' + errorText, 'error');
+                        showToast(t("Failed to delete: ") + errorText, 'error');
                     }
                 } catch (e) {
                     console.error('Error deleting allowlist source:', e);
-                    showToast('Network error: ' + e.message, 'error');
+                    showToast(t("Network error: ") + e.message, 'error');
                 }
             },
 
@@ -580,11 +580,11 @@
                         this.mCancelForm();
                     } else {
                         const errorText = await res.text();
-                        this.mFormError = errorText || 'Failed to save managed domain';
+                        this.mFormError = errorText || t("Failed to save managed domain");
                     }
                 } catch (e) {
                     console.error('Error saving managed domain:', e);
-                    this.mFormError = 'Network error: ' + e.message;
+                    this.mFormError = t("Network error: ") + e.message;
                 }
             },
 
@@ -598,15 +598,15 @@
             // validate_name (crates/domain/src/entities/managed_domain.rs). Flag only what the backend
             // rejects too: it validates every entry again and reports each one.
             mDomainError(domain) {
-                if (!domain) return 'Domain cannot be empty';
-                if (domain.length > 253) return 'Domain cannot exceed 253 characters';
+                if (!domain) return t("Domain cannot be empty");
+                if (domain.length > 253) return t("Domain cannot exceed 253 characters");
                 if (domain.includes('*') && !domain.startsWith('*.')) {
-                    return "Wildcard must be a prefix: use '*.example.com' format";
+                    return t("Wildcard must be a prefix: use '*.example.com' format");
                 }
                 const check = domain.startsWith('*.') ? domain.slice(2) : domain;
-                if (!check || check.startsWith('.') || check.includes('..')) return 'Domain cannot contain an empty label';
-                if (!/^[A-Za-z0-9._-]+$/.test(check)) return 'Domain contains invalid characters';
-                if (domain.length > 200) return 'Managed domain name cannot exceed 200 characters';
+                if (!check || check.startsWith('.') || check.includes('..')) return t("Domain cannot contain an empty label");
+                if (!/^[A-Za-z0-9._-]+$/.test(check)) return t("Domain contains invalid characters");
+                if (domain.length > 200) return t("Managed domain name cannot exceed 200 characters");
                 return '';
             },
 
@@ -623,12 +623,12 @@
             mBulkSummary() {
                 const entries = this.mBulkParse();
                 if (!entries.length) return '';
-                const count = `${entries.length} ${entries.length === 1 ? 'domain' : 'domains'}`;
-                if (entries.length > this.mBulkMax) return `${count}: at most ${this.mBulkMax} per add`;
+                const count = tn('{count} domain', '{count} domains', entries.length);
+                if (entries.length > this.mBulkMax) return t("{domains}: at most {max} per add", {domains: count, max: this.mBulkMax});
                 const invalid = entries.filter(e => e.error);
                 if (!invalid.length) return count;
                 const lines = invalid.slice(0, 5).map(e => e.line).join(', ') + (invalid.length > 5 ? ', …' : '');
-                return `${count} · ${invalid.length} invalid (${invalid.length === 1 ? 'line' : 'lines'} ${lines})`;
+                return `${count} · ${tn('{count} invalid (line {lines})', '{count} invalid (lines {lines})', invalid.length).replace('{lines}', () => lines)}`;
             },
 
             mBulkHasProblem() {
@@ -638,7 +638,7 @@
 
             mBulkButtonLabel() {
                 const n = this.mBulkParse().length;
-                return n ? `Add ${n} ${n === 1 ? 'Domain' : 'Domains'}` : 'Add Domains';
+                return n ? tn('Add {count} Domain', 'Add {count} Domains', n) : t("Add Domains");
             },
 
             async mSaveBulk() {
@@ -646,11 +646,11 @@
                 this.mBulkReport = null;
                 const entries = this.mBulkParse();
                 if (!entries.length) {
-                    this.mFormError = 'Add at least one domain';
+                    this.mFormError = t("Add at least one domain");
                     return;
                 }
                 if (entries.length > this.mBulkMax) {
-                    this.mFormError = `At most ${this.mBulkMax} domains per add`;
+                    this.mFormError = t("At most {max} domains per add", {max: this.mBulkMax});
                     return;
                 }
 
@@ -669,7 +669,7 @@
                     });
                     if (!res.ok) {
                         const body = await res.json().catch(() => null);
-                        this.mFormError = body?.error || 'Failed to add domains';
+                        this.mFormError = body?.error || t("Failed to add domains");
                         return;
                     }
 
@@ -690,20 +690,20 @@
                             });
                         }
                     });
-                    const parts = [added ? `Added ${added}` : 'Nothing added'];
-                    if (present) parts.push(`${present} already present`);
-                    if (invalid) parts.push(`${invalid} invalid`);
-                    if (clashes) parts.push(`${clashes} name taken`);
+                    const parts = [added ? t("Added {count}", {count: added}) : t("Nothing added")];
+                    if (present) parts.push(t("{count} already present", {count: present}));
+                    if (invalid) parts.push(t("{count} invalid", {count: invalid}));
+                    if (clashes) parts.push(t("{count} name taken", {count: clashes}));
                     this.mBulkReport = {summary: parts.join(' · '), failed};
                     // What is left to fix: a name clash does not go away by editing the line.
                     this.mBulkText = failed.filter(f => f.invalid).map(f => f.text).join('\n');
                     if (added) {
-                        showToast(`Added ${added} ${added === 1 ? 'domain' : 'domains'}`, 'success');
+                        showToast(tn('Added {count} domain', 'Added {count} domains', added), 'success');
                         await this.loadManagedDomains();
                     }
                 } catch (e) {
                     console.error('Error adding managed domains:', e);
-                    this.mFormError = 'Network error: ' + e.message;
+                    this.mFormError = t("Network error: ") + e.message;
                 } finally {
                     this.mSaving = false;
                 }
@@ -719,7 +719,7 @@
                     if (res.ok) {
                         domain.enabled = !domain.enabled;
                     } else {
-                        showToast('Failed to toggle status', 'error');
+                        showToast(t("Failed to toggle status"), 'error');
                     }
                 } catch (e) {
                     console.error('Error toggling managed domain status:', e);
@@ -737,7 +737,7 @@
                         domain.group_id = newGroupId;
                     } else {
                         const errorText = await res.text();
-                        showToast('Failed to change group: ' + errorText, 'error');
+                        showToast(t("Failed to change group: ") + errorText, 'error');
                         await this.loadManagedDomains();
                     }
                 } catch (e) {
@@ -747,7 +747,7 @@
             },
 
             async mDeleteDomain(domain) {
-                if (!confirm(`Delete managed domain "${domain.name}" (${domain.domain})? This cannot be undone.`)) {
+                if (!confirm(t("Delete managed domain \"{0}\" ({1})? This cannot be undone.", {0: domain.name, 1: domain.domain}))) {
                     return;
                 }
 
@@ -759,11 +759,11 @@
                         await this.loadManagedDomains();
                     } else {
                         const errorText = await res.text();
-                        showToast('Failed to delete: ' + errorText, 'error');
+                        showToast(t("Failed to delete: ") + errorText, 'error');
                     }
                 } catch (e) {
                     console.error('Error deleting managed domain:', e);
-                    showToast('Network error: ' + e.message, 'error');
+                    showToast(t("Network error: ") + e.message, 'error');
                 }
             },
 
@@ -845,11 +845,11 @@
                         this.rgCancelForm();
                     } else {
                         const errorText = await res.text();
-                        this.rgFormError = errorText || 'Failed to save regex filter';
+                        this.rgFormError = errorText || t("Failed to save regex filter");
                     }
                 } catch (e) {
                     console.error('Error saving regex filter:', e);
-                    this.rgFormError = 'Network error: ' + e.message;
+                    this.rgFormError = t("Network error: ") + e.message;
                 }
             },
 
@@ -863,7 +863,7 @@
                     if (res.ok) {
                         filter.enabled = !filter.enabled;
                     } else {
-                        showToast('Failed to toggle status', 'error');
+                        showToast(t("Failed to toggle status"), 'error');
                     }
                 } catch (e) {
                     console.error('Error toggling regex filter status:', e);
@@ -881,7 +881,7 @@
                         filter.group_id = newGroupId;
                     } else {
                         const errorText = await res.text();
-                        showToast('Failed to change group: ' + errorText, 'error');
+                        showToast(t("Failed to change group: ") + errorText, 'error');
                         await this.loadRegexFilters();
                     }
                 } catch (e) {
@@ -891,7 +891,7 @@
             },
 
             async rgDeleteFilter(filter) {
-                if (!confirm(`Delete regex filter "${filter.name}" (${filter.pattern})? This cannot be undone.`)) {
+                if (!confirm(t("Delete regex filter \"{0}\" ({1})? This cannot be undone.", {0: filter.name, 1: filter.pattern}))) {
                     return;
                 }
 
@@ -903,11 +903,11 @@
                         await this.loadRegexFilters();
                     } else {
                         const errorText = await res.text();
-                        showToast('Failed to delete: ' + errorText, 'error');
+                        showToast(t("Failed to delete: ") + errorText, 'error');
                     }
                 } catch (e) {
                     console.error('Error deleting regex filter:', e);
-                    showToast('Network error: ' + e.message, 'error');
+                    showToast(t("Network error: ") + e.message, 'error');
                 }
             },
 
@@ -924,7 +924,7 @@
                     }
                 }
                 if (!domain) {
-                    this.testError = 'Enter a valid domain or HTTP(S) URL';
+                    this.testError = t("Enter a valid domain or HTTP(S) URL");
                     return;
                 }
 
@@ -941,11 +941,11 @@
                     if (res.ok) {
                         this.testResult = await res.json();
                     } else {
-                        this.testError = (await res.text()) || 'Failed to test domain';
+                        this.testError = (await res.text()) || t("Failed to test domain");
                     }
                 } catch (e) {
                     console.error('Error testing domain:', e);
-                    this.testError = 'Network error: ' + e.message;
+                    this.testError = t("Network error: ") + e.message;
                 } finally {
                     this.testLoading = false;
                     this.$nextTick(() => scheduleLucide());
@@ -977,11 +977,11 @@
                     if (res.ok) {
                         this.btResult = await res.json();
                     } else {
-                        this.btError = (await res.text()) || 'Failed to run backtest';
+                        this.btError = (await res.text()) || t("Failed to run backtest");
                     }
                 } catch (e) {
                     console.error('Error running backtest:', e);
-                    this.btError = 'Network error: ' + e.message;
+                    this.btError = t("Network error: ") + e.message;
                 } finally {
                     this.btLoading = false;
                     this.$nextTick(() => scheduleLucide());

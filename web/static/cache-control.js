@@ -124,7 +124,7 @@
 
             formatCachedAt(cachedAt) {
                 if (!cachedAt) return '-';
-                return new Date(cachedAt * 1000).toLocaleTimeString();
+                return new Date(cachedAt * 1000).toLocaleTimeString(FerrousI18n.formatLocale());
             },
 
             // Permanent entries never expire; stale ones already hit zero and
@@ -156,33 +156,33 @@
                         await this.loadEntries();
                     } else {
                         console.error('Failed to remove cache entry:', await res.text());
-                        showToast(`Failed to remove "${entry.domain}" (${entry.type}).`, 'error');
+                        showToast(t("Failed to remove \"{0}\" ({1}).", {0: entry.domain, 1: entry.type}), 'error');
                     }
                 } catch (e) {
-                    showToast(`Network error: ${e.message}`, 'error');
+                    showToast(t("Network error: {0}", {0: e.message}), 'error');
                 } finally {
                     this.removing = null;
                 }
             },
 
             async flushCache() {
-                if (!confirm("Flush the DNS cache? Every cached answer is dropped and clients' next queries go upstream. Local DNS records stay.")) return;
+                if (!confirm(t("Flush the DNS cache? Every cached answer is dropped and clients' next queries go upstream. Local DNS records stay."))) return;
                 this.flushing = true;
                 try {
                     const res = await apiFetch(`${API_BASE}/cache/flush`, {method: 'POST'});
                     if (res.ok) {
                         const result = await res.json();
-                        const removed = result.removed.toLocaleString('en-US');
-                        const kept = result.local_records_kept;
-                        showToast(`Cache flushed: ${removed} entries removed, ${kept} local record${kept === 1 ? '' : 's'} kept.`);
+                        const removed = tn('{count} entry removed', '{count} entries removed', result.removed);
+                        const kept = tn('{count} local record kept', '{count} local records kept', result.local_records_kept);
+                        showToast(t("Cache flushed: {removed}, {kept}.", {removed, kept}));
                         this.currentPage = 1;
                         await this.loadEntries();
                     } else {
                         console.error('Failed to flush the cache:', await res.text());
-                        showToast('Failed to flush the cache.', 'error');
+                        showToast(t("Failed to flush the cache."), 'error');
                     }
                 } catch (e) {
-                    showToast(`Network error: ${e.message}`, 'error');
+                    showToast(t("Network error: {0}", {0: e.message}), 'error');
                 } finally {
                     this.flushing = false;
                 }
