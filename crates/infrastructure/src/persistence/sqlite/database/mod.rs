@@ -179,7 +179,8 @@ async fn truncate_wal(
         warn!(
             log_frames,
             checkpointed_frames,
-            "Another connection kept the WAL busy; starting without truncating it"
+            "Another connection kept the WAL busy; starting without truncating it. Do not \
+             delete the -wal file: it holds committed changes"
         );
     } else if wal_bytes > 0 {
         // A successful TRUNCATE reports the emptied log, so its frame counts are zero.
@@ -406,7 +407,7 @@ pub async fn create_write_pool(
         Some(pending) if !pending.is_empty() => {
             let names: Vec<&str> = pending.iter().map(|m| &*m.description).collect();
             info!(
-                "Applying {} database migration(s) before opening the ports: {}",
+                "Applying {} database migration(s): {}",
                 pending.len(),
                 names.join("; ")
             );
@@ -415,7 +416,8 @@ pub async fn create_write_pool(
         Some(_) => false,
     };
     with_progress(
-        "Still applying database migrations; a stop now starts them over",
+        "Still applying database migrations; do not delete the -wal file, it holds \
+         committed changes, and a stop now starts them over",
         MIGRATOR.run(&pool),
     )
     .await?;
@@ -435,8 +437,8 @@ pub async fn create_write_pool(
     if migrating {
         truncate_wal(
             &options,
-            "Copying the WAL the migrations wrote back into the database before opening the \
-             ports. Do not delete the -wal file: it holds committed changes",
+            "Copying the WAL the migrations wrote back into the database. Do not delete the \
+             -wal file: it holds committed changes",
         )
         .await?;
     }
