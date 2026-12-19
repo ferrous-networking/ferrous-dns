@@ -1755,7 +1755,7 @@
             <div class="form-group" style="max-width:240px">
                 <label class="form-label" for="interface-language" x-text="t(&quot;Language&quot;)">Language</label>
                 <!-- Switching reloads the page so charts, validation messages and dialogs follow. -->
-                <select id="interface-language"
+                <select id="interface-language" class="input"
                         @change="if (!FerrousI18n.setLocale($event.target.value)) $el.value = FerrousI18n.locale()">
                     <template x-for="language in FerrousI18n.languages()" :key="language.tag">
                         <option :value="language.tag" :lang="language.tag" :selected="language.tag === FerrousI18n.locale()"
