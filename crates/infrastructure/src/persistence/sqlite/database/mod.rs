@@ -9,6 +9,7 @@ use sqlx::{AssertSqlSafe, Connection};
 use std::collections::HashSet;
 use std::ffi::OsString;
 use std::fs::{self, File};
+use std::future::Future;
 use std::path::{Path, PathBuf};
 use std::str::FromStr;
 use std::time::{Duration, Instant};
@@ -127,6 +128,30 @@ fn wal_file_len(db_path: &Path) -> u64 {
     std::fs::metadata(wal).map_or(0, |m| m.len())
 }
 
+/// How often a startup step that holds the ports closed says it is still running.
+const PROGRESS_INTERVAL: Duration = Duration::from_secs(15);
+
+/// Logged while a WAL is copied back: SQLite reports no progress, the ports stay
+/// closed, and a start that looks hung is when the `-wal` gets deleted.
+const STILL_COPYING_WAL: &str = "Still copying the WAL back into the database; do not delete \
+     the -wal file, it holds committed changes, and a stop now starts the copy over";
+
+/// Runs `step`, logging `still` with the time spent every [`PROGRESS_INTERVAL`] until it ends.
+async fn with_progress<T>(still: &'static str, step: impl Future<Output = T>) -> T {
+    let started = Instant::now();
+    let mut ticker = tokio::time::interval_at(
+        tokio::time::Instant::now() + PROGRESS_INTERVAL,
+        PROGRESS_INTERVAL,
+    );
+    let mut step = std::pin::pin!(step);
+    loop {
+        tokio::select! {
+            out = &mut step => return out,
+            _ = ticker.tick() => info!(elapsed_secs = started.elapsed().as_secs(), "{still}"),
+        }
+    }
+}
+
 /// Copies the WAL back into the database and truncates it, on a connection of its own;
 /// `copying` is logged first when there is a WAL to copy.
 async fn truncate_wal(
@@ -139,12 +164,16 @@ async fn truncate_wal(
     }
 
     let started = Instant::now();
-    let mut conn = SqliteConnection::connect_with(options).await?;
     let (busy, log_frames, checkpointed_frames): (i64, i64, i64) =
-        sqlx::query_as("PRAGMA wal_checkpoint(TRUNCATE)")
-            .fetch_one(&mut conn)
-            .await?;
-    conn.close().await?;
+        with_progress(STILL_COPYING_WAL, async {
+            let mut conn = SqliteConnection::connect_with(options).await?;
+            let row = sqlx::query_as("PRAGMA wal_checkpoint(TRUNCATE)")
+                .fetch_one(&mut conn)
+                .await?;
+            conn.close().await?;
+            Ok::<_, sqlx::Error>(row)
+        })
+        .await?;
 
     if busy != 0 {
         warn!(
@@ -171,7 +200,8 @@ async fn truncate_wal(
 async fn checkpoint_leftover_wal(options: &SqliteConnectOptions) -> Result<(), sqlx::Error> {
     truncate_wal(
         options,
-        "Checkpointing the WAL left by the previous run; a large one takes a while on slow storage",
+        "Copying the WAL the previous run left back into the database; a large one takes \
+         minutes on slow storage. Do not delete the -wal file: it holds committed changes",
     )
     .await
 }
@@ -384,7 +414,11 @@ pub async fn create_write_pool(
         }
         Some(_) => false,
     };
-    MIGRATOR.run(&pool).await?;
+    with_progress(
+        "Still applying database migrations; a stop now starts them over",
+        MIGRATOR.run(&pool),
+    )
+    .await?;
     crate::persistence::sqlite::client_subnet_repository::canonicalize_stored_subnets(&pool)
         .await?;
     let hashed_sessions =
@@ -401,7 +435,8 @@ pub async fn create_write_pool(
     if migrating {
         truncate_wal(
             &options,
-            "Copying the WAL the migrations wrote back into the database before opening the ports",
+            "Copying the WAL the migrations wrote back into the database before opening the \
+             ports. Do not delete the -wal file: it holds committed changes",
         )
         .await?;
     }
