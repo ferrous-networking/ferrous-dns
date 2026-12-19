@@ -3,12 +3,14 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Ferrous DNS - Query Log</title>
+    <title data-i18n-title="Ferrous DNS - Query Log">Ferrous DNS - Query Log</title>
     <link rel="stylesheet" href="/static/vendor/tailwind-preflight-3.4.17.css">
     <script defer src="/static/vendor/alpinejs-3.13.5.min.js"></script>
     <script src="/static/vendor/lucide-0.469.0.min.js"></script>
     <link rel="stylesheet" href="/static/shared.css">
     <script src="/ferrous-config.js"></script>
+    <script src="/static/i18n-fr.js"></script>
+    <script src="/static/i18n.js"></script>
     <script src="/static/shared.js"></script>
     <link rel="icon" type="image/svg+xml" href="/static/logo.svg">
     <link rel="stylesheet" href="/static/queries.css">
@@ -25,80 +27,80 @@
 <aside class="sidebar">
     <div class="logo-container">
         <img src="/static/logo.svg" class="logo-icon" alt="Ferrous DNS">
-        <div class="logo-text"><h1>Ferrous DNS</h1><span class="logo-subtitle">High-Performance DNS</span></div>
+        <div class="logo-text"><h1>Ferrous DNS</h1><span class="logo-subtitle" x-text="t(&quot;High-Performance DNS&quot;)">High-Performance DNS</span></div>
     </div>
     <div class="status-box">
-        <div class="status-header"><i data-lucide="activity" style="width:16px;height:16px"></i><span>Status</span>
+        <div class="status-header"><i data-lucide="activity" style="width:16px;height:16px"></i><span x-text="t(&quot;Status&quot;)">Status</span>
         </div>
         <div class="status-item">
             <div class="status-indicator"></div>
-            <span>Active</span></div>
+            <span x-text="t(&quot;Active&quot;)">Active</span></div>
         <div class="status-item">
             <i data-lucide="gauge" width="14" height="14" :style="'color:' + getRateColor(queryRate)"></i>
-            <span x-text="queryRate.rate || '0 q/s'">0 q/s</span>
+            <span x-text="(queryRate.rate || '0 q/s').replace('q/s', t('q/s'))">0 q/s</span>
         </div>
         <div class="status-item"><i data-lucide="zap" style="width:14px;height:14px"></i><span
-                x-text="stats.queries_total+' queries'">0 queries</span></div>
+                x-text="tn('{count} query', '{count} queries', stats.queries_total)">0 queries</span></div>
     </div>
     <nav style="flex:1;padding:16px 0">
         <div class="nav-section">
-            <div class="nav-section-title">MAIN</div>
-            <a href="/dashboard.html" class="nav-item"><i data-lucide="layout-dashboard" class="nav-icon"></i><span>Dashboard</span></a>
-            <a href="/queries.html" class="nav-item active"><i data-lucide="file-text" class="nav-icon"></i><span>Query Log</span></a>
+            <div class="nav-section-title" x-text="t(&quot;MAIN&quot;)">MAIN</div>
+            <a href="/dashboard.html" class="nav-item"><i data-lucide="layout-dashboard" class="nav-icon"></i><span x-text="t(&quot;Dashboard&quot;)">Dashboard</span></a>
+            <a href="/queries.html" class="nav-item active"><i data-lucide="file-text" class="nav-icon"></i><span x-text="t(&quot;Query Log&quot;)">Query Log</span></a>
             <a href="/dnssec.html" class="nav-item"><i data-lucide="shield-check" class="nav-icon"></i><span>DNSSEC</span></a>
         </div>
         <div class="nav-section">
-            <div class="nav-section-title">NETWORK MANAGEMENT</div>
+            <div class="nav-section-title" x-text="t(&quot;NETWORK MANAGEMENT&quot;)">NETWORK MANAGEMENT</div>
             <a href="/clients.html" class="nav-item">
                 <i data-lucide="users" class="nav-icon"></i>
-                <span>Clients</span>
+                <span x-text="t(&quot;Clients&quot;)">Clients</span>
             </a>
             <a href="/doh-ids.html" class="nav-item">
                 <i data-lucide="fingerprint" class="nav-icon"></i>
-                <span>DoH IDs</span>
+                <span x-text="t(&quot;DoH IDs&quot;)">DoH IDs</span>
             </a>
             <a href="/groups.html" class="nav-item">
                 <i data-lucide="layers" class="nav-icon"></i>
-                <span>Groups</span>
+                <span x-text="t(&quot;Groups&quot;)">Groups</span>
             </a>
             <a href="/dns-filter.html" class="nav-item">
                 <i data-lucide="shield" class="nav-icon"></i>
-                <span>DNS Filter</span>
+                <span x-text="t(&quot;DNS Filter&quot;)">DNS Filter</span>
             </a>
             <a href="/block-services.html" class="nav-item">
                 <i data-lucide="shield-ban" class="nav-icon"></i>
-                <span>Block Services</span>
+                <span x-text="t(&quot;Block Services&quot;)">Block Services</span>
             </a>
         </div>
         <div class="nav-section">
-            <div class="nav-section-title">DNS CONTROL</div>
-            <a href="/local-dns-settings.html" class="nav-item"><i data-lucide="server" class="nav-icon"></i><span>Local DNS</span></a>
-            <a href="/cache-control.html" class="nav-item"><i data-lucide="database" class="nav-icon"></i><span>Cache Control</span></a>
+            <div class="nav-section-title" x-text="t(&quot;DNS CONTROL&quot;)">DNS CONTROL</div>
+            <a href="/local-dns-settings.html" class="nav-item"><i data-lucide="server" class="nav-icon"></i><span x-text="t(&quot;Local DNS&quot;)">Local DNS</span></a>
+            <a href="/cache-control.html" class="nav-item"><i data-lucide="database" class="nav-icon"></i><span x-text="t(&quot;Cache Control&quot;)">Cache Control</span></a>
             <a href="/settings.html" class="nav-item"><i data-lucide="settings"
-                                                         class="nav-icon"></i><span>Settings</span></a>
+                                                         class="nav-icon"></i><span x-text="t(&quot;Settings&quot;)">Settings</span></a>
         </div>
     </nav>
     <div class="sidebar-meta">
-        <a href="https://github.com/ferrous-networking/ferrous-dns" target="_blank" rel="noopener noreferrer" title="Ferrous DNS on GitHub" aria-label="Ferrous DNS on GitHub"><i data-lucide="github"></i></a>
-        <a id="server-version" target="_blank" rel="noopener noreferrer" title="Release notes"></a>
+        <a href="https://github.com/ferrous-networking/ferrous-dns" target="_blank" rel="noopener noreferrer" title="Ferrous DNS on GitHub" aria-label="Ferrous DNS on GitHub" :title="t(&quot;Ferrous DNS on GitHub&quot;)" :aria-label="t(&quot;Ferrous DNS on GitHub&quot;)"><i data-lucide="github"></i></a>
+        <a id="server-version" target="_blank" rel="noopener noreferrer" title="Release notes" :title="t(&quot;Release notes&quot;)"></a>
     </div>
     <div style="padding:12px 0;border-top:1px solid var(--border-color)">
         <a href="#" onclick="logout();return false" class="nav-item" style="color:var(--text-secondary)">
-            <i data-lucide="log-out" class="nav-icon"></i><span>Logout</span>
+            <i data-lucide="log-out" class="nav-icon"></i><span x-text="t(&quot;Logout&quot;)">Logout</span>
         </a>
     </div>
 </aside>
 <main>
     <div class="page-header">
         <div>
-            <h2 class="page-title">Query Log</h2>
-            <p class="page-subtitle">DNS query history — last 24h</p>
+            <h2 class="page-title" x-text="t(&quot;Query Log&quot;)">Query Log</h2>
+            <p class="page-subtitle" x-text="t(&quot;DNS query history — last 24h&quot;)">DNS query history — last 24h</p>
         </div>
     </div>
     <div class="card" style="margin-bottom:var(--gap)">
         <div class="filter-bar">
             <div class="filter-item">
-                <label for="q-page-size">Show:</label>
+                <label for="q-page-size" x-text="t(&quot;Show:&quot;)">Show:</label>
                 <select id="q-page-size" class="input" x-model.number="pageSize" @change="currentPage=1;_cursors={};loadQueries()">
                     <option value="10">10</option>
                     <option value="25">25</option>
@@ -107,35 +109,35 @@
                 </select>
             </div>
             <div class="filter-item">
-                <label for="q-domain">Domain:</label>
+                <label for="q-domain" x-text="t(&quot;Domain:&quot;)">Domain:</label>
                 <input id="q-domain" type="text" class="input" style="width:200px" x-model="searchDomain" @input.debounce.400ms="currentPage=1;_cursors={};loadQueries()"
-                       placeholder="Search domain...">
+                       placeholder="Search domain..." :placeholder="t(&quot;Search domain...&quot;)">
             </div>
             <div class="filter-item">
-                <label for="q-client">Client:</label>
+                <label for="q-client" x-text="t(&quot;Client:&quot;)">Client:</label>
                 <select id="q-client" class="input" style="width:200px" x-model="searchClient" @change="currentPage=1;_cursors={};loadQueries()">
-                    <option value="">All Clients</option>
+                    <option value="" x-text="t(&quot;All Clients&quot;)">All Clients</option>
                     <template x-for="client in clients" :key="client.ip_address">
                         <option :value="client.ip_address" x-text="clientLabel(client)"></option>
                     </template>
                 </select>
             </div>
             <div class="filter-item">
-                <label for="q-category">Category:</label>
+                <label for="q-category" x-text="t(&quot;Category:&quot;)">Category:</label>
                 <select id="q-category" class="input" x-model="category" @change="currentPage=1;_cursors={};loadQueries()">
-                    <option value="">All Queries</option>
-                    <option value="allowed">Allowed</option>
-                    <option value="blocked">Blocked</option>
-                    <option value="cache">Cache Hits</option>
-                    <option value="upstream">Upstream</option>
-                    <option value="rate-limited">Rate Limited</option>
-                    <option value="malware">Malware Detection</option>
+                    <option value="" x-text="t(&quot;All Queries&quot;)">All Queries</option>
+                    <option value="allowed" x-text="t(&quot;Allowed&quot;)">Allowed</option>
+                    <option value="blocked" x-text="t(&quot;Blocked&quot;)">Blocked</option>
+                    <option value="cache" x-text="t(&quot;Cache Hits&quot;)">Cache Hits</option>
+                    <option value="upstream" x-text="t(&quot;Upstream&quot;)">Upstream</option>
+                    <option value="rate-limited" x-text="t(&quot;Rate Limited&quot;)">Rate Limited</option>
+                    <option value="malware" x-text="t(&quot;Malware Detection&quot;)">Malware Detection</option>
                 </select>
             </div>
             <div class="filter-item">
-                <label for="q-protocol">Protocol:</label>
+                <label for="q-protocol" x-text="t(&quot;Protocol:&quot;)">Protocol:</label>
                 <select id="q-protocol" class="input" x-model="protocol" @change="currentPage=1;_cursors={};loadQueries()">
-                    <option value="">All Protocols</option>
+                    <option value="" x-text="t(&quot;All Protocols&quot;)">All Protocols</option>
                     <option value="udp">UDP</option>
                     <option value="tcp">TCP</option>
                     <option value="dot">DoT</option>
@@ -144,27 +146,27 @@
                 </select>
             </div>
             <div class="filter-item">
-                <label for="q-cookie">Cookie:</label>
+                <label for="q-cookie" x-text="t(&quot;Cookie:&quot;)">Cookie:</label>
                 <select id="q-cookie" class="input" x-model="cookie" @change="currentPage=1;_cursors={};loadQueries()">
-                    <option value="">All</option>
-                    <option value="any">With cookie</option>
-                    <option value="valid">Valid</option>
-                    <option value="client">Client only</option>
-                    <option value="invalid">Invalid</option>
-                    <option value="none">Without cookie</option>
+                    <option value="" x-text="t(&quot;All&quot;)">All</option>
+                    <option value="any" x-text="t(&quot;With cookie&quot;)">With cookie</option>
+                    <option value="valid" x-text="t(&quot;Valid&quot;)">Valid</option>
+                    <option value="client" x-text="t(&quot;Client only&quot;)">Client only</option>
+                    <option value="invalid" x-text="t(&quot;Invalid&quot;)">Invalid</option>
+                    <option value="none" x-text="t(&quot;Without cookie&quot;)">Without cookie</option>
                 </select>
             </div>
             <div class="filter-item">
-                <label for="q-min-response">Slower than:</label>
+                <label for="q-min-response" x-text="t(&quot;Slower than:&quot;)">Slower than:</label>
                 <input id="q-min-response" type="number" class="input response-filter" min="0" step="0.001"
                        placeholder="ms" x-model="minResponseMs"
                        @input.debounce.400ms="currentPage=1;_cursors={};loadQueries()">
             </div>
             <div class="filter-item">
-                <button type="button" class="btn btn-secondary" :disabled="!hasActiveFilters" @click="resetFilters">Clear filters</button>
+                <button type="button" class="btn btn-secondary" :disabled="!hasActiveFilters" @click="resetFilters" x-text="t(&quot;Clear filters&quot;)">Clear filters</button>
             </div>
             <div class="filter-item filter-end">
-                <label for="q-live">Live update</label>
+                <label for="q-live" x-text="t(&quot;Live update&quot;)">Live update</label>
                 <button id="q-live" type="button" class="switch switch-sm" role="switch"
                         :class="{on: autoRefresh}" :aria-checked="String(autoRefresh)"
                         @click="autoRefresh = !autoRefresh"></button>
@@ -175,20 +177,20 @@
         <table class="table-dense">
             <thead>
             <tr>
-                <th class="col-time">TIME</th>
-                <th>DOMAIN</th>
-                <th class="col-type" style="width:70px">TYPE</th>
-                <th class="col-proto">PROTOCOL</th>
-                <th class="col-client">CLIENT</th>
-                <th class="col-source">SOURCE</th>
-                <th class="col-answer">ANSWER</th>
+                <th class="col-time" x-text="t(&quot;TIME&quot;)">TIME</th>
+                <th x-text="t(&quot;DOMAIN&quot;)">DOMAIN</th>
+                <th class="col-type" style="width:70px" x-text="t(&quot;TYPE&quot;)">TYPE</th>
+                <th class="col-proto" x-text="t(&quot;PROTOCOL&quot;)">PROTOCOL</th>
+                <th class="col-client" x-text="t(&quot;CLIENT&quot;)">CLIENT</th>
+                <th class="col-source" x-text="t(&quot;SOURCE&quot;)">SOURCE</th>
+                <th class="col-answer" x-text="t(&quot;ANSWER&quot;)">ANSWER</th>
                 <th class="col-rt sortable-header" style="width:110px">
                     <button type="button" class="sort-button" @click="sortByResponseTime"
-                            :aria-label="'Sort by response time ' + (sort === 'response_time' ? (order === 'desc' ? 'ascending' : 'default') : 'descending')">
-                        RESPONSE <span class="sort-arrow" x-text="responseSortIndicator()"></span>
+                            :aria-label="sort === 'response_time' ? (order === 'desc' ? t('Sort by response time ascending') : t('Sort by response time default')) : t('Sort by response time descending')">
+                        <span x-text="t(&quot;RESPONSE&quot;)">RESPONSE</span> <span class="sort-arrow" x-text="responseSortIndicator()"></span>
                     </button>
                 </th>
-                <th class="col-action" style="width:80px">ACTION</th>
+                <th class="col-action" style="width:80px" x-text="t(&quot;ACTION&quot;)">ACTION</th>
             </tr>
             </thead>
             <tbody x-ref="queryRows">
@@ -199,22 +201,22 @@
                     <td style="font-family:monospace;font-size:13px;max-width:0;overflow:hidden">
                         <div style="display:flex;align-items:center;gap:5px;overflow:hidden">
                             <template x-if="query.dnssec_status === 'Secure'">
-                                <span class="dnssec-icon" data-tooltip="SECURE">
+                                <span class="dnssec-icon" data-tooltip="SECURE" :data-tooltip="t(&quot;SECURE&quot;)">
                                     <svg xmlns="http://www.w3.org/2000/svg" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink:0"><rect width="18" height="11" x="3" y="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
                                 </span>
                             </template>
                             <template x-if="query.dnssec_status === 'Insecure'">
-                                <span class="dnssec-icon" data-tooltip="INSECURE">
+                                <span class="dnssec-icon" data-tooltip="INSECURE" :data-tooltip="t(&quot;INSECURE&quot;)">
                                     <svg xmlns="http://www.w3.org/2000/svg" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink:0"><rect width="18" height="11" x="3" y="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
                                 </span>
                             </template>
                             <template x-if="query.dnssec_status === 'Bogus'">
-                                <span class="dnssec-icon" data-tooltip="BOGUS">
+                                <span class="dnssec-icon" data-tooltip="BOGUS" :data-tooltip="t(&quot;BOGUS&quot;)">
                                     <svg xmlns="http://www.w3.org/2000/svg" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink:0"><rect width="18" height="11" x="3" y="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
                                 </span>
                             </template>
                             <template x-if="!['Secure','Insecure','Bogus'].includes(query.dnssec_status)">
-                                <span class="dnssec-icon" data-tooltip="NOT VALIDATED">
+                                <span class="dnssec-icon" data-tooltip="NOT VALIDATED" :data-tooltip="t(&quot;NOT VALIDATED&quot;)">
                                     <svg xmlns="http://www.w3.org/2000/svg" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink:0"><rect width="18" height="11" x="3" y="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 9.9-1"/></svg>
                                 </span>
                             </template>
@@ -296,8 +298,8 @@
                             <button type="button" class="btn-action"
                                 x-show="!isFilterRefused(query)"
                                 :class="query.blocked ? 'btn-action-allow' : 'btn-action-block'"
-                                :title="query.blocked ? 'Allow domain' : 'Block domain'"
-                                :aria-label="query.blocked ? 'Allow domain' : 'Block domain'"
+                                :title="query.blocked ? t('Allow domain') : t('Block domain')"
+                                :aria-label="query.blocked ? t('Allow domain') : t('Block domain')"
                                 @click="handleDomainAction(query)">
                                 <!-- Lucide `circle-check` and `ban`, inline for the same reason as the icons above. -->
                                 <template x-if="query.blocked">
@@ -309,7 +311,7 @@
                             </button>
                             <!-- Lucide `ellipsis`. -->
                             <button type="button" class="btn-action btn-action-more"
-                                title="More actions" aria-label="More actions" aria-haspopup="menu"
+                                title="More actions" aria-label="More actions" :title="t(&quot;More actions&quot;)" :aria-label="t(&quot;More actions&quot;)" aria-haspopup="menu"
                                 :aria-expanded="menu.open && menu.query === query"
                                 @click.stop="openMenu(query, $event.currentTarget)">
                                 <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/><circle cx="5" cy="12" r="1"/></svg>
@@ -322,13 +324,13 @@
         </table>
         <div class="pagination">
             <div class="pagination-info">
-                Showing <span x-text="total === 0 ? 0 : (currentPage-1)*pageSize+1"></span> to <span
-                    x-text="Math.min(currentPage*pageSize,total)"></span> of <span
+                <span x-text="t(&quot;Showing&quot;)">Showing</span> <span x-text="total === 0 ? 0 : (currentPage-1)*pageSize+1"></span> <span x-text="t(&quot;to&quot;)">to</span> <span
+                    x-text="Math.min(currentPage*pageSize,total)"></span> <span x-text="t(&quot;of&quot;)">of</span> <span
                     x-text="total"></span>
             </div>
             <div class="pagination-buttons">
-                <button class="btn btn-secondary" @click="changePage(-1)" :disabled="currentPage===1">Previous</button>
-                <button class="btn btn-secondary" @click="changePage(1)" :disabled="!_hasMore">Next</button>
+                <button class="btn btn-secondary" @click="changePage(-1)" :disabled="currentPage===1" x-text="t(&quot;Previous&quot;)">Previous</button>
+                <button class="btn btn-secondary" @click="changePage(1)" :disabled="!_hasMore" x-text="t(&quot;Next&quot;)">Next</button>
             </div>
         </div>
     </div>
@@ -345,21 +347,21 @@
             <div>
                 <div class="row-menu-head" x-text="plainDomain(menu.query)" :title="plainDomain(menu.query)"></div>
                 <button type="button" class="row-menu-item tone-filter" role="menuitem" @click="filterByDomain(menu.query)">
-                    <span class="row-menu-label"><svg class="row-menu-icon" xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"/></svg>Filter by this domain</span>
+                    <span class="row-menu-label"><svg class="row-menu-icon" xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"/></svg><span x-text="t(&quot;Filter by this domain&quot;)">Filter by this domain</span></span>
                 </button>
                 <button type="button" class="row-menu-item tone-filter" role="menuitem" @click="filterByClient(menu.query)">
-                    <span class="row-menu-label"><svg class="row-menu-icon" xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>Filter by this client</span>
+                    <span class="row-menu-label"><svg class="row-menu-icon" xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg><span x-text="t(&quot;Filter by this client&quot;)">Filter by this client</span></span>
                 </button>
                 <template x-if="!isFilterRefused(menu.query)">
                     <div>
                         <button type="button" class="row-menu-item tone-why" role="menuitem" @click.stop="openWhy(menu.query)">
-                            <span class="row-menu-label"><svg class="row-menu-icon" xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><path d="M12 17h.01"/></svg><span x-text="menu.query.blocked ? 'Why blocked?' : 'Why allowed?'"></span></span>
+                            <span class="row-menu-label"><svg class="row-menu-icon" xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><path d="M12 17h.01"/></svg><span x-text="menu.query.blocked ? t('Why blocked?') : t('Why allowed?')"></span></span>
                         </button>
                         <div class="row-menu-sep"></div>
                         <button type="button" class="row-menu-item" role="menuitem" :aria-expanded="menu.section === 'levels'"
                                 :class="menu.query.blocked ? 'tone-allow' : 'tone-block'"
                                 @click="toggleMenuSection('levels')">
-                            <span class="row-menu-label"><svg class="row-menu-icon" xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12h-8"/><path d="M21 6H8"/><path d="M21 18h-8"/><path d="M3 6v4c0 1.1.9 2 2 2h3"/><path d="M3 10v6c0 1.1.9 2 2 2h3"/></svg><span x-text="menu.query.blocked ? 'Allow with subdomains' : 'Block with subdomains'"></span></span>
+                            <span class="row-menu-label"><svg class="row-menu-icon" xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12h-8"/><path d="M21 6H8"/><path d="M21 18h-8"/><path d="M3 6v4c0 1.1.9 2 2 2h3"/><path d="M3 10v6c0 1.1.9 2 2 2h3"/></svg><span x-text="menu.query.blocked ? t('Allow with subdomains') : t('Block with subdomains')"></span></span>
                             <svg class="row-menu-caret" :class="{open: menu.section === 'levels'}" xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg>
                         </button>
                         <template x-if="menu.section === 'levels'">
@@ -374,27 +376,27 @@
                             <div>
                                 <button type="button" class="row-menu-item tone-allow" role="menuitem" :aria-expanded="menu.section === 'allowFor'"
                                         @click="toggleMenuSection('allowFor')">
-                                    <span class="row-menu-label"><svg class="row-menu-icon" xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="10" x2="14" y1="2" y2="2"/><line x1="12" x2="15" y1="14" y2="11"/><circle cx="12" cy="14" r="8"/></svg>Allow for</span>
+                                    <span class="row-menu-label"><svg class="row-menu-icon" xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="10" x2="14" y1="2" y2="2"/><line x1="12" x2="15" y1="14" y2="11"/><circle cx="12" cy="14" r="8"/></svg><span x-text="t(&quot;Allow for&quot;)">Allow for</span></span>
                                     <svg class="row-menu-caret" :class="{open: menu.section === 'allowFor'}" xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg>
                                 </button>
                                 <template x-if="menu.section === 'allowFor'">
                                     <div>
                                         <template x-for="[seconds, label] in allowDurations" :key="seconds">
                                             <button type="button" class="row-menu-item row-menu-sub" role="menuitem"
-                                                    @click="allowFor(menu.query, seconds, label)" x-text="label"></button>
+                                                    @click="allowFor(menu.query, seconds, label)" x-text="t(label)"></button>
                                         </template>
                                     </div>
                                 </template>
                                 <template x-if="menu.query.block_source === 'managed_domain'">
                                     <button type="button" class="row-menu-item tone-block" role="menuitem" @click.stop="openWhy(menu.query)">
-                                        <span class="row-menu-label"><svg class="row-menu-icon" xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/><line x1="10" x2="10" y1="11" y2="17"/><line x1="14" x2="14" y1="11" y2="17"/></svg>Remove blocking rule…</span>
+                                        <span class="row-menu-label"><svg class="row-menu-icon" xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/><line x1="10" x2="10" y1="11" y2="17"/><line x1="14" x2="14" y1="11" y2="17"/></svg><span x-text="t(&quot;Remove blocking rule…&quot;)">Remove blocking rule…</span></span>
                                     </button>
                                 </template>
                             </div>
                         </template>
                         <template x-if="!menu.query.blocked">
                             <button type="button" class="row-menu-item tone-cache" role="menuitem" @click="removeFromCache(menu.query)">
-                                <span class="row-menu-label"><svg class="row-menu-icon" xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m7 21-4.3-4.3c-1-1-1-2.5 0-3.4l9.6-9.6c1-1 2.5-1 3.4 0l5.6 5.6c1 1 1 2.5 0 3.4L13 21"/><path d="M22 21H7"/><path d="m5 11 9 9"/></svg>Remove from cache</span>
+                                <span class="row-menu-label"><svg class="row-menu-icon" xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m7 21-4.3-4.3c-1-1-1-2.5 0-3.4l9.6-9.6c1-1 2.5-1 3.4 0l5.6 5.6c1 1 1 2.5 0 3.4L13 21"/><path d="M22 21H7"/><path d="m5 11 9 9"/></svg><span x-text="t(&quot;Remove from cache&quot;)">Remove from cache</span></span>
                             </button>
                         </template>
                     </div>
@@ -406,7 +408,7 @@
                             <div>
                                 <button type="button" class="row-menu-item tone-group" role="menuitem" :aria-expanded="menu.section === 'groups'"
                                         @click="toggleMenuSection('groups')">
-                                    <span class="row-menu-label"><svg class="row-menu-icon" xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12.83 2.18a2 2 0 0 0-1.66 0L2.6 6.08a1 1 0 0 0 0 1.83l8.58 3.91a2 2 0 0 0 1.66 0l8.58-3.9a1 1 0 0 0 0-1.83z"/><path d="M2 12a1 1 0 0 0 .58.91l8.6 3.91a2 2 0 0 0 1.65 0l8.58-3.9A1 1 0 0 0 22 12"/><path d="M2 17a1 1 0 0 0 .58.91l8.6 3.91a2 2 0 0 0 1.65 0l8.58-3.9A1 1 0 0 0 22 17"/></svg>Move client to group</span>
+                                    <span class="row-menu-label"><svg class="row-menu-icon" xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12.83 2.18a2 2 0 0 0-1.66 0L2.6 6.08a1 1 0 0 0 0 1.83l8.58 3.91a2 2 0 0 0 1.66 0l8.58-3.9a1 1 0 0 0 0-1.83z"/><path d="M2 12a1 1 0 0 0 .58.91l8.6 3.91a2 2 0 0 0 1.65 0l8.58-3.9A1 1 0 0 0 22 12"/><path d="M2 17a1 1 0 0 0 .58.91l8.6 3.91a2 2 0 0 0 1.65 0l8.58-3.9A1 1 0 0 0 22 17"/></svg><span x-text="t(&quot;Move client to group&quot;)">Move client to group</span></span>
                                     <svg class="row-menu-caret" :class="{open: menu.section === 'groups'}" xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg>
                                 </button>
                                 <template x-if="menu.section === 'groups'">
@@ -415,7 +417,7 @@
                                             <button type="button" class="row-menu-item row-menu-sub row-menu-group" role="menuitem"
                                                     :disabled="group.id === clientGroupId(menu.query)"
                                                     @click="moveClient(menu.query, group)">
-                                                <span x-text="group.name + (group.enabled === false ? ' (disabled)' : '')"></span>
+                                                <span x-text="group.enabled === false ? t('{name} (disabled)', {name: group.name}) : group.name"></span>
                                                 <span x-show="group.id === clientGroupId(menu.query)">✓</span>
                                             </button>
                                         </template>
@@ -425,70 +427,70 @@
                         </template>
                         <template x-if="isRateLimited(menu.query)">
                             <button type="button" class="row-menu-item tone-rate" role="menuitem" @click="exemptFromRateLimit(menu.query)">
-                                <span class="row-menu-label"><svg class="row-menu-icon" xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m12 14 4-4"/><path d="M3.34 19a10 10 0 1 1 17.32 0"/></svg>Exempt client from rate limit</span>
+                                <span class="row-menu-label"><svg class="row-menu-icon" xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m12 14 4-4"/><path d="M3.34 19a10 10 0 1 1 17.32 0"/></svg><span x-text="t(&quot;Exempt client from rate limit&quot;)">Exempt client from rate limit</span></span>
                             </button>
                         </template>
                     </div>
                 </template>
                 <div class="row-menu-sep"></div>
                 <button type="button" class="row-menu-item tone-copy" role="menuitem" @click="copyDomain(menu.query)">
-                    <span class="row-menu-label"><svg class="row-menu-icon" xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg>Copy domain</span>
+                    <span class="row-menu-label"><svg class="row-menu-icon" xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg><span x-text="t(&quot;Copy domain&quot;)">Copy domain</span></span>
                 </button>
             </div>
         </template>
     </div>
 
-    <div class="row-popover" role="dialog" aria-label="Why this query was blocked or allowed"
+    <div class="row-popover" role="dialog" aria-label="Why this query was blocked or allowed" :aria-label="t(&quot;Why this query was blocked or allowed&quot;)"
          x-ref="whyPopover" x-show="why.open" x-cloak
          :style="{top: why.top + 'px', left: why.left + 'px', visibility: why.placed ? 'visible' : 'hidden'}" @click.outside="closeWhy()">
         <template x-if="why.query">
             <div>
                 <div class="why-head">
                     <div style="min-width:0">
-                        <div class="why-title" x-text="why.query.blocked ? 'Why blocked?' : 'Why allowed?'"></div>
+                        <div class="why-title" x-text="why.query.blocked ? t('Why blocked?') : t('Why allowed?')"></div>
                         <div class="why-domain" x-text="plainDomain(why.query)" :title="plainDomain(why.query)"></div>
-                        <div class="why-sub" x-text="groupLabel(ruleGroupId(why.query)) + ' · rules as they are now'"></div>
+                        <div class="why-sub" x-text="t('{group} · rules as they are now', {group: groupLabel(ruleGroupId(why.query))})"></div>
                     </div>
                     <!-- Lucide `x`. -->
-                    <button type="button" class="btn-action btn-action-more" title="Close" aria-label="Close" @click="closeWhy()">
+                    <button type="button" class="btn-action btn-action-more" title="Close" aria-label="Close" :title="t(&quot;Close&quot;)" :aria-label="t(&quot;Close&quot;)" @click="closeWhy()">
                         <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
                     </button>
                 </div>
                 <template x-if="runtimeBlockLabel(why.query)">
-                    <p class="why-note" x-text="'Blocked by ' + runtimeBlockLabel(why.query) + ', a rule applied at query time that this test cannot evaluate.'"></p>
+                    <p class="why-note" x-text="t('Blocked by {source}, a rule applied at query time that this test cannot evaluate.', {source: runtimeBlockLabel(why.query)})"></p>
                 </template>
-                <div class="why-empty" x-show="why.loading">Checking…</div>
+                <div class="why-empty" x-show="why.loading" x-text="t(&quot;Checking…&quot;)">Checking…</div>
                 <div class="why-error" x-show="why.error" x-text="why.error"></div>
                 <template x-if="why.result && !why.loading">
                     <div>
-                        <div class="why-section">Allow rules</div>
+                        <div class="why-section" x-text="t(&quot;Allow rules&quot;)">Allow rules</div>
                         <template x-if="why.result.allow_reasons.length === 0">
-                            <div class="why-empty">None</div>
+                            <div class="why-empty" x-text="t(&quot;None&quot;)">None</div>
                         </template>
                         <template x-for="(m, i) in why.result.allow_reasons" :key="'allow-' + i">
                             <div class="why-rule">
                                 <span class="why-rule-name" x-text="m.name" :title="m.name"></span>
-                                <span class="badge why-kind why-kind-allow" x-text="m.kind"></span>
-                                <span class="why-rule-match" x-text="m.match_type"></span>
+                                <span class="badge why-kind why-kind-allow" x-text="t(m.kind)"></span>
+                                <span class="why-rule-match" x-text="t(m.match_type)"></span>
                             </div>
                         </template>
-                        <div class="why-section">Blocking rules</div>
+                        <div class="why-section" x-text="t(&quot;Blocking rules&quot;)">Blocking rules</div>
                         <template x-if="why.result.block_matches.length === 0">
-                            <div class="why-empty">None</div>
+                            <div class="why-empty" x-text="t(&quot;None&quot;)">None</div>
                         </template>
                         <template x-for="(m, i) in why.result.block_matches" :key="'block-' + i">
                             <div class="why-rule">
                                 <span class="why-rule-name" x-text="m.name" :title="m.name"></span>
-                                <span class="badge why-kind why-kind-block" x-text="m.kind"></span>
-                                <span class="why-rule-match" x-text="m.match_type"></span>
+                                <span class="badge why-kind why-kind-block" x-text="t(m.kind)"></span>
+                                <span class="why-rule-match" x-text="t(m.match_type)"></span>
                                 <template x-if="m.kind === 'managed_domain' && m.source_id != null">
-                                    <button type="button" class="why-remove" @click="removeManagedRule(m)">Remove</button>
+                                    <button type="button" class="why-remove" @click="removeManagedRule(m)" x-text="t(&quot;Remove&quot;)">Remove</button>
                                 </template>
                             </div>
                         </template>
                     </div>
                 </template>
-                <a class="why-link" :href="dnsFilterTestLink(why.query)">Open in DNS Filter</a>
+                <a class="why-link" :href="dnsFilterTestLink(why.query)" x-text="t(&quot;Open in DNS Filter&quot;)">Open in DNS Filter</a>
             </div>
         </template>
     </div>

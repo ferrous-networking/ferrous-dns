@@ -45,6 +45,8 @@ for (const [description, disposition, expectedName] of cases) {
                 },
             },
             URL,
+            // An English page: i18n.js hands back the source text.
+            t: message => message,
         });
         settings.runInContext(context);
         const app = context.app();

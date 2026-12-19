@@ -3,12 +3,14 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Ferrous DNS - Cache Control</title>
+    <title data-i18n-title="Ferrous DNS - Cache Control">Ferrous DNS - Cache Control</title>
     <link rel="stylesheet" href="/static/vendor/tailwind-preflight-3.4.17.css">
     <script defer src="/static/vendor/alpinejs-3.13.5.min.js"></script>
     <script src="/static/vendor/lucide-0.469.0.min.js"></script>
     <link rel="stylesheet" href="/static/shared.css">
     <script src="/ferrous-config.js"></script>
+    <script src="/static/i18n-fr.js"></script>
+    <script src="/static/i18n.js"></script>
     <script src="/static/shared.js"></script>
     <link rel="icon" type="image/svg+xml" href="/static/logo.svg">
     <link rel="stylesheet" href="/static/cache-control.css">
@@ -25,81 +27,81 @@
 <aside class="sidebar">
     <div class="logo-container">
         <img src="/static/logo.svg" class="logo-icon" alt="Ferrous DNS">
-        <div class="logo-text"><h1>Ferrous DNS</h1><span class="logo-subtitle">High-Performance DNS</span></div>
+        <div class="logo-text"><h1>Ferrous DNS</h1><span class="logo-subtitle" x-text="t(&quot;High-Performance DNS&quot;)">High-Performance DNS</span></div>
     </div>
     <div class="status-box">
-        <div class="status-header"><i data-lucide="activity" style="width:16px;height:16px"></i><span>Status</span>
+        <div class="status-header"><i data-lucide="activity" style="width:16px;height:16px"></i><span x-text="t(&quot;Status&quot;)">Status</span>
         </div>
         <div class="status-item">
             <div class="status-indicator"></div>
-            <span>Active</span></div>
+            <span x-text="t(&quot;Active&quot;)">Active</span></div>
         <div class="status-item">
             <i data-lucide="gauge" width="14" height="14" :style="'color:' + getRateColor(queryRate)"></i>
-            <span x-text="queryRate.rate || '0 q/s'">0 q/s</span>
+            <span x-text="(queryRate.rate || '0 q/s').replace('q/s', t('q/s'))">0 q/s</span>
         </div>
         <div class="status-item"><i data-lucide="zap" style="width:14px;height:14px"></i><span
-                x-text="stats.queries_total+' queries'">0 queries</span></div>
+                x-text="tn('{count} query', '{count} queries', stats.queries_total)">0 queries</span></div>
     </div>
     <nav style="flex:1;padding:16px 0">
         <div class="nav-section">
-            <div class="nav-section-title">MAIN</div>
-            <a href="/dashboard.html" class="nav-item"><i data-lucide="layout-dashboard" class="nav-icon"></i><span>Dashboard</span></a>
-            <a href="/queries.html" class="nav-item"><i data-lucide="file-text" class="nav-icon"></i><span>Query Log</span></a>
+            <div class="nav-section-title" x-text="t(&quot;MAIN&quot;)">MAIN</div>
+            <a href="/dashboard.html" class="nav-item"><i data-lucide="layout-dashboard" class="nav-icon"></i><span x-text="t(&quot;Dashboard&quot;)">Dashboard</span></a>
+            <a href="/queries.html" class="nav-item"><i data-lucide="file-text" class="nav-icon"></i><span x-text="t(&quot;Query Log&quot;)">Query Log</span></a>
             <a href="/dnssec.html" class="nav-item"><i data-lucide="shield-check" class="nav-icon"></i><span>DNSSEC</span></a>
         </div>
         <div class="nav-section">
-            <div class="nav-section-title">NETWORK MANAGEMENT</div>
+            <div class="nav-section-title" x-text="t(&quot;NETWORK MANAGEMENT&quot;)">NETWORK MANAGEMENT</div>
             <a href="/clients.html" class="nav-item">
                 <i data-lucide="users" class="nav-icon"></i>
-                <span>Clients</span>
+                <span x-text="t(&quot;Clients&quot;)">Clients</span>
             </a>
             <a href="/doh-ids.html" class="nav-item">
                 <i data-lucide="fingerprint" class="nav-icon"></i>
-                <span>DoH IDs</span>
+                <span x-text="t(&quot;DoH IDs&quot;)">DoH IDs</span>
             </a>
             <a href="/groups.html" class="nav-item">
                 <i data-lucide="layers" class="nav-icon"></i>
-                <span>Groups</span>
+                <span x-text="t(&quot;Groups&quot;)">Groups</span>
             </a>
             <a href="/dns-filter.html" class="nav-item">
                 <i data-lucide="shield" class="nav-icon"></i>
-                <span>DNS Filter</span>
+                <span x-text="t(&quot;DNS Filter&quot;)">DNS Filter</span>
             </a>
             <a href="/block-services.html" class="nav-item">
                 <i data-lucide="shield-ban" class="nav-icon"></i>
-                <span>Block Services</span>
+                <span x-text="t(&quot;Block Services&quot;)">Block Services</span>
             </a>
         </div>
         <div class="nav-section">
-            <div class="nav-section-title">DNS CONTROL</div>
-            <a href="/local-dns-settings.html" class="nav-item"><i data-lucide="server" class="nav-icon"></i><span>Local DNS</span></a>
-            <a href="/cache-control.html" class="nav-item active"><i data-lucide="database" class="nav-icon"></i><span>Cache Control</span></a>
-            <a href="/settings.html" class="nav-item"><i data-lucide="settings" class="nav-icon"></i><span>Settings</span></a>
+            <div class="nav-section-title" x-text="t(&quot;DNS CONTROL&quot;)">DNS CONTROL</div>
+            <a href="/local-dns-settings.html" class="nav-item"><i data-lucide="server" class="nav-icon"></i><span x-text="t(&quot;Local DNS&quot;)">Local DNS</span></a>
+            <a href="/cache-control.html" class="nav-item active"><i data-lucide="database" class="nav-icon"></i><span x-text="t(&quot;Cache Control&quot;)">Cache Control</span></a>
+            <a href="/settings.html" class="nav-item"><i data-lucide="settings" class="nav-icon"></i><span x-text="t(&quot;Settings&quot;)">Settings</span></a>
         </div>
     </nav>
     <div class="sidebar-meta">
-        <a href="https://github.com/ferrous-networking/ferrous-dns" target="_blank" rel="noopener noreferrer" title="Ferrous DNS on GitHub" aria-label="Ferrous DNS on GitHub"><i data-lucide="github"></i></a>
-        <a id="server-version" target="_blank" rel="noopener noreferrer" title="Release notes"></a>
+        <a href="https://github.com/ferrous-networking/ferrous-dns" target="_blank" rel="noopener noreferrer" title="Ferrous DNS on GitHub" aria-label="Ferrous DNS on GitHub" :title="t(&quot;Ferrous DNS on GitHub&quot;)" :aria-label="t(&quot;Ferrous DNS on GitHub&quot;)"><i data-lucide="github"></i></a>
+        <a id="server-version" target="_blank" rel="noopener noreferrer" title="Release notes" :title="t(&quot;Release notes&quot;)"></a>
     </div>
     <div style="padding:12px 0;border-top:1px solid var(--border-color)">
         <a href="#" onclick="logout();return false" class="nav-item" style="color:var(--text-secondary)">
-            <i data-lucide="log-out" class="nav-icon"></i><span>Logout</span>
+            <i data-lucide="log-out" class="nav-icon"></i><span x-text="t(&quot;Logout&quot;)">Logout</span>
         </a>
     </div>
 </aside>
 <main>
     <div class="page-header">
         <div>
-            <h2 class="page-title">Cache Control</h2>
+            <h2 class="page-title" x-text="t(&quot;Cache Control&quot;)">Cache Control</h2>
             <p class="page-subtitle">
-                Entries currently held in the DNS cache — <span x-text="recordsTotal"></span> total
+                <span x-text="t(&quot;Entries currently held in the DNS cache —&quot;)">Entries currently held in the DNS cache —</span> <span x-text="recordsTotal"></span> <span x-text="t(&quot;total&quot;)">total</span>
             </p>
         </div>
     </div>
     <div class="card" style="margin-bottom:var(--gap)">
         <div class="filter-bar">
             <div class="filter-item">
-                <label for="c-page-size">Show:</label>
+                <label for="c-page-size" x-text="t(&quot;Show:&quot;)">Show:</label>
                 <select id="c-page-size" class="input" x-model.number="pageSize" @change="currentPage=1;loadEntries()">
                     <option value="10">10</option>
                     <option value="25">25</option>
@@ -108,12 +110,12 @@
                 </select>
             </div>
             <div class="filter-item">
-                <label for="c-domain">Domain:</label>
+                <label for="c-domain" x-text="t(&quot;Domain:&quot;)">Domain:</label>
                 <input id="c-domain" type="text" class="input" style="width:200px" x-model="searchDomain" @input.debounce.400ms="currentPage=1;loadEntries()"
-                       placeholder="Search domain...">
+                       placeholder="Search domain..." :placeholder="t(&quot;Search domain...&quot;)">
             </div>
             <div class="filter-item filter-end">
-                <label for="c-live">Live update</label>
+                <label for="c-live" x-text="t(&quot;Live update&quot;)">Live update</label>
                 <button id="c-live" type="button" class="switch switch-sm" role="switch"
                         :class="{on: autoRefresh}" :aria-checked="String(autoRefresh)"
                         @click="autoRefresh = !autoRefresh"></button>
@@ -123,32 +125,32 @@
     <div class="card table-card" style="overflow-x:auto">
         <div class="card-header" style="align-items:center">
             <h2 class="card-title">
-                Cached Entries (<span x-text="recordsTotal.toLocaleString('en-US')"></span>)
+                <span x-text="t(&quot;Cached Entries&quot;)">Cached Entries</span> (<span x-text="FerrousI18n.number(recordsTotal)"></span>)
             </h2>
             <button type="button" class="btn btn-danger-soft" :disabled="flushing" @click="flushCache()"
-                    title="Remove every cached answer; local DNS records stay">
-                <i data-lucide="trash-2"></i> Flush cache
+                    title="Remove every cached answer; local DNS records stay" :title="t(&quot;Remove every cached answer; local DNS records stay&quot;)">
+                <i data-lucide="trash-2"></i> <span x-text="t(&quot;Flush cache&quot;)">Flush cache</span>
             </button>
         </div>
         <table class="table-dense">
             <thead>
             <tr>
-                <th class="col-time th-sort" @click="sortBy('cached_at')" title="Sort by insertion time">TIME<span
+                <th class="col-time th-sort" @click="sortBy('cached_at')" title="Sort by insertion time" :title="t(&quot;Sort by insertion time&quot;)"><span x-text="t(&quot;TIME&quot;)">TIME</span><span
                         class="sort-arrow" x-text="sortArrow('cached_at')"></span></th>
-                <th class="th-sort" @click="sortBy('domain')" title="Sort by domain">DOMAIN<span class="sort-arrow"
+                <th class="th-sort" @click="sortBy('domain')" title="Sort by domain" :title="t(&quot;Sort by domain&quot;)"><span x-text="t(&quot;DOMAIN&quot;)">DOMAIN</span><span class="sort-arrow"
                         x-text="sortArrow('domain')"></span></th>
-                <th class="col-type th-sort" style="width:70px" @click="sortBy('type')" title="Sort by record type">TYPE<span
+                <th class="col-type th-sort" style="width:70px" @click="sortBy('type')" title="Sort by record type" :title="t(&quot;Sort by record type&quot;)"><span x-text="t(&quot;TYPE&quot;)">TYPE</span><span
                         class="sort-arrow" x-text="sortArrow('type')"></span></th>
-                <th class="col-answer">ANSWER</th>
-                <th class="col-ttl th-sort" @click="sortBy('expires_at')" title="Sort by remaining TTL">TTL<span
+                <th class="col-answer" x-text="t(&quot;ANSWER&quot;)">ANSWER</th>
+                <th class="col-ttl th-sort" @click="sortBy('expires_at')" title="Sort by remaining TTL" :title="t(&quot;Sort by remaining TTL&quot;)">TTL<span
                         class="sort-arrow" x-text="sortArrow('expires_at')"></span></th>
                 <th class="col-hit th-sort" @click="sortBy('hits')"
-                    title="Hits served from the cache. Hits from the per-thread L1 copies are added in batches, so the count can trail by the last second of them.">
-                    HIT<span class="sort-arrow" x-text="sortArrow('hits')"></span></th>
+                    title="Hits served from the cache. Hits from the per-thread L1 copies are added in batches, so the count can trail by the last second of them." :title="t(&quot;Hits served from the cache. Hits from the per-thread L1 copies are added in batches, so the count can trail by the last second of them.&quot;)">
+                    <span x-text="t(&quot;HIT&quot;)">HIT</span><span class="sort-arrow" x-text="sortArrow('hits')"></span></th>
                 <th class="col-refresh th-sort" @click="sortBy('refreshes')"
-                    title="Times the entry was renewed from upstream since it was stored.">
-                    REFRESHES<span class="sort-arrow" x-text="sortArrow('refreshes')"></span></th>
-                <th class="col-action" style="width:90px">ACTION</th>
+                    title="Times the entry was renewed from upstream since it was stored." :title="t(&quot;Times the entry was renewed from upstream since it was stored.&quot;)">
+                    <span x-text="t(&quot;REFRESHES&quot;)">REFRESHES</span><span class="sort-arrow" x-text="sortArrow('refreshes')"></span></th>
+                <th class="col-action" style="width:90px" x-text="t(&quot;ACTION&quot;)">ACTION</th>
             </tr>
             </thead>
             <tbody>
@@ -180,8 +182,8 @@
                             <span x-text="entry.domain" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap" :title="entry.domain"></span>
                             <template x-if="entry.group_id != null">
                                 <span class="badge badge-indigo" style="flex-shrink:0;font-family:inherit"
-                                      :title="'Split-horizon answer for client group ' + entry.group_id + ' only'"
-                                      x-text="'group ' + entry.group_id"></span>
+                                      :title="t(&quot;Split-horizon answer for client group {0} only&quot;, {0: entry.group_id})"
+                                      x-text="t(&quot;group &quot;) + entry.group_id"></span>
                             </template>
                         </div>
                     </td>
@@ -208,7 +210,7 @@
                     <td class="col-ttl" style="font-size:12px">
                         <span x-text="formatTtl(entry)"></span>
                         <template x-if="entry.stale">
-                            <span class="badge badge-warning" style="margin-left:4px;padding:1px 6px;font-size:9px">stale</span>
+                            <span class="badge badge-warning" style="margin-left:4px;padding:1px 6px;font-size:9px" x-text="t(&quot;stale&quot;)">stale</span>
                         </template>
                     </td>
                     <td class="col-hit" style="font-size:12px" x-text="entry.hits"></td>
@@ -217,11 +219,11 @@
                         <template x-if="!entry.permanent">
                             <button type="button" class="btn btn-danger-soft btn-sm"
                                 :disabled="removing === entryKey(entry)"
-                                @click="removeEntry(entry)">Remove</button>
+                                @click="removeEntry(entry)" x-text="t(&quot;Remove&quot;)">Remove</button>
                         </template>
                         <template x-if="entry.permanent">
                             <span style="color:var(--text-secondary);font-size:11px"
-                                  title="Local DNS record — remove it in Local DNS settings">local record</span>
+                                  title="Local DNS record — remove it in Local DNS settings" :title="t(&quot;Local DNS record — remove it in Local DNS settings&quot;)" x-text="t(&quot;local record&quot;)">local record</span>
                         </template>
                     </td>
                 </tr>
@@ -229,7 +231,7 @@
             <template x-if="entries.length === 0">
                 <tr>
                     <td colspan="8" class="empty-state">
-                        <p x-text="searchDomain ? 'No cached entries match this domain.' : 'No entries in the cache yet.'"></p>
+                        <p x-text="searchDomain ? t(&quot;No cached entries match this domain.&quot;) : t(&quot;No entries in the cache yet.&quot;)"></p>
                     </td>
                 </tr>
             </template>
@@ -237,13 +239,13 @@
         </table>
         <div class="pagination">
             <div class="pagination-info">
-                Showing <span x-text="total === 0 ? 0 : (currentPage-1)*pageSize+1"></span> to <span
-                    x-text="Math.min(currentPage*pageSize,total)"></span> of <span
+                <span x-text="t(&quot;Showing&quot;)">Showing</span> <span x-text="total === 0 ? 0 : (currentPage-1)*pageSize+1"></span> <span x-text="t(&quot;to&quot;)">to</span> <span
+                    x-text="Math.min(currentPage*pageSize,total)"></span> <span x-text="t(&quot;of&quot;)">of</span> <span
                     x-text="total"></span>
             </div>
             <div class="pagination-buttons">
-                <button class="btn btn-secondary" @click="changePage(-1)" :disabled="currentPage===1">Previous</button>
-                <button class="btn btn-secondary" @click="changePage(1)" :disabled="!hasMore">Next</button>
+                <button class="btn btn-secondary" @click="changePage(-1)" :disabled="currentPage===1" x-text="t(&quot;Previous&quot;)">Previous</button>
+                <button class="btn btn-secondary" @click="changePage(1)" :disabled="!hasMore" x-text="t(&quot;Next&quot;)">Next</button>
             </div>
         </div>
     </div>

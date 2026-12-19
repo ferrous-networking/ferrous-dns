@@ -3,12 +3,14 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Ferrous DNS - DNSSEC</title>
+    <title data-i18n-title="Ferrous DNS - DNSSEC">Ferrous DNS - DNSSEC</title>
     <link rel="stylesheet" href="/static/vendor/tailwind-preflight-3.4.17.css">
     <script defer src="/static/vendor/alpinejs-3.13.5.min.js"></script>
     <script src="/static/vendor/lucide-0.469.0.min.js"></script>
     <link rel="stylesheet" href="/static/shared.css">
     <script src="/ferrous-config.js"></script>
+    <script src="/static/i18n-fr.js"></script>
+    <script src="/static/i18n.js"></script>
     <script src="/static/shared.js"></script>
     <link rel="icon" type="image/svg+xml" href="/static/logo.svg">
     <link rel="stylesheet" href="/static/dnssec.css">
@@ -25,66 +27,66 @@
 <aside class="sidebar">
     <div class="logo-container">
         <img src="/static/logo.svg" class="logo-icon" alt="Ferrous DNS">
-        <div class="logo-text"><h1>Ferrous DNS</h1><span class="logo-subtitle">High-Performance DNS</span></div>
+        <div class="logo-text"><h1>Ferrous DNS</h1><span class="logo-subtitle" x-text="t(&quot;High-Performance DNS&quot;)">High-Performance DNS</span></div>
     </div>
     <div class="status-box">
-        <div class="status-header"><i data-lucide="activity" style="width:16px;height:16px"></i><span>Status</span>
+        <div class="status-header"><i data-lucide="activity" style="width:16px;height:16px"></i><span x-text="t(&quot;Status&quot;)">Status</span>
         </div>
         <div class="status-item">
             <div class="status-indicator"></div>
-            <span>Active</span></div>
+            <span x-text="t(&quot;Active&quot;)">Active</span></div>
         <div class="status-item">
             <i data-lucide="gauge" width="14" height="14" :style="'color:' + getRateColor(queryRate)"></i>
-            <span x-text="queryRate.rate || '0 q/s'">0 q/s</span>
+            <span x-text="(queryRate.rate || '0 q/s').replace('q/s', t('q/s'))">0 q/s</span>
         </div>
         <div class="status-item"><i data-lucide="shield-check" style="width:14px;height:14px"></i><span
-                x-text="stats.validated+' validated'">0 validated</span></div>
+                x-text="t('{count} validated', {count: FerrousI18n.number(stats.validated)})">0 validated</span></div>
     </div>
     <nav style="flex:1;padding:16px 0">
         <div class="nav-section">
-            <div class="nav-section-title">MAIN</div>
-            <a href="/dashboard.html" class="nav-item"><i data-lucide="layout-dashboard" class="nav-icon"></i><span>Dashboard</span></a>
-            <a href="/queries.html" class="nav-item"><i data-lucide="file-text" class="nav-icon"></i><span>Query Log</span></a>
+            <div class="nav-section-title" x-text="t(&quot;MAIN&quot;)">MAIN</div>
+            <a href="/dashboard.html" class="nav-item"><i data-lucide="layout-dashboard" class="nav-icon"></i><span x-text="t(&quot;Dashboard&quot;)">Dashboard</span></a>
+            <a href="/queries.html" class="nav-item"><i data-lucide="file-text" class="nav-icon"></i><span x-text="t(&quot;Query Log&quot;)">Query Log</span></a>
             <a href="/dnssec.html" class="nav-item active"><i data-lucide="shield-check" class="nav-icon"></i><span>DNSSEC</span></a>
         </div>
         <div class="nav-section">
-            <div class="nav-section-title">NETWORK MANAGEMENT</div>
+            <div class="nav-section-title" x-text="t(&quot;NETWORK MANAGEMENT&quot;)">NETWORK MANAGEMENT</div>
             <a href="/clients.html" class="nav-item">
                 <i data-lucide="users" class="nav-icon"></i>
-                <span>Clients</span>
+                <span x-text="t(&quot;Clients&quot;)">Clients</span>
             </a>
             <a href="/doh-ids.html" class="nav-item">
                 <i data-lucide="fingerprint" class="nav-icon"></i>
-                <span>DoH IDs</span>
+                <span x-text="t(&quot;DoH IDs&quot;)">DoH IDs</span>
             </a>
             <a href="/groups.html" class="nav-item">
                 <i data-lucide="layers" class="nav-icon"></i>
-                <span>Groups</span>
+                <span x-text="t(&quot;Groups&quot;)">Groups</span>
             </a>
             <a href="/dns-filter.html" class="nav-item">
                 <i data-lucide="shield" class="nav-icon"></i>
-                <span>DNS Filter</span>
+                <span x-text="t(&quot;DNS Filter&quot;)">DNS Filter</span>
             </a>
             <a href="/block-services.html" class="nav-item">
                 <i data-lucide="shield-ban" class="nav-icon"></i>
-                <span>Block Services</span>
+                <span x-text="t(&quot;Block Services&quot;)">Block Services</span>
             </a>
         </div>
         <div class="nav-section">
-            <div class="nav-section-title">DNS CONTROL</div>
-            <a href="/local-dns-settings.html" class="nav-item"><i data-lucide="server" class="nav-icon"></i><span>Local DNS</span></a>
-            <a href="/cache-control.html" class="nav-item"><i data-lucide="database" class="nav-icon"></i><span>Cache Control</span></a>
+            <div class="nav-section-title" x-text="t(&quot;DNS CONTROL&quot;)">DNS CONTROL</div>
+            <a href="/local-dns-settings.html" class="nav-item"><i data-lucide="server" class="nav-icon"></i><span x-text="t(&quot;Local DNS&quot;)">Local DNS</span></a>
+            <a href="/cache-control.html" class="nav-item"><i data-lucide="database" class="nav-icon"></i><span x-text="t(&quot;Cache Control&quot;)">Cache Control</span></a>
             <a href="/settings.html" class="nav-item"><i data-lucide="settings"
-                                                         class="nav-icon"></i><span>Settings</span></a>
+                                                         class="nav-icon"></i><span x-text="t(&quot;Settings&quot;)">Settings</span></a>
         </div>
     </nav>
     <div class="sidebar-meta">
-        <a href="https://github.com/ferrous-networking/ferrous-dns" target="_blank" rel="noopener noreferrer" title="Ferrous DNS on GitHub" aria-label="Ferrous DNS on GitHub"><i data-lucide="github"></i></a>
-        <a id="server-version" target="_blank" rel="noopener noreferrer" title="Release notes"></a>
+        <a href="https://github.com/ferrous-networking/ferrous-dns" target="_blank" rel="noopener noreferrer" title="Ferrous DNS on GitHub" aria-label="Ferrous DNS on GitHub" :title="t(&quot;Ferrous DNS on GitHub&quot;)" :aria-label="t(&quot;Ferrous DNS on GitHub&quot;)"><i data-lucide="github"></i></a>
+        <a id="server-version" target="_blank" rel="noopener noreferrer" title="Release notes" :title="t(&quot;Release notes&quot;)"></a>
     </div>
     <div style="padding:12px 0;border-top:1px solid var(--border-color)">
         <a href="#" onclick="logout();return false" class="nav-item" style="color:var(--text-secondary)">
-            <i data-lucide="log-out" class="nav-icon"></i><span>Logout</span>
+            <i data-lucide="log-out" class="nav-icon"></i><span x-text="t(&quot;Logout&quot;)">Logout</span>
         </a>
     </div>
 </aside>
@@ -92,7 +94,7 @@
     <div class="page-header">
         <div>
             <h2 class="page-title">DNSSEC</h2>
-            <p class="page-subtitle">Authenticated DNS validation outcomes — last 24h</p>
+            <p class="page-subtitle" x-text="t(&quot;Authenticated DNS validation outcomes — last 24h&quot;)">Authenticated DNS validation outcomes — last 24h</p>
         </div>
     </div>
 
@@ -100,41 +102,41 @@
         <div class="card icon-stat" style="--tone:var(--color-primary)">
             <i data-lucide="shield-check" class="icon-stat-icon"></i>
             <div>
-                <p class="icon-stat-label">Validated</p>
-                <p class="icon-stat-value" x-text="stats.validated.toLocaleString()">0</p>
-                <p class="icon-stat-sub"><span x-text="coverage"></span>% of <span x-text="stats.total.toLocaleString()"></span> queries</p>
+                <p class="icon-stat-label" x-text="t(&quot;Validated&quot;)">Validated</p>
+                <p class="icon-stat-value" x-text="FerrousI18n.number(stats.validated)">0</p>
+                <p class="icon-stat-sub"><span x-text="coverage"></span><span x-text="t(&quot;% of&quot;)">% of</span> <span x-text="FerrousI18n.number(stats.total)"></span> <span x-text="t(&quot;queries&quot;)">queries</span></p>
             </div>
         </div>
         <div class="card icon-stat" style="--tone:var(--color-success)">
             <i data-lucide="lock" class="icon-stat-icon"></i>
             <div>
-                <p class="icon-stat-label">Secure</p>
-                <p class="icon-stat-value" x-text="stats.secure.toLocaleString()">0</p>
-                <p class="icon-stat-sub">Signed &amp; verified</p>
+                <p class="icon-stat-label" x-text="t(&quot;Secure&quot;)">Secure</p>
+                <p class="icon-stat-value" x-text="FerrousI18n.number(stats.secure)">0</p>
+                <p class="icon-stat-sub" x-text="t(&quot;Signed &amp; verified&quot;)">Signed &amp; verified</p>
             </div>
         </div>
         <div class="card icon-stat" style="--tone:var(--color-warning)">
             <i data-lucide="lock-open" class="icon-stat-icon"></i>
             <div>
-                <p class="icon-stat-label">Insecure</p>
-                <p class="icon-stat-value" x-text="stats.insecure.toLocaleString()">0</p>
-                <p class="icon-stat-sub">Unsigned zone</p>
+                <p class="icon-stat-label" x-text="t(&quot;Insecure&quot;)">Insecure</p>
+                <p class="icon-stat-value" x-text="FerrousI18n.number(stats.insecure)">0</p>
+                <p class="icon-stat-sub" x-text="t(&quot;Unsigned zone&quot;)">Unsigned zone</p>
             </div>
         </div>
         <div class="card icon-stat" style="--tone:var(--color-error)">
             <i data-lucide="shield-alert" class="icon-stat-icon"></i>
             <div>
-                <p class="icon-stat-label">Bogus</p>
-                <p class="icon-stat-value" x-text="stats.bogus.toLocaleString()">0</p>
-                <p class="icon-stat-sub">Validation failed</p>
+                <p class="icon-stat-label" x-text="t(&quot;Bogus&quot;)">Bogus</p>
+                <p class="icon-stat-value" x-text="FerrousI18n.number(stats.bogus)">0</p>
+                <p class="icon-stat-sub" x-text="t(&quot;Validation failed&quot;)">Validation failed</p>
             </div>
         </div>
         <div class="card icon-stat" style="--tone:var(--text-tertiary)">
             <i data-lucide="help-circle" class="icon-stat-icon"></i>
             <div>
-                <p class="icon-stat-label">Indeterminate</p>
-                <p class="icon-stat-value" x-text="stats.indeterminate.toLocaleString()">0</p>
-                <p class="icon-stat-sub">Could not determine</p>
+                <p class="icon-stat-label" x-text="t(&quot;Indeterminate&quot;)">Indeterminate</p>
+                <p class="icon-stat-value" x-text="FerrousI18n.number(stats.indeterminate)">0</p>
+                <p class="icon-stat-sub" x-text="t(&quot;Could not determine&quot;)">Could not determine</p>
             </div>
         </div>
     </div>
@@ -142,17 +144,17 @@
     <div class="card" style="margin-bottom:var(--gap)">
         <div class="filter-bar">
             <div class="filter-item">
-                <label for="d-status">Status:</label>
+                <label for="d-status" x-text="t(&quot;Status:&quot;)">Status:</label>
                 <select id="d-status" class="input" x-model="statusFilter" @change="applyFilter()">
-                    <option value="any">All validated</option>
-                    <option value="Secure">Secure</option>
-                    <option value="Insecure">Insecure</option>
-                    <option value="Bogus">Bogus</option>
-                    <option value="Indeterminate">Indeterminate</option>
+                    <option value="any" x-text="t(&quot;All validated&quot;)">All validated</option>
+                    <option value="Secure" x-text="t(&quot;Secure&quot;)">Secure</option>
+                    <option value="Insecure" x-text="t(&quot;Insecure&quot;)">Insecure</option>
+                    <option value="Bogus" x-text="t(&quot;Bogus&quot;)">Bogus</option>
+                    <option value="Indeterminate" x-text="t(&quot;Indeterminate&quot;)">Indeterminate</option>
                 </select>
             </div>
             <div class="filter-item">
-                <label for="d-page-size">Show:</label>
+                <label for="d-page-size" x-text="t(&quot;Show:&quot;)">Show:</label>
                 <select id="d-page-size" class="input" x-model.number="pageSize" @change="applyFilter()">
                     <option value="10">10</option>
                     <option value="25">25</option>
@@ -161,7 +163,7 @@
                 </select>
             </div>
             <div class="filter-item filter-end">
-                <label for="d-live">Live update</label>
+                <label for="d-live" x-text="t(&quot;Live update&quot;)">Live update</label>
                 <button id="d-live" type="button" class="switch switch-sm" role="switch"
                         :class="{on: autoRefresh}" :aria-checked="String(autoRefresh)"
                         @click="autoRefresh = !autoRefresh"></button>
@@ -173,12 +175,12 @@
         <table class="table-dense">
             <thead>
             <tr>
-                <th class="col-time">TIME</th>
-                <th>DOMAIN</th>
-                <th class="col-type" style="width:70px">TYPE</th>
-                <th class="col-client">CLIENT</th>
+                <th class="col-time" x-text="t(&quot;TIME&quot;)">TIME</th>
+                <th x-text="t(&quot;DOMAIN&quot;)">DOMAIN</th>
+                <th class="col-type" style="width:70px" x-text="t(&quot;TYPE&quot;)">TYPE</th>
+                <th class="col-client" x-text="t(&quot;CLIENT&quot;)">CLIENT</th>
                 <th style="width:140px">DNSSEC</th>
-                <th class="col-rt" style="width:110px">RESPONSE TIME</th>
+                <th class="col-rt" style="width:110px" x-text="t(&quot;RESPONSE TIME&quot;)">RESPONSE TIME</th>
             </tr>
             </thead>
             <tbody>
@@ -191,27 +193,27 @@
                     <td class="col-type"><span class="badge badge-info" x-text="query.type"></span></td>
                     <td class="col-client" style="font-size:12px" x-text="clientLabel(query)"></td>
                     <td>
-                        <span class="badge" :class="statusClass(query.dnssec_status)" x-text="query.dnssec_status"></span>
+                        <span class="badge" :class="statusClass(query.dnssec_status)" x-text="t(query.dnssec_status)"></span>
                     </td>
                     <td class="col-rt" style="font-size:12px" x-text="formatResponseTime(query)"></td>
                 </tr>
             </template>
             <template x-if="queries.length === 0">
                 <tr>
-                    <td colspan="6" class="empty-state"><p>No DNSSEC-validated queries in this window.</p></td>
+                    <td colspan="6" class="empty-state"><p x-text="t(&quot;No DNSSEC-validated queries in this window.&quot;)">No DNSSEC-validated queries in this window.</p></td>
                 </tr>
             </template>
             </tbody>
         </table>
         <div class="pagination">
             <div class="pagination-info">
-                Showing <span x-text="total === 0 ? 0 : (currentPage-1)*pageSize+1"></span> to <span
-                    x-text="Math.min(currentPage*pageSize,total)"></span> of <span
+                <span x-text="t(&quot;Showing&quot;)">Showing</span> <span x-text="total === 0 ? 0 : (currentPage-1)*pageSize+1"></span> <span x-text="t(&quot;to&quot;)">to</span> <span
+                    x-text="Math.min(currentPage*pageSize,total)"></span> <span x-text="t(&quot;of&quot;)">of</span> <span
                     x-text="total"></span>
             </div>
             <div class="pagination-buttons">
-                <button class="btn btn-secondary" @click="changePage(-1)" :disabled="currentPage===1">Previous</button>
-                <button class="btn btn-secondary" @click="changePage(1)" :disabled="!_hasMore">Next</button>
+                <button class="btn btn-secondary" @click="changePage(-1)" :disabled="currentPage===1" x-text="t(&quot;Previous&quot;)">Previous</button>
+                <button class="btn btn-secondary" @click="changePage(1)" :disabled="!_hasMore" x-text="t(&quot;Next&quot;)">Next</button>
             </div>
         </div>
     </div>

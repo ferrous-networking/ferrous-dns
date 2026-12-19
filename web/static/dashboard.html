@@ -3,13 +3,15 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Ferrous DNS - Dashboard</title>
+    <title data-i18n-title="Ferrous DNS - Dashboard">Ferrous DNS - Dashboard</title>
     <link rel="stylesheet" href="/static/vendor/tailwind-preflight-3.4.17.css">
     <script defer src="/static/vendor/alpinejs-3.13.5.min.js"></script>
     <script src="/static/vendor/chart.js-4.4.1.umd.js"></script>
     <script src="/static/vendor/lucide-0.469.0.min.js"></script>
     <link rel="stylesheet" href="/static/shared.css">
     <script src="/ferrous-config.js"></script>
+    <script src="/static/i18n-fr.js"></script>
+    <script src="/static/i18n.js"></script>
     <script src="/static/shared.js"></script>
     <link rel="icon" type="image/svg+xml" href="/static/logo.svg">
     <link rel="stylesheet" href="/static/dashboard.css">
@@ -26,71 +28,71 @@
 <aside class="sidebar">
     <div class="logo-container">
         <img src="/static/logo.svg" class="logo-icon" alt="Ferrous DNS">
-        <div class="logo-text"><h1>Ferrous DNS</h1><span class="logo-subtitle">High-Performance DNS</span></div>
+        <div class="logo-text"><h1>Ferrous DNS</h1><span class="logo-subtitle" x-text="t(&quot;High-Performance DNS&quot;)">High-Performance DNS</span></div>
     </div>
     <div class="status-box">
-        <div class="status-header"><i data-lucide="activity" style="width:16px;height:16px"></i><span>Status</span>
+        <div class="status-header"><i data-lucide="activity" style="width:16px;height:16px"></i><span x-text="t(&quot;Status&quot;)">Status</span>
         </div>
         <div class="status-item">
             <div class="status-indicator"></div>
-            <span>Active</span>
+            <span x-text="t(&quot;Active&quot;)">Active</span>
         </div>
         <div class="status-item">
             <i data-lucide="gauge" width="14" height="14" :style="'color:' + getRateColor(queryRate)"></i>
-            <span x-text="queryRate.rate || '0 q/s'">0 q/s</span>
+            <span x-text="(queryRate.rate || '0 q/s').replace('q/s', t('q/s'))">0 q/s</span>
         </div>
         <div class="status-item">
             <i data-lucide="package" style="width:14px;height:14px;color:var(--text-secondary)"></i>
-            <span id="queries-min" x-text="stats.queries_total||0+' q/total'">0 q/total</span>
+            <span id="queries-min" x-text="tn('{count} query', '{count} queries', stats.queries_total || 0)">0 q/total</span>
         </div>
     </div>
     <nav style="flex:1;padding:16px 0">
         <div class="nav-section">
-            <div class="nav-section-title">MAIN</div>
+            <div class="nav-section-title" x-text="t(&quot;MAIN&quot;)">MAIN</div>
             <a href="/dashboard.html" class="nav-item active"><i data-lucide="layout-dashboard"
-                                                                 class="nav-icon"></i><span>Dashboard</span></a>
+                                                                 class="nav-icon"></i><span x-text="t(&quot;Dashboard&quot;)">Dashboard</span></a>
             <a href="/queries.html" class="nav-item"><i data-lucide="file-text"
-                                                        class="nav-icon"></i><span>Query Log</span></a>
+                                                        class="nav-icon"></i><span x-text="t(&quot;Query Log&quot;)">Query Log</span></a>
             <a href="/dnssec.html" class="nav-item"><i data-lucide="shield-check" class="nav-icon"></i><span>DNSSEC</span></a>
         </div>
         <div class="nav-section">
-            <div class="nav-section-title">NETWORK MANAGEMENT</div>
+            <div class="nav-section-title" x-text="t(&quot;NETWORK MANAGEMENT&quot;)">NETWORK MANAGEMENT</div>
             <a href="/clients.html" class="nav-item">
                 <i data-lucide="users" class="nav-icon"></i>
-                <span>Clients</span>
+                <span x-text="t(&quot;Clients&quot;)">Clients</span>
             </a>
             <a href="/doh-ids.html" class="nav-item">
                 <i data-lucide="fingerprint" class="nav-icon"></i>
-                <span>DoH IDs</span>
+                <span x-text="t(&quot;DoH IDs&quot;)">DoH IDs</span>
             </a>
             <a href="/groups.html" class="nav-item">
                 <i data-lucide="layers" class="nav-icon"></i>
-                <span>Groups</span>
+                <span x-text="t(&quot;Groups&quot;)">Groups</span>
             </a>
             <a href="/dns-filter.html" class="nav-item">
                 <i data-lucide="shield" class="nav-icon"></i>
-                <span>DNS Filter</span>
+                <span x-text="t(&quot;DNS Filter&quot;)">DNS Filter</span>
             </a>
             <a href="/block-services.html" class="nav-item">
                 <i data-lucide="shield-ban" class="nav-icon"></i>
-                <span>Block Services</span>
+                <span x-text="t(&quot;Block Services&quot;)">Block Services</span>
             </a>
         </div>
         <div class="nav-section">
-            <div class="nav-section-title">DNS CONTROL</div>
-            <a href="/local-dns-settings.html" class="nav-item"><i data-lucide="server" class="nav-icon"></i><span>Local DNS</span></a>
-            <a href="/cache-control.html" class="nav-item"><i data-lucide="database" class="nav-icon"></i><span>Cache Control</span></a>
+            <div class="nav-section-title" x-text="t(&quot;DNS CONTROL&quot;)">DNS CONTROL</div>
+            <a href="/local-dns-settings.html" class="nav-item"><i data-lucide="server" class="nav-icon"></i><span x-text="t(&quot;Local DNS&quot;)">Local DNS</span></a>
+            <a href="/cache-control.html" class="nav-item"><i data-lucide="database" class="nav-icon"></i><span x-text="t(&quot;Cache Control&quot;)">Cache Control</span></a>
             <a href="/settings.html" class="nav-item"><i data-lucide="settings"
-                                                         class="nav-icon"></i><span>Settings</span></a>
+                                                         class="nav-icon"></i><span x-text="t(&quot;Settings&quot;)">Settings</span></a>
         </div>
     </nav>
     <div class="sidebar-meta">
-        <a href="https://github.com/ferrous-networking/ferrous-dns" target="_blank" rel="noopener noreferrer" title="Ferrous DNS on GitHub" aria-label="Ferrous DNS on GitHub"><i data-lucide="github"></i></a>
-        <a id="server-version" target="_blank" rel="noopener noreferrer" title="Release notes"></a>
+        <a href="https://github.com/ferrous-networking/ferrous-dns" target="_blank" rel="noopener noreferrer" title="Ferrous DNS on GitHub" aria-label="Ferrous DNS on GitHub" :title="t(&quot;Ferrous DNS on GitHub&quot;)" :aria-label="t(&quot;Ferrous DNS on GitHub&quot;)"><i data-lucide="github"></i></a>
+        <a id="server-version" target="_blank" rel="noopener noreferrer" title="Release notes" :title="t(&quot;Release notes&quot;)"></a>
     </div>
     <div style="padding:12px 0;border-top:1px solid var(--border-color)">
         <a href="#" onclick="logout();return false" class="nav-item" style="color:var(--text-secondary)">
-            <i data-lucide="log-out" class="nav-icon"></i><span>Logout</span>
+            <i data-lucide="log-out" class="nav-icon"></i><span x-text="t(&quot;Logout&quot;)">Logout</span>
         </a>
     </div>
 </aside>
@@ -99,21 +101,21 @@
         <div class="card-stat tone-tile" style="--tone:var(--color-primary)">
             <div style="display:flex;align-items:center;gap:12px;margin-bottom:8px">
                 <div class="tone-tile-icon"><i data-lucide="package"></i></div>
-                <p style="font-size:13px;font-weight:500;color:var(--text-secondary)">Total Queries</p>
+                <p style="font-size:13px;font-weight:500;color:var(--text-secondary)" x-text="t(&quot;Total Queries&quot;)">Total Queries</p>
             </div>
             <p class="stat-value" style="color:var(--text-primary)" x-text="formatNumber(stats.queries_total)">0</p>
         </div>
         <div class="card-stat tone-tile" style="--tone:var(--color-error)">
             <div style="display:flex;align-items:center;gap:12px;margin-bottom:8px">
                 <div class="tone-tile-icon"><i data-lucide="shield-ban"></i></div>
-                <p style="font-size:13px;font-weight:500;color:var(--text-secondary)">Blocked</p>
+                <p style="font-size:13px;font-weight:500;color:var(--text-secondary)" x-text="t(&quot;Blocked&quot;)">Blocked</p>
             </div>
             <p class="stat-value" style="color:var(--color-error)" x-text="formatNumber(stats.queries_blocked)">0</p>
         </div>
         <div class="card-stat tone-tile" style="--tone:var(--color-purple)">
             <div style="display:flex;align-items:center;gap:12px;margin-bottom:8px">
                 <div class="tone-tile-icon"><i data-lucide="gauge"></i></div>
-                <p style="font-size:13px;font-weight:500;color:var(--text-secondary)">Avg Query Time</p>
+                <p style="font-size:13px;font-weight:500;color:var(--text-secondary)" x-text="t(&quot;Avg Query Time&quot;)">Avg Query Time</p>
             </div>
             <p class="stat-value" style="color:var(--color-purple)" x-text="formatTime(stats.avg_query_time_ms||0)">0
                 ms</p>
@@ -121,76 +123,76 @@
         <div class="card-stat tone-tile" :style="{'--tone': malwareDetectionEnabled ? 'var(--color-warning)' : 'var(--text-tertiary)'}">
             <div style="display:flex;align-items:center;gap:12px;margin-bottom:8px">
                 <div class="tone-tile-icon"><i data-lucide="shield-alert"></i></div>
-                <p style="font-size:13px;font-weight:500;color:var(--text-secondary)">Malware Detection</p>
+                <p style="font-size:13px;font-weight:500;color:var(--text-secondary)" x-text="t(&quot;Malware Detection&quot;)">Malware Detection</p>
             </div>
             <div style="display:flex;align-items:center;gap:10px">
                 <p class="stat-value" :style="{color: malwareDetectionEnabled ? 'var(--color-warning)' : 'var(--text-tertiary)'}" x-text="formatNumber(stats.queries_malware_detected || 0)">0</p>
                 <span x-show="!malwareDetectionEnabled" x-cloak title="Turned off in Settings → Malware Detection"
-                      class="badge badge-neutral" style="font-size:10px;padding:2px 8px">Disabled</span>
+                      class="badge badge-neutral" style="font-size:10px;padding:2px 8px" :title="t(&quot;Turned off in Settings → Malware Detection&quot;)" x-text="t(&quot;Disabled&quot;)">Disabled</span>
             </div>
         </div>
         <div class="card-stat tone-tile" id="dnssec-bogus-card" style="--tone:var(--color-error)">
             <div style="display:flex;align-items:center;gap:12px;margin-bottom:8px">
                 <div class="tone-tile-icon"><i data-lucide="lock"></i></div>
-                <p style="font-size:13px;font-weight:500;color:var(--text-secondary)">DNSSEC Bogus</p>
+                <p style="font-size:13px;font-weight:500;color:var(--text-secondary)" x-text="t(&quot;DNSSEC Bogus&quot;)">DNSSEC Bogus</p>
             </div>
             <p class="stat-value" style="color:var(--color-error)" x-text="formatNumber(stats.queries_dnssec_bogus || 0)">0</p>
         </div>
         <div class="card-stat tone-tile" style="--tone:var(--color-orange)">
             <div style="display:flex;align-items:center;gap:12px;margin-bottom:8px">
                 <div class="tone-tile-icon"><i data-lucide="shield-check"></i></div>
-                <p style="font-size:13px;font-weight:500;color:var(--text-secondary)">Blocked Domains</p>
+                <p style="font-size:13px;font-weight:500;color:var(--text-secondary)" x-text="t(&quot;Blocked Domains&quot;)">Blocked Domains</p>
             </div>
             <p class="stat-value" style="color:var(--color-orange)" x-text="formatNumber(blockFilterStats.total_blocked_domains)">0</p>
         </div>
     </div>
-    <h2 class="section-title">Cache Performance</h2>
+    <h2 class="section-title" x-text="t(&quot;Cache Performance&quot;)">Cache Performance</h2>
     <div class="box-grid" style="grid-template-columns:repeat(auto-fit,minmax(200px,1fr))">
         <div class="card icon-stat" style="--tone:var(--color-purple)">
             <i data-lucide="zap" class="icon-stat-icon"></i>
             <div>
-                <p class="icon-stat-label">Cache Hits</p>
+                <p class="icon-stat-label" x-text="t(&quot;Cache Hits&quot;)">Cache Hits</p>
                 <p class="icon-stat-value" x-text="formatNumber(cacheMetrics.total_hits)">0</p>
-                <p class="icon-stat-sub" x-text="(cacheMetrics.hit_rate||0).toFixed(1)+'% hit rate'">0%</p>
+                <p class="icon-stat-sub" x-text="FerrousI18n.decimal(cacheMetrics.hit_rate||0, 1)+t(&quot;% hit rate&quot;)">0%</p>
             </div>
         </div>
         <div class="card icon-stat" style="--tone:var(--color-primary)">
             <i data-lucide="clock" class="icon-stat-icon"></i>
             <div>
-                <p class="icon-stat-label">Cache Time</p>
+                <p class="icon-stat-label" x-text="t(&quot;Cache Time&quot;)">Cache Time</p>
                 <p class="icon-stat-value" x-text="formatTime(stats.avg_cache_time_ms||0)">0 ms</p>
             </div>
         </div>
         <div class="card icon-stat" style="--tone:var(--color-warning)">
             <i data-lucide="refresh-cw" class="icon-stat-icon"></i>
             <div>
-                <p class="icon-stat-label">Cache Refreshes</p>
+                <p class="icon-stat-label" x-text="t(&quot;Cache Refreshes&quot;)">Cache Refreshes</p>
                 <p class="icon-stat-value" x-text="formatNumber(cacheMetrics.total_refreshes)">0</p>
             </div>
         </div>
         <div class="card icon-stat" style="--tone:var(--color-success)">
             <i data-lucide="database" class="icon-stat-icon"></i>
             <div>
-                <p class="icon-stat-label">Cache Entries</p>
+                <p class="icon-stat-label" x-text="t(&quot;Cache Entries&quot;)">Cache Entries</p>
                 <p class="icon-stat-value" x-text="formatNumber(cacheMetrics.total_entries)">0</p>
             </div>
         </div>
     </div>
     <div id="certificate-banner-slot"></div>
-    <h2 class="section-title">Queries over Time</h2>
+    <h2 class="section-title" x-text="t(&quot;Queries over Time&quot;)">Queries over Time</h2>
     <div class="card" style="margin-bottom:var(--gap)">
         <div class="timeline-chart-container">
             <canvas id="timelineChart"></canvas>
         </div>
     </div>
     <div class="box-grid" style="grid-template-columns:repeat(auto-fit,minmax(min(450px,100%),1fr));align-items:stretch">
-        <div class="card chart-card"><h3 class="card-title">Query Types</h3>
+        <div class="card chart-card"><h3 class="card-title" x-text="t(&quot;Query Types&quot;)">Query Types</h3>
             <div class="chart-row">
                 <div class="chart-canvas-wrap"><canvas id="queryTypesChart"></canvas></div>
                 <ul id="queryTypesChartLegend" class="chart-legend"></ul>
             </div>
         </div>
-        <div class="card chart-card"><h3 class="card-title">Query Source</h3>
+        <div class="card chart-card"><h3 class="card-title" x-text="t(&quot;Query Source&quot;)">Query Source</h3>
             <div class="chart-row">
                 <div class="chart-canvas-wrap"><canvas id="cacheSourceChart"></canvas></div>
                 <ul id="cacheSourceChartLegend" class="chart-legend"></ul>
@@ -199,13 +201,13 @@
     </div>
     <div class="box-grid" style="grid-template-columns:repeat(auto-fit,minmax(min(450px,100%),1fr))">
         <div class="card">
-            <h3 class="card-title">Top Blocked Domains</h3>
+            <h3 class="card-title" x-text="t(&quot;Top Blocked Domains&quot;)">Top Blocked Domains</h3>
             <table class="table">
                 <thead>
                     <tr>
                         <th>#</th>
-                        <th>Domain</th>
-                        <th style="text-align:right">Hits</th>
+                        <th x-text="t(&quot;Domain&quot;)">Domain</th>
+                        <th style="text-align:right" x-text="t(&quot;Hits&quot;)">Hits</th>
                     </tr>
                 </thead>
                 <tbody>
@@ -213,21 +215,21 @@
                         <tr>
                             <td style="color:var(--text-secondary)" x-text="i+1"></td>
                             <td style="word-break:break-all" x-text="d.domain"></td>
-                            <td style="text-align:right" x-text="d.count.toLocaleString()"></td>
+                            <td style="text-align:right" x-text="d.count.toLocaleString(FerrousI18n.formatLocale())"></td>
                         </tr>
                     </template>
                 </tbody>
             </table>
-            <p x-show="!topBlockedDomains || topBlockedDomains.length === 0" class="empty-state">No blocked domains</p>
+            <p x-show="!topBlockedDomains || topBlockedDomains.length === 0" class="empty-state" x-text="t(&quot;No blocked domains&quot;)">No blocked domains</p>
         </div>
         <div class="card">
-            <h3 class="card-title">Top Clients</h3>
+            <h3 class="card-title" x-text="t(&quot;Top Clients&quot;)">Top Clients</h3>
             <table class="table">
                 <thead>
                     <tr>
                         <th>#</th>
-                        <th>Client</th>
-                        <th style="text-align:right">Queries</th>
+                        <th x-text="t(&quot;Client&quot;)">Client</th>
+                        <th style="text-align:right" x-text="t(&quot;Queries&quot;)">Queries</th>
                     </tr>
                 </thead>
                 <tbody>
@@ -235,22 +237,22 @@
                         <tr>
                             <td style="color:var(--text-secondary)" x-text="i+1"></td>
                             <td x-text="c.hostname || c.ip"></td>
-                            <td style="text-align:right" x-text="c.count.toLocaleString()"></td>
+                            <td style="text-align:right" x-text="c.count.toLocaleString(FerrousI18n.formatLocale())"></td>
                         </tr>
                     </template>
                 </tbody>
             </table>
-            <p x-show="!topClients || topClients.length === 0" class="empty-state">No data</p>
+            <p x-show="!topClients || topClients.length === 0" class="empty-state" x-text="t(&quot;No data&quot;)">No data</p>
         </div>
     </div>
     <div class="box-grid" style="grid-template-columns:repeat(auto-fit,minmax(min(450px,100%),1fr))">
         <div class="card">
-            <h3 class="card-title">Upstream</h3>
+            <h3 class="card-title" x-text="t(&quot;Upstream&quot;)">Upstream</h3>
             <div x-show="upstreamNoRouteNotice(upstreamHealth)" class="notice notice-info" style="margin-bottom:12px">
                 <i data-lucide="info"></i>
                 <p x-text="upstreamNoRouteNotice(upstreamHealth)"></p>
             </div>
-            <p x-show="upstreamHealth.length === 0" class="empty-state">No upstream servers configured</p>
+            <p x-show="upstreamHealth.length === 0" class="empty-state" x-text="t(&quot;No upstream servers configured&quot;)">No upstream servers configured</p>
             <div x-show="upstreamHealth.length > 0">
                 <template x-for="(pool, poolIdx) in groupUpstreamsByPool(upstreamHealth)" :key="pool.pool_name">
                     <div :style="poolIdx > 0 ? 'margin-top:16px' : ''">
@@ -258,7 +260,7 @@
                             <i data-lucide="layers" style="width:14px;height:14px;color:var(--text-tertiary);flex-shrink:0"></i>
                             <span style="font-size:11px;font-weight:700;color:var(--text-primary);text-transform:uppercase;letter-spacing:0.06em" x-text="pool.pool_name"></span>
                             <span class="badge" :class="upstreamStrategyBadge(pool.strategy)" style="font-size:9px;padding:2px 8px"
-                                  x-text="pool.strategy"></span>
+                                  x-text="t(pool.strategy)"></span>
                         </div>
                         <template x-for="group in pool.servers" :key="group.address">
                             <div style="border-bottom:1px solid var(--border-color)">
@@ -271,7 +273,7 @@
                                     </div>
                                     <div style="display:flex;align-items:center;gap:8px;flex-shrink:0;margin-left:12px">
                                         <span class="badge" :class="upstreamStatusBadge(group.status)" style="font-size:10px"
-                                              x-text="group.status"></span>
+                                              x-text="t(group.status)"></span>
                                         <i :data-lucide="isUpstreamExpanded(group.address) ? 'chevron-up' : 'chevron-down'"
                                            style="width:16px;height:16px;color:var(--text-tertiary)"></i>
                                     </div>
@@ -294,7 +296,7 @@
                                                         <span style="font-size:10px;color:var(--text-tertiary)" x-text="ep.latency_ms + ' ms'"></span>
                                                     </template>
                                                     <span class="badge" :class="upstreamStatusBadge(upstreamEndpointStatus(ep))" style="font-size:9px;padding:2px 8px"
-                                                          x-text="upstreamEndpointStatus(ep)"></span>
+                                                          x-text="t(upstreamEndpointStatus(ep))"></span>
                                                 </div>
                                             </div>
                                             <p x-show="ep.last_error && ep.status !== 'Healthy' && !ep.no_route" x-text="ep.last_error"
@@ -302,7 +304,8 @@
                                         </div>
                                     </template>
                                     <p x-show="group.resolved.some(ep => ep.no_route)"
-                                       style="margin:2px 0 0 44px;font-size:10px;line-height:1.5;color:var(--text-tertiary)">
+                                       style="margin:2px 0 0 44px;font-size:10px;line-height:1.5;color:var(--text-tertiary)"
+                                       x-text="t(&quot;Skipped: this host has no route to these addresses. Not used for queries; checked again at every health check.&quot;)">
                                         Skipped: this host has no route to these addresses. Not used for queries; checked again at every health check.
                                     </p>
                                 </div>
@@ -313,14 +316,14 @@
             </div>
         </div>
         <div class="card">
-            <h3 class="card-title">Cache Refreshes</h3>
+            <h3 class="card-title" x-text="t(&quot;Cache Refreshes&quot;)">Cache Refreshes</h3>
             <table class="table">
                 <thead>
                     <tr>
                         <th>#</th>
-                        <th>Domain</th>
-                        <th>Type</th>
-                        <th style="text-align:right">Refreshes</th>
+                        <th x-text="t(&quot;Domain&quot;)">Domain</th>
+                        <th x-text="t(&quot;Type&quot;)">Type</th>
+                        <th style="text-align:right" x-text="t(&quot;Refreshes&quot;)">Refreshes</th>
                     </tr>
                 </thead>
                 <tbody>
@@ -329,28 +332,28 @@
                             <td style="color:var(--text-secondary)" x-text="i+1"></td>
                             <td style="word-break:break-all" x-text="e.domain"></td>
                             <td style="color:var(--text-secondary)" x-text="e.type"></td>
-                            <td style="text-align:right" x-text="e.refreshes.toLocaleString()"></td>
+                            <td style="text-align:right" x-text="e.refreshes.toLocaleString(FerrousI18n.formatLocale())"></td>
                         </tr>
                     </template>
                 </tbody>
             </table>
-            <p x-show="cacheOverview.top_refreshed.length === 0" class="empty-state">No refreshes yet</p>
+            <p x-show="cacheOverview.top_refreshed.length === 0" class="empty-state" x-text="t(&quot;No refreshes yet&quot;)">No refreshes yet</p>
             <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-top:16px">
                 <div style="background:var(--bg-tertiary);border-radius:var(--radius);padding:14px">
-                    <div style="font-size:10px;color:var(--text-secondary);font-weight:500;margin-bottom:6px;text-transform:uppercase;letter-spacing:0.05em">Expired</div>
+                    <div style="font-size:10px;color:var(--text-secondary);font-weight:500;margin-bottom:6px;text-transform:uppercase;letter-spacing:0.05em" x-text="t(&quot;Expired&quot;)">Expired</div>
                     <div style="font-size:19px;font-weight:700;color:var(--text-primary)" x-text="formatNumber(cacheOverview.expired)">0</div>
                 </div>
                 <div style="background:var(--bg-tertiary);border-radius:var(--radius);padding:14px">
-                    <div style="font-size:10px;color:var(--text-secondary);font-weight:500;margin-bottom:6px;text-transform:uppercase;letter-spacing:0.05em">New</div>
+                    <div style="font-size:10px;color:var(--text-secondary);font-weight:500;margin-bottom:6px;text-transform:uppercase;letter-spacing:0.05em" x-text="t(&quot;New&quot;)">New</div>
                     <div style="font-size:19px;font-weight:700;color:var(--text-primary)" x-text="formatNumber(cacheOverview.inserted)">0</div>
                 </div>
                 <div style="background:var(--bg-tertiary);border-radius:var(--radius);padding:14px">
-                    <div style="font-size:10px;color:var(--text-secondary);font-weight:500;margin-bottom:6px;text-transform:uppercase;letter-spacing:0.05em">Expiring</div>
+                    <div style="font-size:10px;color:var(--text-secondary);font-weight:500;margin-bottom:6px;text-transform:uppercase;letter-spacing:0.05em" x-text="t(&quot;Expiring&quot;)">Expiring</div>
                     <div style="font-size:19px;font-weight:700;color:var(--text-primary)" x-text="formatNumber(cacheOverview.expiring_soon)">0</div>
                 </div>
             </div>
             <p style="font-size:11px;color:var(--text-tertiary);margin-top:8px"
-               x-text="'Expired and new count since the server started. Expiring: TTL ends within ' + cacheOverview.expiring_window_secs + ' s.'"></p>
+               x-text="t(&quot;Expired and new count since the server started. Expiring: TTL ends within &quot;) + cacheOverview.expiring_window_secs + ' s.'"></p>
         </div>
     </div>
 </main>

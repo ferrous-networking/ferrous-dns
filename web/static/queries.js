@@ -413,23 +413,23 @@
 
             groupLabel(groupId) {
                 const name = this.groupNames[groupId];
-                return name ? `group "${name}"` : `group #${groupId}`;
+                return name ? t("group \"{0}\"", {0: name}) : t("group #{0}", {0: groupId});
             },
 
             coalescedTip(query) {
                 return query.coalesced === 'leader'
-                    ? 'Coalesced: identical queries that arrived\nwhile this one was in flight shared its answer'
-                    : 'Coalesced: shared the answer of an identical\nquery already in flight, with no upstream\nrequest of its own';
+                    ? t("Coalesced: identical queries that arrived\nwhile this one was in flight shared its answer")
+                    : t("Coalesced: shared the answer of an identical\nquery already in flight, with no upstream\nrequest of its own");
             },
 
             cookieTip(query) {
                 if (query.cookie === 'valid') {
-                    return 'DNS Cookie: a server cookie this server issued\nto the client, still in its rotation window';
+                    return t("DNS Cookie: a server cookie this server issued\nto the client, still in its rotation window");
                 }
                 if (query.cookie === 'client') {
-                    return 'DNS Cookie: a client cookie only, from a first\nquery or a client that did not keep ours';
+                    return t("DNS Cookie: a client cookie only, from a first\nquery or a client that did not keep ours");
                 }
-                return 'DNS Cookie: a server cookie that is not ours:\nexpired by rotation or a restart, or forged';
+                return t("DNS Cookie: a server cookie that is not ours:\nexpired by rotation or a restart, or forged");
             },
 
             escapeHtml(str) {
@@ -439,27 +439,27 @@
             },
 
             formatSource(query) {
-                if (query.block_source === 'dns_tunneling') return 'DNS Tunneling';
-                if (query.block_source === 'dns_rebinding') return 'DNS Rebinding';
-                if (query.block_source === 'dga_detection') return 'DGA Detection';
-                if (query.block_source === 'nxdomain_hijack') return 'NXDomain Hijack';
-                if (query.block_source === 'response_ip_filter') return 'Response IP Filter';
-                if (query.response_status === 'RATE_LIMITED') return 'Rate Limited';
-                if (query.response_status === 'RATE_LIMITED_TC') return 'Rate Limited (TC)';
-                if (query.cache_hit) return 'Cache';
-                if (query.block_source === 'blocklist') return 'Blocklist';
-                if (query.block_source === 'managed_domain') return 'Managed Domain';
-                if (query.block_source === 'regex_filter') return 'Regex Filter';
-                if (query.block_source === 'non_fqdn') return 'Non-FQDN';
-                if (query.block_source === 'private_ptr') return 'Private PTR';
-                if (query.block_source === 'dns_cookie') return 'DNS Cookie';
-                if (query.block_source === 'special_domain') return 'Special Domain';
-                if (query.block_source === 'cname_cloaking') return 'CNAME Cloaking';
-                if (query.block_source === 'schedule') return 'Schedule';
-                if (query.block_source === 'rate_limit') return 'Rate Limited';
+                if (query.block_source === 'dns_tunneling') return t("DNS Tunneling");
+                if (query.block_source === 'dns_rebinding') return t("DNS Rebinding");
+                if (query.block_source === 'dga_detection') return t("DGA Detection");
+                if (query.block_source === 'nxdomain_hijack') return t("NXDomain Hijack");
+                if (query.block_source === 'response_ip_filter') return t("Response IP Filter");
+                if (query.response_status === 'RATE_LIMITED') return t("Rate Limited");
+                if (query.response_status === 'RATE_LIMITED_TC') return t("Rate Limited (TC)");
+                if (query.cache_hit) return t("Cache");
+                if (query.block_source === 'blocklist') return t("Blocklist");
+                if (query.block_source === 'managed_domain') return t("Managed Domain");
+                if (query.block_source === 'regex_filter') return t("Regex Filter");
+                if (query.block_source === 'non_fqdn') return t("Non-FQDN");
+                if (query.block_source === 'private_ptr') return t("Private PTR");
+                if (query.block_source === 'dns_cookie') return t("DNS Cookie");
+                if (query.block_source === 'special_domain') return t("Special Domain");
+                if (query.block_source === 'cname_cloaking') return t("CNAME Cloaking");
+                if (query.block_source === 'schedule') return t("Schedule");
+                if (query.block_source === 'rate_limit') return t("Rate Limited");
                 // Any other block, such as a source added later, still reads as one.
-                if (query.blocked) return 'Blocked';
-                if (query.response_status === 'LOCAL_DNS') return 'Local DNS';
+                if (query.blocked) return t("Blocked");
+                if (query.response_status === 'LOCAL_DNS') return t("Local DNS");
                 if (query.upstream_pool && query.upstream_server) {
                     const host = query.upstream_server
                         .replace(/^[a-z0-9]+:\/\//, '')
@@ -470,7 +470,7 @@
                     return '<span style="color:var(--color-orange)">' + pool
                         + '</span><span style="color:var(--text-secondary)">:</span>' + safeHost;
                 }
-                return 'Upstream';
+                return t("Upstream");
             },
 
             // The SOURCE badge's colour, in the same order as formatSource.
@@ -491,7 +491,7 @@
             formatTime(timestamp) {
                 if (!timestamp) return '-';
                 const utc = timestamp.endsWith('Z') ? timestamp : timestamp + 'Z';
-                return new Date(utc).toLocaleTimeString();
+                return new Date(utc).toLocaleTimeString(FerrousI18n.formatLocale());
             },
 
             formatResponseTime(query) {
@@ -499,18 +499,19 @@
                 if (us == null) return '-';
                 if (us < 1000) return `${Math.round(us)} µs`;
                 if (us < 1000000) return `${Math.round(us / 1000)} ms`;
-                return `${(us / 1000000).toFixed(2)} s`;
+                return `${FerrousI18n.decimal(us / 1000000, 2)} s`;
             },
 
             async handleDomainAction(query) {
                 const domain = query.domain.replace(/\.$/, '');
                 const isBlocked = query.blocked;
                 const action = isBlocked ? 'allow' : 'deny';
+                // Stored with the rule, so it stays English like other saved data.
                 const label = isBlocked ? 'Allow' : 'Block';
                 const groupId = this.ruleGroupId(query);
                 const group = this.groupLabel(groupId);
 
-                if (!isBlocked && !confirm(`Block domain "${domain}" for ${group}?`)) return;
+                if (!isBlocked && !confirm(t("Block domain \"{0}\" for {1}?", {0: domain, 1: group}))) return;
 
                 try {
                     const res = await fetch(`${API_BASE}/managed-domains`, {
@@ -526,15 +527,15 @@
                         })
                     });
                     if (res.ok) {
-                        showToast(`Domain "${domain}" ${isBlocked ? 'allowed' : 'blocked'} for ${group}.`);
+                        showToast(t("Domain \"{0}\" {1} for {2}.", {0: domain, 1: isBlocked ? t('allowed') : t('blocked'), 2: group}));
                     } else if (res.status === 409) {
-                        showToast(`A rule for "${domain}" already exists in ${group}. Manage it in DNS Filter.`, 'error');
+                        showToast(t("A rule for \"{0}\" already exists in {1}. Manage it in DNS Filter.", {0: domain, 1: group}), 'error');
                     } else {
                         console.error('Failed to create managed domain:', await res.text());
-                        showToast(`Failed to create rule for "${domain}".`, 'error');
+                        showToast(t("Failed to create rule for \"{0}\".", {0: domain}), 'error');
                     }
                 } catch (e) {
-                    showToast(`Network error: ${e.message}`, 'error');
+                    showToast(t("Network error: {0}", {0: e.message}), 'error');
                 }
             },
 
@@ -700,10 +701,13 @@
                 this.closeMenu();
                 const isBlocked = query.blocked;
                 const action = isBlocked ? 'allow' : 'deny';
+                // Stored with the rule, so it stays English like other saved data.
                 const label = isBlocked ? 'Allow' : 'Block';
                 const groupId = this.ruleGroupId(query);
                 const group = this.groupLabel(groupId);
-                if (!confirm(`${label} "${level}" and all its subdomains for ${group}?`)) return;
+                if (!confirm(isBlocked
+                    ? t("Allow \"{domain}\" and all its subdomains for {group}?", {domain: level, group})
+                    : t("Block \"{domain}\" and all its subdomains for {group}?", {domain: level, group}))) return;
 
                 try {
                     for (const domain of [level, `*.${level}`]) {
@@ -717,16 +721,19 @@
                         });
                         // 409: that rule is already there, which is what we want.
                         if (!res.ok && res.status !== 409) {
-                            showToast(await this.errorMessage(res, `Failed to create the rule for "${domain}".`), 'error');
+                            showToast(await this.errorMessage(res, t("Failed to create the rule for \"{domain}\".", {domain})), 'error');
                             return;
                         }
                     }
-                    showToast(`"${level}" and its subdomains ${isBlocked ? 'allowed' : 'blocked'} for ${group}.`);
+                    showToast(isBlocked
+                        ? t("\"{domain}\" and its subdomains allowed for {group}.", {domain: level, group})
+                        : t("\"{domain}\" and its subdomains blocked for {group}.", {domain: level, group}));
                 } catch (e) {
-                    showToast(`Network error: ${e.message}`, 'error');
+                    showToast(t("Network error: {0}", {0: e.message}), 'error');
                 }
             },
 
+            // `label` is the English duration: it is stored in the rule comment.
             async allowFor(query, seconds, label) {
                 this.closeMenu();
                 const domain = this.plainDomain(query);
@@ -744,14 +751,14 @@
                     });
                     if (res.ok) {
                         const rule = await res.json();
-                        showToast(`Domain "${domain}" allowed for ${group} until ${formatExpiry(rule.expires_at)}.`);
+                        showToast(t("Domain \"{domain}\" allowed for {group} until {date}.", {domain, group, date: formatExpiry(rule.expires_at)}));
                     } else if (res.status === 409) {
-                        showToast(`A temporary allow for "${domain}" already exists in ${group}. Manage it in DNS Filter.`, 'error');
+                        showToast(t("A temporary allow for \"{domain}\" already exists in {group}. Manage it in DNS Filter.", {domain, group}), 'error');
                     } else {
-                        showToast(await this.errorMessage(res, `Failed to allow "${domain}".`), 'error');
+                        showToast(await this.errorMessage(res, t("Failed to allow \"{domain}\".", {domain})), 'error');
                     }
                 } catch (e) {
-                    showToast(`Network error: ${e.message}`, 'error');
+                    showToast(t("Network error: {0}", {0: e.message}), 'error');
                 }
             },
 
@@ -774,11 +781,11 @@
                         if (res.ok) removed = true;
                         else if (res.status === 400) refusal = await this.errorMessage(res, '');
                     }
-                    if (removed) showToast(`${query.type} ${domain} removed from the cache.`);
+                    if (removed) showToast(t("{type} {domain} removed from the cache.", {type: query.type, domain}));
                     else if (refusal) showToast(refusal, 'error');
-                    else showToast(`${query.type} ${domain} is not in the cache.`, 'error');
+                    else showToast(t("{type} {domain} is not in the cache.", {type: query.type, domain}), 'error');
                 } catch (e) {
-                    showToast(`Network error: ${e.message}`, 'error');
+                    showToast(t("Network error: {0}", {0: e.message}), 'error');
                 }
             },
 
@@ -787,7 +794,7 @@
                 const client = this.menuClient(query);
                 if (!client) return;
                 const label = this.clientLabel(client);
-                if (!confirm(`Move ${label} to group "${group.name}"? Its next queries follow that group's rules.`)) return;
+                if (!confirm(t("Move {client} to group \"{group}\"? Its next queries follow that group's rules.", {client: label, group: group.name}))) return;
                 try {
                     const res = await fetch(`${API_BASE}/clients/${client.id}/group`, {
                         method: 'PUT',
@@ -796,12 +803,12 @@
                     });
                     if (res.ok) {
                         client.group_id = group.id;
-                        showToast(`${label} moved to group "${group.name}".`);
+                        showToast(t("{client} moved to group \"{group}\".", {client: label, group: group.name}));
                     } else {
-                        showToast(await this.errorMessage(res, `Failed to move ${label}.`), 'error');
+                        showToast(await this.errorMessage(res, t("Failed to move {client}.", {client: label})), 'error');
                     }
                 } catch (e) {
-                    showToast(`Network error: ${e.message}`, 'error');
+                    showToast(t("Network error: {0}", {0: e.message}), 'error');
                 }
             },
 
@@ -812,20 +819,20 @@
                 try {
                     const cfgRes = await fetch(`${API_BASE}/config`);
                     if (!cfgRes.ok) {
-                        showToast(await this.errorMessage(cfgRes, 'Failed to load the configuration.'), 'error');
+                        showToast(await this.errorMessage(cfgRes, t("Failed to load the configuration.")), 'error');
                         return;
                     }
                     const cfg = await cfgRes.json();
                     if (cfg.writable === false) {
-                        showToast('The configuration file is read-only, so the rate-limit whitelist cannot change here.', 'error');
+                        showToast(t("The configuration file is read-only, so the rate-limit whitelist cannot change here."), 'error');
                         return;
                     }
                     const whitelist = cfg.dns.rate_limit.whitelist || [];
                     if (whitelist.includes(ip)) {
-                        showToast(`${ip} is already on the rate-limit whitelist.`, 'error');
+                        showToast(t("{ip} is already on the rate-limit whitelist.", {ip}), 'error');
                         return;
                     }
-                    if (!confirm(`Exempt ${ip} from rate limiting? It applies after a server restart.`)) return;
+                    if (!confirm(t("Exempt {ip} from rate limiting? It applies after a server restart.", {ip}))) return;
                     const res = await fetch(`${API_BASE}/config`, {
                         method: 'POST',
                         headers: {'Content-Type': 'application/json'},
@@ -833,12 +840,12 @@
                     });
                     if (res.ok) {
                         showRestartBanner();
-                        showToast(`${ip} added to the rate-limit whitelist. Restart the server to apply it.`);
+                        showToast(t("{ip} added to the rate-limit whitelist. Restart the server to apply it.", {ip}));
                     } else {
-                        showToast(await this.errorMessage(res, 'Failed to update the rate-limit whitelist.'), 'error');
+                        showToast(await this.errorMessage(res, t("Failed to update the rate-limit whitelist.")), 'error');
                     }
                 } catch (e) {
-                    showToast(`Network error: ${e.message}`, 'error');
+                    showToast(t("Network error: {0}", {0: e.message}), 'error');
                 }
             },
 
@@ -868,9 +875,9 @@
                         body: JSON.stringify({domain: this.plainDomain(query), group_id: this.ruleGroupId(query)})
                     });
                     if (res.ok) this.why.result = await res.json();
-                    else this.why.error = await this.errorMessage(res, 'Failed to test the domain.');
+                    else this.why.error = await this.errorMessage(res, t("Failed to test the domain."));
                 } catch (e) {
-                    this.why.error = `Network error: ${e.message}`;
+                    this.why.error = t("Network error: {0}", {0: e.message});
                 } finally {
                     this.why.loading = false;
                     this.$nextTick(() => this.placeFloating(el, this.why));
@@ -894,23 +901,23 @@
                 try {
                     const ruleRes = await fetch(`${API_BASE}/managed-domains/${match.source_id}`);
                     if (!ruleRes.ok) {
-                        showToast(await this.errorMessage(ruleRes, 'Failed to load the rule.'), 'error');
+                        showToast(await this.errorMessage(ruleRes, t("Failed to load the rule.")), 'error');
                         return;
                     }
                     const rule = await ruleRes.json();
                     if (rule.service_id) {
-                        showToast(`"${rule.domain}" is blocked by the ${rule.service_id} service. Unblock the service in Block Services.`, 'error');
+                        showToast(t("\"{domain}\" is blocked by the {service} service. Unblock the service in Block Services.", {domain: rule.domain, service: rule.service_id}), 'error');
                         return;
                     }
-                    if (!confirm(`Remove the rule "${rule.name}" (${rule.domain}) from ${group}?`)) return;
+                    if (!confirm(t("Remove the rule \"{name}\" ({domain}) from {group}?", {name: rule.name, domain: rule.domain, group}))) return;
                     const res = await fetch(`${API_BASE}/managed-domains/${rule.id}`, {method: 'DELETE'});
                     if (!res.ok) {
-                        showToast(await this.errorMessage(res, 'Failed to remove the rule.'), 'error');
+                        showToast(await this.errorMessage(res, t("Failed to remove the rule.")), 'error');
                         return;
                     }
                     await this.loadWhy(el);
                 } catch (e) {
-                    showToast(`Network error: ${e.message}`, 'error');
+                    showToast(t("Network error: {0}", {0: e.message}), 'error');
                 }
             }
         };
