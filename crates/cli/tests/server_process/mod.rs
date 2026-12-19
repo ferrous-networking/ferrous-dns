@@ -150,6 +150,18 @@ pub fn server_log(dir: &Path) -> String {
     fs::read_to_string(dir.join("server.log")).unwrap_or_default()
 }
 
+/// The server log once it holds `needle`, or as it stands after `limit`.
+pub fn wait_for_log_line(dir: &Path, needle: &str, limit: Duration) -> String {
+    let deadline = Instant::now() + limit;
+    loop {
+        let log = server_log(dir);
+        if log.contains(needle) || Instant::now() > deadline {
+            return log;
+        }
+        sleep(Duration::from_millis(100));
+    }
+}
+
 /// The status code of a plain HTTP/1.1 GET.
 pub fn http_status(addr: SocketAddr, path: &str) -> u16 {
     http_get(addr, path).0
