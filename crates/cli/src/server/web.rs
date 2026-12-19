@@ -284,7 +284,7 @@ macro_rules! i18n_catalogs {
     };
 }
 
-const I18N_CATALOGS_JS: &str = i18n_catalogs!["fr.js"];
+const I18N_CATALOGS_JS: &str = i18n_catalogs!["fr.js", "zh-CN.js"];
 
 /// Every vendored file name carries its upstream version, so a browser can
 /// keep it for good instead of re-downloading it on each page.

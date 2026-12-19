@@ -46,7 +46,7 @@ function browser({saved, languages = ['en-US'], storageBlocked = false} = {}) {
 }
 
 test('every catalog registers a native language name and a frozen message table', () => {
-    assert.deepEqual(catalogFiles, ['fr.js']);
+    assert.deepEqual(catalogFiles, ['fr.js', 'zh-CN.js']);
     for (const file of catalogFiles) {
         const tag = file.slice(0, -'.js'.length);
         assert.ok(Object.hasOwn(catalogs, tag), `${file} must register itself as ${tag}`);
@@ -57,6 +57,7 @@ test('every catalog registers a native language name and a frozen message table'
     assert.deepEqual(JSON.parse(JSON.stringify(context.FerrousI18n.languages())), [
         {tag: 'en', name: 'English'},
         {tag: 'fr', name: 'Français'},
+        {tag: 'zh-CN', name: '简体中文'},
     ]);
 });
 
@@ -67,6 +68,17 @@ test('the browser language picks the catalog by language and script', () => {
         [['de-DE', 'fr'], 'fr'],
         [['de-DE', 'en-GB', 'fr'], 'en'],
         [['pt-BR', 'not a language tag'], 'en'],
+        [['zh-CN'], 'zh-CN'],
+        [['zh'], 'zh-CN'],
+        [['zh-Hans-CN'], 'zh-CN'],
+        [['zh-SG', 'en'], 'zh-CN'],
+        // A Traditional Chinese tag never matches Simplified Chinese; a bare zh in the
+        // same list does, since CLDR reads zh as zh-Hans.
+        [['zh-TW', 'en-US'], 'en'],
+        [['zh-HK'], 'en'],
+        [['zh-Hant'], 'en'],
+        [['de-DE', 'zh-TW', 'fr'], 'fr'],
+        [['zh-TW', 'zh', 'en'], 'zh-CN'],
     ];
     for (const [languages, expected] of cases) {
         const {context} = browser({languages});
@@ -74,6 +86,7 @@ test('the browser language picks the catalog by language and script', () => {
         assert.equal(context.document.documentElement.lang, expected, JSON.stringify(languages));
     }
     assert.equal(browser({languages: ['fr-FR']}).context.t('Sign In'), 'Se connecter');
+    assert.equal(browser({languages: ['zh-CN']}).context.t('Sign In'), catalogs['zh-CN'].messages['Sign In']);
 });
 
 test('saved language overrides the browser and survives page navigation', () => {
@@ -81,6 +94,8 @@ test('saved language overrides the browser and survives page navigation', () => 
     assert.equal(context.t('Settings'), 'Settings');
     const french = browser({saved: 'fr', languages: ['en-US']});
     assert.equal(french.context.t('Settings'), 'Paramètres');
+    const chinese = browser({saved: 'zh-CN', languages: ['fr-FR']});
+    assert.equal(chinese.context.t('Settings'), '设置');
 });
 
 test('unsupported preferences and browser languages fall back to English', () => {
@@ -123,18 +138,23 @@ test('placeholders preserve literal replacement syntax and never evaluate data',
     assert.equal(context.t('Group {0}'), 'Groupe {0}');
 });
 
-test('plurals follow each language: French one/other from 0, English one at 1', () => {
+test('plurals follow each language: French one/other from 0, English one at 1, Chinese a single form', () => {
     const fr = browser({saved: 'fr'}).context;
     const en = browser({saved: 'en'}).context;
+    const zh = browser({saved: 'zh-CN'}).context;
     assert.equal(fr.tn('{count} group', '{count} groups', 0), '0 groupe');
     assert.equal(fr.tn('{count} group', '{count} groups', 1), '1 groupe');
     assert.equal(fr.tn('{count} group', '{count} groups', 2), '2 groupes');
     assert.equal(en.tn('{count} group', '{count} groups', 0), '0 groups');
     assert.equal(en.tn('{count} group', '{count} groups', 1), '1 group');
+    const plural = catalogs['zh-CN'].messages['{count} groups'];
+    assert.equal(zh.tn('{count} group', '{count} groups', 1), plural.replace('{count}', '1'));
+    assert.equal(zh.tn('{count} group', '{count} groups', 2), plural.replace('{count}', '2'));
 });
 
 test('number formatting follows the selected interface language', () => {
     assert.equal(browser({saved: 'fr', languages: ['en-US']}).context.FerrousI18n.number(1234.5), (1234.5).toLocaleString('fr'));
+    assert.equal(browser({saved: 'zh-CN', languages: ['en-US']}).context.FerrousI18n.number(1234.5), (1234.5).toLocaleString('zh-CN'));
 });
 
 test('an English interface formats like the browser default, whatever English the browser lists', () => {
@@ -149,6 +169,8 @@ test('an English interface formats like the browser default, whatever English th
         [{languages: ['fr-CA', 'en']}, 'fr-CA'],
         [{saved: 'fr', languages: ['de-CH', 'fr-CH']}, 'fr-CH'],
         [{saved: 'fr', languages: ['pt-BR']}, 'fr'],
+        [{saved: 'zh-CN', languages: ['zh-SG', 'en']}, 'zh-SG'],
+        [{saved: 'zh-CN', languages: ['zh-TW', 'en']}, 'zh-CN'],
     ];
     for (const [options, expected] of cases) {
         assert.equal(browser(options).context.FerrousI18n.formatLocale(), expected, JSON.stringify(options));
