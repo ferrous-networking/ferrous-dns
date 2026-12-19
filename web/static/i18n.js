@@ -28,10 +28,11 @@
     // keeps static labels and re-rendered bindings in the same language.
     const current = detectLocale();
 
-    // Formatting keeps the browser's regional conventions within the chosen language,
-    // so an en-GB browser keeps its dates and a fr-CA browser its own conventions.
+    // An English interface formats with the browser default, as before localization:
+    // a pt-BR browser that lists en-US as a fallback keeps its 24-hour clock. Another
+    // language keeps the browser's region for it, so a fr-CA browser keeps its own dates.
     const regional = browserLanguages().find(l => l.toLowerCase().split('-')[0] === current);
-    const formatting = regional || (current === 'en' ? undefined : current);
+    const formatting = current === 'en' ? undefined : (regional || current);
 
     function locale() {
         return current;

@@ -178,10 +178,10 @@ interface still loads using the browser language, but cannot save a preference.
 
 The translation includes navigation, help text, forms, validation messages,
 authentication and MFA screens, charts, filtering tools, and backup controls.
-Plurals follow the selected language. Numbers and timestamps follow the selected
-language with the browser's regional conventions: an English interface in an
-en-GB browser keeps `08/11/2026, 14:30:00`, and a fr-CA browser keeps its own
-date format in French. DNS record types,
+Plurals follow the selected language. An English interface formats numbers and
+timestamps with the browser's defaults, as it always has; French keeps the
+browser's regional conventions for French, so a fr-CA browser keeps its own
+date format. DNS record types,
 protocols, API enum values, configured names, and user-entered data keep their
 original values. Raw technical diagnostics returned by the API and the generated
 OpenAPI reference remain in their original language.
