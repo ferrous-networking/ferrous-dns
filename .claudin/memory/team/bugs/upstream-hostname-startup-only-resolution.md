@@ -3,6 +3,7 @@ name: upstream-hostname-startup-only-resolution
 description: Upstream hostnames used to be looked up once, via the system resolver only (#250); PR #255 asks local_dns_server first and retries; PR #307 (f6a0ed54) re-looks resolved hostnames up at their TTL
 type: project
 paths: crates/infrastructure/src/dns/load_balancer/pool.rs, crates/infrastructure/src/dns/transport/resolver.rs, crates/cli/src/wiring/dns/pool.rs
+verified: 2026-12-18
 ---
 
 **Symptom (0.9.18 and earlier):** a `doq://`/`tls://`/`udp://`/`tcp://` upstream given by hostname

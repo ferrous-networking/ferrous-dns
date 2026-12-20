@@ -3,6 +3,7 @@ name: upstream-url-parser-js-mirror
 description: DnsProtocol::from_str and settings.js upstreamUrlError must change together (same rules, same messages); tightening the parser also needs a legacy.rs pass or old configs stop starting
 type: project
 paths: crates/domain/src/value_objects/dns_protocol.rs, web/static/settings.js, crates/domain/src/config/legacy.rs
+verified: 2026-12-18
 ---
 
 Two rules for anyone changing how upstream server URLs are parsed. They come from PR #255
@@ -21,8 +22,9 @@ Two rules for anyone changing how upstream server URLs are parsed. They come fro
    API used to save) therefore needs a load-time normalization in `legacy.rs`
    (`drop_hostless_upstreams`), following that module's policy.
 
-**Why:** there is no JS test harness in CI. Drift only shows up in a live front×backend comparison:
-the 2026-09-25 run over 43 inputs caught `999.1.1.1:53`.
+**Why:** CI's JS tests (`node --test web/tests/*.test.cjs`, since #419) load `settings.js` but do not
+cover `upstreamUrlError`, so drift only shows up in a live front×backend comparison: the 2026-09-25
+run over 43 inputs caught `999.1.1.1:53`.
 
 **How to apply:** after any parser change, rerun the parity check (Playwright
 `app().upstreamUrlError(x)` against `POST /ferrous/api/v1/config`), per [[runtime-verification-recipe]].
