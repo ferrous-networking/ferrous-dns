@@ -92,7 +92,8 @@ pub async fn close_pools(pools: &[SqlitePool]) {
         Ok(()) => info!("Database closed"),
         Err(_) => warn!(
             timeout_secs = CLOSE_TIMEOUT.as_secs(),
-            "Database still in use at shutdown; the next start will recover its WAL"
+            "Database still in use at shutdown; the next start will recover its WAL. Do not \
+             delete the -wal file: it holds committed changes"
         ),
     }
 }

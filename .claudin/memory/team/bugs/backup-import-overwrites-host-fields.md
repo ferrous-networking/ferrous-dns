@@ -5,6 +5,7 @@ type: project
 paths:
   - crates/application/src/use_cases/backup/import.rs
   - crates/application/src/use_cases/backup/snapshot.rs
+verified: 2026-12-18
 ---
 
 **Symptom (before #372):** The redundancy recipe suggests importing instance A's dashboard backup on instance B. Doing that replaced several of B's own settings: `bind_address`, the DNS and web ports, web TLS on/off with its cert and key paths, and `[auth.webauthn] rp_id`/`rp_origin`. If B bound a specific IP, kept its certificates elsewhere or had its own passkey origin, it failed to bind after the restart, or its passkeys stopped working.

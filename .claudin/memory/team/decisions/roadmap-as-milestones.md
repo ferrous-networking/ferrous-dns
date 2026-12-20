@@ -4,6 +4,7 @@ description: PR #340 (2026-10-26/27) replaced ROADMAP.md with GitHub milestones 
 type: project
 scope: roadmap
 impact: rejected
+verified: 2026-12-18
 ---
 
 **Decision:** on 2026-10-26 Viudes moved every open, still-sensible `ROADMAP.md` item into a GitHub issue under three milestones (`v0.10.0 — API v1`, `v1.0.0 — Production Ready`, `v1.1.0 — Next Features`; issues #314–#338, later #339). `ROADMAP.md` was deleted in PR #340 (`a0ca416b`). `docs/roadmap.md` stays as a page that links the milestones.
@@ -23,4 +24,4 @@ impact: rejected
 - New plans go in as issues on a milestone. Don't recreate `ROADMAP.md`. `scripts/check-docs-version.sh` no longer checks the roadmap (its old checks 2–3), and the release PR checklist no longer asks for a roadmap milestone.
 - Before filing or building one of the rejected items, answer the reason above first.
 
-**Evidence:** plan `.claudin/plans/fuzzy-watching-metcalfe.md`; the body of PR #340, "Not filed, and why".
+**Evidence:** the body of PR #340, "Not filed, and why"; locally, the plan's `planContent` in `.claudin/plans/fuzzy-watching-metcalfe.dossier.json` (the `.md` is gone).

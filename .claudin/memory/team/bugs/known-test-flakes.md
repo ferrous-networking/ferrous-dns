@@ -1,6 +1,6 @@
 ---
 name: known-test-flakes
-description: Rerun first — open: hour-boundary rollup, flush at :00, the free_port race, UDP→TCP port reuse; fixed ones (copy round trip at whole ms, #435) and the two rules
+description: Rerun first — open: flush at :00, the free_port race, UDP→TCP port reuse; plus the fixed ones and two rules
 type: project
 paths:
   - crates/infrastructure/tests/query_log_hour_rollup_job_test.rs
@@ -13,7 +13,7 @@ paths:
   - crates/cli/tests/server_process/mod.rs
   - crates/cli/tests/ipv4_only_kernel_live_test.rs
   - crates/cli/tests/startup_filtering_live_test.rs
-  - crates/infrastructure/src/repositories/query_log_repository/rollup.rs
+  - crates/infrastructure/src/persistence/sqlite/query_log_repository/rollup.rs
   - crates/infrastructure/src/dns/transport/udp_pool.rs
   - crates/api/tests/helpers/config_file.rs
   - crates/api/tests/config_update_api_tests.rs
@@ -26,7 +26,6 @@ paths:
 - Never make a temp name unique with the clock alone. Use a counter, or a per-test tag like `wal_checkpoint_job_tests.rs` (#406).
 
 **Open (unfiled as of 2026-11-12):**
-- **Hour-boundary rollup.** `query_log_hour_rollup_job_test.rs` `test_roll_up_waits_for_the_query_log_writer_instead_of_failing_busy` got `Ok(0)` instead of `Ok(1)`: at 18:00 UTC on 2026-10-28, in a local run that crossed 04:00 UTC on 2026-11-08, at 23:00 UTC on 2026-11-09 (#385's full run), and at 05:00 UTC on 2026-12-05 (a `feat/postgres-backend` run). The test inserts the row "an hour ago" from one `Utc::now()` read, and the job picks its hour from a later read. All three failures fell on an hour boundary; none reproduced on demand.
 - **Flush at second :00.** api-pihole `action_tests.rs` `flush_logs_clears_query_log_entries` left one `query_log_minute` row on #348's CI (2026-10-28 15:56:00 UTC). `prune_before` (`rollup.rs`) deletes `bucket < cutoff`, so a flush at :00 keeps the minute bucket that starts at the cutoff. Production has the same edge: a flush at :00 keeps that minute's rollup counts. Again on #421's Test job (2026-11-30, 09:37:00 UTC, a pip-only bump whose base run was green): `left: 1, right: 0` at `action_tests.rs:160`; `gh run rerun --failed` was green the same day.
 - **`free_port` race.** `server_process/mod.rs` `free_port` binds a TCP and a UDP socket to find a free port, then drops both before the spawned server binds it, so another process can take the port in between. Seen:
   - `healthcheck_test.rs`: once on each of the #354 and #355 branches (2026-11-01). `test_healthcheck_exits_1_while_the_dns_port_is_taken` failed in 3 of 8 local full runs on 11-05 (twice in a row on #371), and in 2 of 10 solo runs on `main` (`10a78b33`) on 11-13. `test_health_reports_ok_and_the_version_while_dns_listens` got `503 {"status":"unavailable"}` twice on 11-13, which fits the DNS port being taken.
@@ -35,7 +34,7 @@ paths:
   - `ipv4_only_kernel_live_test.rs` `test_auto_fallback_covers_dot_doq_and_doh_without_kernel_ipv6` (#434's Test job, 2026-12-10 UTC, a web-only PR): the `FALLBACK_LINE` assert at `:168` failed with an **empty** server log. `start_with` returns once the web port accepts, so something else answered that port before the binary had written a line. Green in a local full run on the same branch on 2026-12-09.
 - **UDP→TCP port reuse.** `local_forwarder_spoofing_test.rs` `truncated_answer_is_retried_over_tcp` got `AddrInUse` at `:114` on #433's Test (PostgreSQL 18) job (2026-12-10; the PR only touched the ARP reader, and the Linux stable and PostgreSQL 15 jobs of the same run passed). The fake upstream binds UDP `127.0.0.1:0` (`:58`), then binds TCP on the same port number; only the UDP side was reserved, so a parallel test's TCP socket can already hold it. Fix shape: bind the TCP listener on `:0` first and the UDP socket on its port, retrying on `AddrInUse`.
 
-**Repro:** none on demand for the open ones, since they depend on timing. For the two clock cases, run the tests with the clock just before a boundary (:59:59).
+**Repro:** none on demand for the open ones, since they depend on timing. For the flush at :00, run the test with the clock just before a minute boundary.
 
 **Fixed by #377 (`b2d1821d`, merged 2026-11-09):**
 - `conditional_forwarding_test.rs` `test_routed_reverse_zone_beats_the_local_dns_server_for_private_ptrs` got NxDomain on main's coverage job, at `95617f9b` (2026-10-28) and again at `b7904e7b` (2026-11-08).
@@ -60,4 +59,9 @@ paths:
 **Fixed in #435 (merged as `42c51346`, 2026-12-10):**
 - `database_copy_test.rs` `test_copy_sqlite_to_postgres_and_back_round_trips` failed on #435's Test (PostgreSQL 15) job: `last_synced_at` read `…44.166000+00:00` from SQLite, `…44.166+00:00` from PostgreSQL.
   - Cause: `to_micros` only cut fractions past six digits. SQLite keeps chrono's nine; PostgreSQL keeps microseconds and chrono prints them back with 0/3/6 digits, so a timestamp whose microseconds fall on a whole millisecond (~1 in 1000) mismatched. A test-helper bug; both stores return valid RFC 3339.
-  - Fix: every RFC 3339 timestamp in the compared text goes through `normalize` (parse, print at `SecondsFormat::Micros`). The seed now syncs at `.166000123` and `.000000456` so the edge runs every time (`c1593c2a` was red on it); a PostgreSQL read shifted by 1 µs still fails the test.
+  - Fix: every RFC 3339 timestamp in the compared text goes through `normalize` (parse, print with six fraction digits; jiff's `%.6f` since #443). The seed now syncs at `.166000123` and `.000000456` so the edge runs every time (`c1593c2a` was red on it); a PostgreSQL read shifted by 1 µs still fails the test.
+
+**Fixed in #443 (`335cecd6`, squash-merged 2026-12-16 as `b94db72a`):**
+- `query_log_hour_rollup_job_test.rs` `test_roll_up_waits_for_the_query_log_writer_instead_of_failing_busy` got `Ok(0)` instead of `Ok(1)`, always on an hour boundary: 18:00 UTC on 2026-10-28, 04:00 UTC on 11-08, 23:00 UTC on 11-09 (#385's full run) and 05:00 UTC on 12-05 (a `feat/postgres-backend` run).
+  - Cause (found by a1ien, 2026-12-15): the run fell inside `CLOSE_LAG_SECS` (60 s) after the hour the migration stamped as the empty coverage `[H, H)`. The row's hour was still open, so the job gave the empty range back and returned `Ok(0)`, which is right by its own rule. The test, not the job, depended on the clock. Production cannot hit it on a fresh database, since the job's first tick is 300 s after start.
+  - Fix: the test pins the coverage to `first_open_hour(now)` and logs its row in the hour before it (`:55-70`).

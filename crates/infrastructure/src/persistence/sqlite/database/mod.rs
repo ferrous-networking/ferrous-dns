@@ -1,13 +1,15 @@
 use ferrous_dns_domain::config::DatabaseConfig;
 use ferrous_dns_domain::DomainError;
-use sqlx::migrate::Migrator;
+use sqlx::migrate::{Migration, Migrator};
 use sqlx::sqlite::{
     SqliteAutoVacuum, SqliteConnectOptions, SqliteConnection, SqliteJournalMode, SqlitePool,
     SqlitePoolOptions, SqliteSynchronous,
 };
 use sqlx::{AssertSqlSafe, Connection};
+use std::collections::HashSet;
 use std::ffi::OsString;
 use std::fs::{self, File};
+use std::future::Future;
 use std::path::{Path, PathBuf};
 use std::str::FromStr;
 use std::time::{Duration, Instant};
@@ -126,34 +128,59 @@ fn wal_file_len(db_path: &Path) -> u64 {
     std::fs::metadata(wal).map_or(0, |m| m.len())
 }
 
-/// Copies the WAL a previous run left behind back into the database and truncates it.
-///
-/// A killed run never cleans up its WAL, and the first connection after it rebuilds the
-/// WAL index by reading the whole file. On slow storage a large WAL takes minutes; inside
-/// a pool that would race `acquire_timeout` and fail every start the same way, so this
-/// runs on a connection of its own, before any pool exists.
-async fn checkpoint_leftover_wal(options: &SqliteConnectOptions) -> Result<(), sqlx::Error> {
+/// How often a startup step that holds the ports closed says it is still running.
+const PROGRESS_INTERVAL: Duration = Duration::from_secs(15);
+
+/// Logged while a WAL is copied back: SQLite reports no progress, the ports stay
+/// closed, and a start that looks hung is when the `-wal` gets deleted.
+const STILL_COPYING_WAL: &str = "Still copying the WAL back into the database; do not delete \
+     the -wal file, it holds committed changes, and a stop now starts the copy over";
+
+/// Runs `step`, logging `still` with the time spent every [`PROGRESS_INTERVAL`] until it ends.
+async fn with_progress<T>(still: &'static str, step: impl Future<Output = T>) -> T {
+    let started = Instant::now();
+    let mut ticker = tokio::time::interval_at(
+        tokio::time::Instant::now() + PROGRESS_INTERVAL,
+        PROGRESS_INTERVAL,
+    );
+    let mut step = std::pin::pin!(step);
+    loop {
+        tokio::select! {
+            out = &mut step => return out,
+            _ = ticker.tick() => info!(elapsed_secs = started.elapsed().as_secs(), "{still}"),
+        }
+    }
+}
+
+/// Copies the WAL back into the database and truncates it, on a connection of its own;
+/// `copying` is logged first when there is a WAL to copy.
+async fn truncate_wal(
+    options: &SqliteConnectOptions,
+    copying: &'static str,
+) -> Result<(), sqlx::Error> {
     let wal_bytes = wal_file_len(options.get_filename());
     if wal_bytes > 0 {
-        info!(
-            wal_bytes,
-            "Checkpointing the WAL left by the previous run; a large one takes a while on slow storage"
-        );
+        info!(wal_bytes, "{copying}");
     }
 
     let started = Instant::now();
-    let mut conn = SqliteConnection::connect_with(options).await?;
     let (busy, log_frames, checkpointed_frames): (i64, i64, i64) =
-        sqlx::query_as("PRAGMA wal_checkpoint(TRUNCATE)")
-            .fetch_one(&mut conn)
-            .await?;
-    conn.close().await?;
+        with_progress(STILL_COPYING_WAL, async {
+            let mut conn = SqliteConnection::connect_with(options).await?;
+            let row = sqlx::query_as("PRAGMA wal_checkpoint(TRUNCATE)")
+                .fetch_one(&mut conn)
+                .await?;
+            conn.close().await?;
+            Ok::<_, sqlx::Error>(row)
+        })
+        .await?;
 
     if busy != 0 {
         warn!(
             log_frames,
             checkpointed_frames,
-            "Another connection kept the WAL busy; starting without truncating it"
+            "Another connection kept the WAL busy; starting without truncating it. Do not \
+             delete the -wal file: it holds committed changes"
         );
     } else if wal_bytes > 0 {
         // A successful TRUNCATE reports the emptied log, so its frame counts are zero.
@@ -163,6 +190,46 @@ async fn checkpoint_leftover_wal(options: &SqliteConnectOptions) -> Result<(), s
         );
     }
     Ok(())
+}
+
+/// Copies the WAL a previous run left behind back into the database and truncates it.
+///
+/// A killed run never cleans up its WAL, and the first connection after it rebuilds the
+/// WAL index by reading the whole file. On slow storage a large WAL takes minutes; inside
+/// a pool that would race `acquire_timeout` and fail every start the same way, so this
+/// runs on a connection of its own, before any pool exists.
+async fn checkpoint_leftover_wal(options: &SqliteConnectOptions) -> Result<(), sqlx::Error> {
+    truncate_wal(
+        options,
+        "Copying the WAL the previous run left back into the database; a large one takes \
+         minutes on slow storage. Do not delete the -wal file: it holds committed changes",
+    )
+    .await
+}
+
+/// The migrations this start applies, oldest first; `None` on a file that has none yet.
+async fn pending_migrations(
+    pool: &SqlitePool,
+) -> Result<Option<Vec<&'static Migration>>, sqlx::Error> {
+    let has_table: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM sqlite_master WHERE type = 'table' AND name = '_sqlx_migrations'",
+    )
+    .fetch_one(pool)
+    .await?;
+    if has_table == 0 {
+        return Ok(None);
+    }
+    let applied: HashSet<i64> = sqlx::query_scalar("SELECT version FROM _sqlx_migrations")
+        .fetch_all(pool)
+        .await?
+        .into_iter()
+        .collect();
+    Ok(Some(
+        MIGRATOR
+            .iter()
+            .filter(|m| !applied.contains(&m.version))
+            .collect(),
+    ))
 }
 
 /// Planner statistics for the `query_log` indexes, written when `sqlite_stat1` has none.
@@ -316,7 +383,8 @@ pub async fn create_write_pool(
     cfg: &DatabaseConfig,
 ) -> Result<SqlitePool, sqlx::Error> {
     let busy = Duration::from_secs(cfg.write_busy_timeout_secs);
-    checkpoint_leftover_wal(&base_options(database_url)?.busy_timeout(busy)).await?;
+    let options = base_options(database_url)?.busy_timeout(busy);
+    checkpoint_leftover_wal(&options).await?;
 
     let pool = build_pool(
         database_url,
@@ -329,7 +397,30 @@ pub async fn create_write_pool(
     .await?;
 
     let plaintext_keys = count_plaintext_api_keys(&pool).await?;
-    MIGRATOR.run(&pool).await?;
+    // A migration that rewrites the query log writes all of it into the WAL. It is copied
+    // back before the ports open, so a stop right after the start cannot leave it behind.
+    let migrating = match pending_migrations(&pool).await? {
+        None => {
+            info!("Creating the database schema");
+            true
+        }
+        Some(pending) if !pending.is_empty() => {
+            let names: Vec<&str> = pending.iter().map(|m| &*m.description).collect();
+            info!(
+                "Applying {} database migration(s): {}",
+                pending.len(),
+                names.join("; ")
+            );
+            true
+        }
+        Some(_) => false,
+    };
+    with_progress(
+        "Still applying database migrations; do not delete the -wal file, it holds \
+         committed changes, and a stop now starts them over",
+        MIGRATOR.run(&pool),
+    )
+    .await?;
     crate::persistence::sqlite::client_subnet_repository::canonicalize_stored_subnets(&pool)
         .await?;
     let hashed_sessions =
@@ -343,6 +434,14 @@ pub async fn create_write_pool(
     sqlx::query("PRAGMA optimize").execute(&mut *conn).await?;
     drop(conn);
     warn_about_unreclaimable_space(&pool).await?;
+    if migrating {
+        truncate_wal(
+            &options,
+            "Copying the WAL the migrations wrote back into the database. Do not delete the \
+             -wal file: it holds committed changes",
+        )
+        .await?;
+    }
 
     Ok(pool)
 }

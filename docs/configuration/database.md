@@ -164,6 +164,7 @@ A PASSIVE checkpoint copies frames back but leaves them in the WAL. Once the WAL
 The WAL is also bounded across restarts:
 
 - **At startup,** before opening its connection pools, the server copies back and truncates any WAL the previous run left. It uses a connection with no timeout, so a large WAL left by a killed process makes that start slower but never fails it. The log reports the WAL's size and how long the copy took.
+- **After migrations,** a start that applied any copies the WAL they wrote back and truncates it the same way, before the ports open. A migration that rewrites the query log, like the response-time indexes added in v1.0.2, therefore never leaves its pages for the checkpoint job or for the next start. Both copies log every 15 s that they are still running. Do not delete the `-wal` file while they do: see [Startup Takes Minutes Before the Ports Open](../troubleshooting.md#startup-takes-minutes).
 - **On `SIGTERM` or `SIGINT`,** for example from `docker stop`, the server closes the database. SQLite then copies the WAL back and deletes it.
 
 ---

@@ -3,9 +3,10 @@ name: vendored-openssl-blind-spot
 description: Resolved by #380 (2a351899, 2026-11-09) — the binary no longer links a vendored OpenSSL; before that, webauthn-rs 0.5 pulled in one that Trivy and cargo audit missed
 type: project
 paths: crates/infrastructure/Cargo.toml
+verified: 2026-12-18
 ---
 
-**Status:** resolved by #380 (`2a351899`, merged 2026-11-09). webauthn-rs 0.6 verifies signatures with RustCrypto instead of OpenSSL. The `openssl = { features = ["vendored"] }` line is gone from `crates/infrastructure/Cargo.toml`, the Docker builder no longer installs perl/make/pkgconfig/openssl packages, and `Cargo.lock` has no `openssl*` crate. RSA now comes from `rsa` 0.10.0-rc.19 (see the RUSTSEC-2023-0071 entry in `.cargo/audit.toml`). The history below is kept for context.
+**Status:** resolved by #380 (`2a351899`, merged 2026-11-09). webauthn-rs 0.6 verifies signatures with RustCrypto instead of OpenSSL. The `openssl = { features = ["vendored"] }` line is gone from `crates/infrastructure/Cargo.toml`, the Docker builder no longer installs perl/make/pkgconfig/openssl packages, and `Cargo.lock` has no `openssl*` crate. RSA now comes from `rsa` 0.10.0: #438 (`672eb602`, 2026-12-13) moved it off 0.10.0-rc.19 and dropped the RUSTSEC-2023-0071 ignore from `.cargo/audit.toml`. The history below is kept for context.
 
 `crates/infrastructure/Cargo.toml` declares `openssl = { version = "0.10",
 features = ["vendored"] }` purely so `webauthn-rs` cross-compiles to
