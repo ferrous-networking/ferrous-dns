@@ -2,6 +2,15 @@
 workspace = true
 all-features = true
 timeout = "300s"
+# Without it tarpaulin runs `cargo clean` first, and CI's cached dependencies are
+# built again.
+skip-clean = true
+# ptrace, the Linux default, stops the test process at every covered line: the
+# same run took over two hours.
+engine = "Llvm"
+# Every test waits for the processes it spawns, so their profiles are written
+# before it ends. The default sleeps 1 s after each of ~340 test binaries.
+post-test-delay = 0
 # The DoH address-reload regression runs its scenario in a child test process.
 follow-exec = true
 exclude-files = ["**/tests/**", "**/benches/**", "**/examples/**"]

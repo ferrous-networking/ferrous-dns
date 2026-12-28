@@ -1,6 +1,6 @@
 ---
 name: ci-success-abandoned-jobs
-description: CI Success failing on `"abandoned" != "success"` with Build jobs missing from the run means a GitHub Actions incident dropped them, not a code failure; `gh run rerun <id> --failed` recovers them in ~10 min without redoing the ~2 h coverage
+description: CI Success failing on `"abandoned" != "success"` with Build jobs missing from the run means a GitHub Actions incident dropped them, not a code failure; `gh run rerun <id> --failed` recovers them in ~10 min without a full rerun
 type: project
 ---
 
@@ -14,6 +14,6 @@ type: project
 
 **Fix:** `gh run rerun <id> --failed`. It created the abandoned Build jobs plus a new CI Success as attempt 2, and the run went green in about 9 minutes. Code Coverage was not executed again.
 
-**Why it matters:** Code Coverage (tarpaulin) takes about 2 hours, and CI Success waits for it. So this red check shows up about 2 hours after the push. A full rerun would wait those 2 hours again.
+**Why it matters:** CI Success waits for every job, so this red check shows up only when the longest one, Code Coverage, ends. That was about 2 hours after the push until #457 (2026-12-28) moved coverage to LLVM; since then it is about 20 to 30 minutes.
 
 **How to apply:** when CI Success fails, read its log before blaming the PR. `abandoned`, or a needed job missing from the run, means you rerun the failed jobs; you don't fix code.

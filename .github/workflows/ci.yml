@@ -9,16 +9,50 @@ on:
 env:
   CARGO_TERM_COLOR: always
   RUST_BACKTRACE: 1
-  TARPAULIN_VERSION: '0.37.4'
+  TARPAULIN_VERSION: '0.39.0'
   AUDIT_VERSION: '0.22.2'
   CARGO_FUZZ_VERSION: '0.13.2'
   # cargo-fuzz needs nightly. Pinned on purpose: this job gates merges, so a
   # compiler regression must not block unrelated PRs. Bump deliberately.
   FUZZ_NIGHTLY: 'nightly-2026-07-01'
 
+# Every rust-cache below saves on main only. A pull request reads main's cache;
+# saving its own copy would push main's out of the repository's 10 GB.
+
 jobs:
+  # A pull request that touches only the docs skips every Rust job, and CI Success
+  # expects them skipped. A push to main always runs everything.
+  changes:
+    name: Changed Paths
+    runs-on: ubuntu-latest
+    outputs:
+      code: ${{ steps.filter.outputs.code }}
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+        with:
+          # The pull request's merge commit and its first parent, the base branch.
+          fetch-depth: 2
+
+      # docs/api.md is code: api_reference_tests.rs checks the routes against it.
+      - name: Look for changes outside the docs
+        id: filter
+        run: |
+          code=true
+          if [ "${{ github.event_name }}" = "pull_request" ]; then
+            files=$(git diff --name-only --no-renames HEAD^1 HEAD)
+            echo "$files"
+            docs='^(docs/|\.claudin/|mkdocs\.yml$|requirements\.txt$|[^/]+\.md$)'
+            if ! grep -qvE "$docs" <<< "$files" && ! grep -qx 'docs/api\.md' <<< "$files"; then
+              code=false
+            fi
+          fi
+          echo "code=$code" | tee -a "$GITHUB_OUTPUT"
+
   quick-check:
     name: Quick Check (Format + Clippy)
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
     steps:
       - name: Checkout code
@@ -30,16 +64,10 @@ jobs:
           toolchain: stable
           components: rustfmt, clippy
 
-      - name: Cache cargo
-        uses: actions/cache@v6
+      - name: Cache cargo build
+        uses: Swatinem/rust-cache@v2
         with:
-          path: |
-            ~/.cargo/registry/index
-            ~/.cargo/registry/cache
-            ~/.cargo/git/db
-          key: ${{ runner.os }}-cargo-index-${{ hashFiles('**/Cargo.lock') }}
-          restore-keys: |
-            ${{ runner.os }}-cargo-index-
+          save-if: ${{ github.ref == 'refs/heads/main' }}
 
       - name: Check formatting
         run: cargo fmt --all -- --check
@@ -69,23 +97,9 @@ jobs:
         continue-on-error: true
 
       - name: Cache cargo build
-        uses: actions/cache@v6
+        uses: Swatinem/rust-cache@v2
         with:
-          path: target
-          key: ${{ runner.os }}-stable-cargo-target-${{ hashFiles('**/Cargo.lock') }}
-          restore-keys: |
-            ${{ runner.os }}-stable-cargo-target-
-
-      - name: Cache cargo registry
-        uses: actions/cache@v6
-        with:
-          path: |
-            ~/.cargo/registry/index
-            ~/.cargo/registry/cache
-            ~/.cargo/git/db
-          key: ${{ runner.os }}-cargo-registry-${{ hashFiles('**/Cargo.lock') }}
-          restore-keys: |
-            ${{ runner.os }}-cargo-registry-
+          save-if: ${{ github.ref == 'refs/heads/main' }}
 
       - name: Run unit & integration tests
         run: cargo test --all-features --workspace --verbose
@@ -146,24 +160,9 @@ jobs:
         continue-on-error: true
 
       - name: Cache cargo build
-        uses: actions/cache@v6
+        uses: Swatinem/rust-cache@v2
         with:
-          path: target
-          key: ${{ runner.os }}-stable-cargo-target-postgres-${{ hashFiles('**/Cargo.lock') }}
-          restore-keys: |
-            ${{ runner.os }}-stable-cargo-target-postgres-
-            ${{ runner.os }}-stable-cargo-target-
-
-      - name: Cache cargo registry
-        uses: actions/cache@v6
-        with:
-          path: |
-            ~/.cargo/registry/index
-            ~/.cargo/registry/cache
-            ~/.cargo/git/db
-          key: ${{ runner.os }}-cargo-registry-${{ hashFiles('**/Cargo.lock') }}
-          restore-keys: |
-            ${{ runner.os }}-cargo-registry-
+          save-if: ${{ github.ref == 'refs/heads/main' }}
 
       - name: Run the database tests on both backends
         run: cargo test --all-features -p ferrous-dns-infrastructure
@@ -208,18 +207,6 @@ jobs:
         # mold only speeds up linking: a failed download keeps the system linker.
         continue-on-error: true
 
-      - name: Cache cargo
-        uses: actions/cache@v6
-        with:
-          path: |
-            ~/.cargo/registry/index
-            ~/.cargo/registry/cache
-            ~/.cargo/git/db
-            target
-          key: ${{ runner.os }}-coverage-${{ hashFiles('**/Cargo.lock') }}
-          restore-keys: |
-            ${{ runner.os }}-coverage-
-
       - name: Cache tarpaulin binary
         id: cache-tarpaulin
         uses: actions/cache@v6
@@ -230,6 +217,13 @@ jobs:
       - name: Install tarpaulin
         if: steps.cache-tarpaulin.outputs.cache-hit != 'true'
         run: cargo install cargo-tarpaulin --version ${{ env.TARPAULIN_VERSION }}
+
+      - name: Cache cargo build
+        uses: Swatinem/rust-cache@v2
+        with:
+          # The step above caches the binary; rust-cache would delete it before that.
+          cache-bin: false
+          save-if: ${{ github.ref == 'refs/heads/main' }}
 
       - name: Generate coverage
         run: cargo tarpaulin --out xml
@@ -268,21 +262,15 @@ jobs:
           toolchain: stable
           targets: ${{ matrix.target }}
 
+      - name: Cache cargo build
+        uses: Swatinem/rust-cache@v2
+        with:
+          key: ${{ matrix.target }}
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+
       - name: Install cross-compilation tools
         if: matrix.cross
         run: cargo install cross --git https://github.com/cross-rs/cross
-
-      - name: Cache cargo
-        uses: actions/cache@v6
-        with:
-          path: |
-            ~/.cargo/registry/index
-            ~/.cargo/registry/cache
-            ~/.cargo/git/db
-            target
-          key: ${{ runner.os }}-${{ matrix.target }}-build-${{ hashFiles('**/Cargo.lock') }}
-          restore-keys: |
-            ${{ runner.os }}-${{ matrix.target }}-build-
 
       - name: Build release (cross)
         if: matrix.cross
@@ -425,16 +413,12 @@ jobs:
         run: cargo install cargo-fuzz --version ${{ env.CARGO_FUZZ_VERSION }} --locked
 
       - name: Cache fuzz build
-        uses: actions/cache@v6
+        uses: Swatinem/rust-cache@v2
         with:
-          path: |
-            ~/.cargo/registry/index
-            ~/.cargo/registry/cache
-            ~/.cargo/git/db
-            fuzz/target
-          key: ${{ runner.os }}-fuzz-build-${{ env.FUZZ_NIGHTLY }}-${{ hashFiles('**/Cargo.lock') }}
-          restore-keys: |
-            ${{ runner.os }}-fuzz-build-${{ env.FUZZ_NIGHTLY }}-
+          workspaces: fuzz
+          # The step above caches the binary; rust-cache would delete it before that.
+          cache-bin: false
+          save-if: ${{ github.ref == 'refs/heads/main' }}
 
       # The versioned seeds are always present; this only adds inputs the
       # nightly run discovered since.
@@ -497,6 +481,7 @@ jobs:
   ci-success:
     name: CI Success
     needs:
+      - changes
       - quick-check
       - test
       - test-postgres
@@ -510,13 +495,19 @@ jobs:
     steps:
       - name: Check all jobs
         run: |
-          if [ "${{ needs.quick-check.result }}" != "success" ] || \
-             [ "${{ needs.test.result }}" != "success" ] || \
-             [ "${{ needs.test-postgres.result }}" != "success" ] || \
-             [ "${{ needs.coverage.result }}" != "success" ] || \
-             [ "${{ needs.fuzz-short.result }}" != "success" ] || \
+          rust=success
+          if [ "${{ needs.changes.outputs.code }}" = "false" ]; then
+            echo "Only the docs changed: the Rust jobs are skipped."
+            rust=skipped
+          fi
+          if [ "${{ needs.changes.result }}" != "success" ] || \
+             [ "${{ needs.quick-check.result }}" != "$rust" ] || \
+             [ "${{ needs.test.result }}" != "$rust" ] || \
+             [ "${{ needs.test-postgres.result }}" != "$rust" ] || \
+             [ "${{ needs.coverage.result }}" != "$rust" ] || \
+             [ "${{ needs.fuzz-short.result }}" != "$rust" ] || \
              [ "${{ needs.docs-consistency.result }}" != "success" ] || \
-             [ "${{ needs.build.result }}" != "success" ]; then
+             [ "${{ needs.build.result }}" != "$rust" ]; then
             echo "❌ CI failed"
             exit 1
           fi

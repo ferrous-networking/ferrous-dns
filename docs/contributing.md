@@ -135,9 +135,13 @@ be swapped in without changing the calling code.
 | infrastructure | 70% |
 | global | 80% |
 
-Local runs and CI share `tarpaulin.toml`: all workspace features, child-process
-collection, and production-only coverage. Test/helper, benchmark, and example
-files are excluded from the metric, not from execution.
+Local runs and CI share `tarpaulin.toml`: the LLVM engine, all workspace
+features, child-process collection, and production-only coverage. Test/helper,
+benchmark, and example files are excluded from the metric, not from execution.
+
+A process writes its coverage when it exits, and SIGKILL skips that. A test that
+starts the server should hold it in the `Server` helper of
+`crates/cli/tests/server_process/`, which stops it with SIGTERM on a coverage run.
 
 Anything that parses bytes off the network is additionally fuzzed, and the fuzz
 job gates merges — see the fuzzing section of
