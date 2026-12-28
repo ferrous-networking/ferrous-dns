@@ -81,9 +81,9 @@ impl DgaGuard {
         let long = sld.len() > self.sld_max_length;
         let (consonants, vowels, digits, total) = char_ratios(sld);
         let alpha = consonants + vowels;
-        let consonant_ratio = (alpha > 0).then(|| consonants as f32 / alpha as f32);
+        let consonant_ratio = (alpha > 0).then_some(consonants as f32 / alpha as f32);
         let consonant_heavy = consonant_ratio.is_some_and(|r| r > self.consonant_ratio_threshold);
-        let digit_ratio = (total > 0).then(|| digits as f32 / total as f32);
+        let digit_ratio = (total > 0).then_some(digits as f32 / total as f32);
         let digit_heavy = digit_ratio.is_some_and(|r| r > self.digit_ratio_threshold);
 
         // Each sum adds the weights in the same order, so its rounding matches
