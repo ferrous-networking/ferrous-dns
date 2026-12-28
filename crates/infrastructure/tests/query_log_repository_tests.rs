@@ -1012,6 +1012,40 @@ backend_tests! {
             .all(|q| q.client_ip.to_string() == "10.0.0.1"));
     }
 
+    async fn test_client_filter_exact_ip_excludes_longer_addresses(db: TestDb) {
+        for (domain, client_ip) in [
+            ("a.com", "192.168.0.1"),
+            ("b.com", "192.168.0.11"),
+            ("c.com", "192.168.0.127"),
+            ("d.com", "192.168.0.2"),
+        ] {
+            insert(
+                &db,
+                Row {
+                    domain,
+                    client_ip,
+                    ..Row::default()
+                },
+            )
+            .await;
+        }
+
+        let filter = QueryLogFilter {
+            client: Some("192.168.0.1".to_string()),
+            ..Default::default()
+        };
+        let result = db
+            .stores()
+            .query_log
+            .get_recent_paged(100, PageAt::Offset(0), 24.0, &filter)
+            .await
+            .unwrap();
+
+        assert_eq!(result.records_filtered, 1);
+        assert_eq!(result.queries.len(), 1);
+        assert_eq!(result.queries[0].client_ip.to_string(), "192.168.0.1");
+    }
+
     async fn test_client_filter_partial_ip(db: TestDb) {
         for (domain, client_ip) in [
             ("a.com", "10.0.0.1"),

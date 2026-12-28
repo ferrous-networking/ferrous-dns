@@ -12,6 +12,7 @@ use ferrous_dns_domain::entities::query_log::{
 use ferrous_dns_domain::{BlockResponseMode, DomainError};
 use jiff::Timestamp;
 use std::borrow::Cow;
+use std::net::IpAddr;
 
 /// The SQL a backend spells its own way.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -131,10 +132,18 @@ pub fn build_filters(filter: &QueryLogFilter, dialect: SqlDialect) -> FilterSql<
         None => {}
     }
     if let Some(client) = filter.client.as_deref().filter(|c| !c.is_empty()) {
-        clauses.push_str(&format!(" AND (q.client_ip {like} ? ESCAPE '\\' OR c.hostname {like} ? ESCAPE '\\' OR q.doh_client_id {like} ? ESCAPE '\\' OR d.name {like} ? ESCAPE '\\')"));
-        let pattern = contains_pattern(client);
-        for _ in 0..4 {
-            binds.push(Bind::Text(Cow::Owned(pattern.clone())));
+        match client.parse::<IpAddr>() {
+            Ok(ip) => {
+                clauses.push_str(" AND q.client_ip = ?");
+                binds.push(Bind::Text(Cow::Owned(ip.to_string())));
+            }
+            Err(_) => {
+                clauses.push_str(&format!(" AND (q.client_ip {like} ? ESCAPE '\\' OR c.hostname {like} ? ESCAPE '\\' OR q.doh_client_id {like} ? ESCAPE '\\' OR d.name {like} ? ESCAPE '\\')"));
+                let pattern = contains_pattern(client);
+                for _ in 0..4 {
+                    binds.push(Bind::Text(Cow::Owned(pattern.clone())));
+                }
+            }
         }
     }
     if let Some(record_type) = filter.record_type {
