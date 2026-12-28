@@ -67,7 +67,7 @@ jobs:
       - name: Cache cargo build
         uses: Swatinem/rust-cache@v2
         with:
-          save-if: true
+          save-if: ${{ github.ref == 'refs/heads/main' }}
 
       - name: Check formatting
         run: cargo fmt --all -- --check
@@ -99,7 +99,7 @@ jobs:
       - name: Cache cargo build
         uses: Swatinem/rust-cache@v2
         with:
-          save-if: true
+          save-if: ${{ github.ref == 'refs/heads/main' }}
 
       - name: Run unit & integration tests
         run: cargo test --all-features --workspace --verbose
@@ -162,7 +162,7 @@ jobs:
       - name: Cache cargo build
         uses: Swatinem/rust-cache@v2
         with:
-          save-if: true
+          save-if: ${{ github.ref == 'refs/heads/main' }}
 
       - name: Run the database tests on both backends
         run: cargo test --all-features -p ferrous-dns-infrastructure
@@ -221,7 +221,7 @@ jobs:
       - name: Cache cargo build
         uses: Swatinem/rust-cache@v2
         with:
-          save-if: true
+          save-if: ${{ github.ref == 'refs/heads/main' }}
 
       - name: Generate coverage
         run: cargo tarpaulin --out xml
@@ -264,7 +264,7 @@ jobs:
         uses: Swatinem/rust-cache@v2
         with:
           key: ${{ matrix.target }}
-          save-if: true
+          save-if: ${{ github.ref == 'refs/heads/main' }}
 
       - name: Install cross-compilation tools
         if: matrix.cross
@@ -414,7 +414,7 @@ jobs:
         uses: Swatinem/rust-cache@v2
         with:
           workspaces: fuzz
-          save-if: true
+          save-if: ${{ github.ref == 'refs/heads/main' }}
 
       # The versioned seeds are always present; this only adds inputs the
       # nightly run discovered since.
