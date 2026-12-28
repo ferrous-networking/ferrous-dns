@@ -133,13 +133,13 @@ pub fn build_filters(filter: &QueryLogFilter, dialect: SqlDialect) -> FilterSql<
     }
     if let Some(client) = filter.client.as_deref().filter(|c| !c.is_empty()) {
         match client.parse::<IpAddr>() {
-            Ok(ip) => {
+            Ok(ip) if !client.ends_with("::") => {
                 clauses.push_str(" AND q.client_ip = ?");
                 binds.push(Bind::Text(Cow::Owned(ip.to_string())));
             }
-            Err(_) => {
+            _ => {
                 clauses.push_str(&format!(" AND (q.client_ip {like} ? ESCAPE '\\' OR c.hostname {like} ? ESCAPE '\\' OR q.doh_client_id {like} ? ESCAPE '\\' OR d.name {like} ? ESCAPE '\\')"));
-                let pattern = contains_pattern(client);
+                let pattern = contains_pattern(client.trim_matches('*'));
                 for _ in 0..4 {
                     binds.push(Bind::Text(Cow::Owned(pattern.clone())));
                 }

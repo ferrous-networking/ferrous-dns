@@ -1334,6 +1334,36 @@ async fn ftl_filters_narrow_the_log() {
 }
 
 #[tokio::test]
+async fn client_ip_wildcard_still_matches_by_substring() {
+    let pool = helpers::create_test_db().await;
+    for (domain, client_ip) in [
+        ("a.com", "192.168.0.1"),
+        ("b.com", "192.168.0.11"),
+        ("c.com", "192.168.0.127"),
+        ("d.com", "192.168.0.2"),
+    ] {
+        insert_row(
+            &pool,
+            Row {
+                domain,
+                client_ip: Some(client_ip),
+                ..Default::default()
+            },
+        )
+        .await;
+    }
+    let app = helpers::create_pihole_test_app(pool).await;
+
+    let (status, json) = get(&app, "/queries?client_ip=192.168.0.1*").await;
+
+    assert_eq!(status, StatusCode::OK);
+    let mut matched = domains(&json);
+    matched.sort_unstable();
+    assert_eq!(matched, ["a.com", "b.com", "c.com"]);
+    assert_eq!(json["recordsFiltered"], 3);
+}
+
+#[tokio::test]
 async fn from_drops_older_queries() {
     let pool = helpers::create_test_db().await;
     insert_row(
