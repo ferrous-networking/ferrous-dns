@@ -528,6 +528,15 @@ pub struct Server {
 
 impl Drop for Server {
     fn drop(&mut self) {
+        // An LLVM-instrumented server writes its coverage on the way out, which
+        // SIGKILL skips: a coverage run asks it to stop first.
+        if std::env::var_os("LLVM_PROFILE_FILE").is_some()
+            && matches!(self.child.try_wait(), Ok(None))
+        {
+            // SAFETY: plain kill(2) on a child this helper spawned and has not reaped.
+            unsafe { libc::kill(self.child.id() as libc::pid_t, libc::SIGTERM) };
+            wait_for_exit(&mut self.child, Duration::from_secs(10));
+        }
         let _ = self.child.kill();
         let _ = self.child.wait();
     }
