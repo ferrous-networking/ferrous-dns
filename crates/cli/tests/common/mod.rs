@@ -57,7 +57,12 @@ impl BlockFilterEnginePort for AllowAllFilter {
     fn resolve_group(&self, _ip: IpAddr) -> i64 {
         0
     }
-    fn check(&self, _domain: &str, _group_id: i64) -> FilterDecision {
+    fn check(
+        &self,
+        _domain: &str,
+        _record_type: Option<ferrous_dns_domain::RecordType>,
+        _group_id: i64,
+    ) -> FilterDecision {
         FilterDecision::Allow
     }
     fn explain(&self, _domain: &str, _group_id: i64) -> ferrous_dns_domain::FilterExplanation {
@@ -95,7 +100,12 @@ impl BlockFilterEnginePort for BlockOneFilter {
     fn resolve_group(&self, _ip: IpAddr) -> i64 {
         0
     }
-    fn check(&self, domain: &str, _group_id: i64) -> FilterDecision {
+    fn check(
+        &self,
+        domain: &str,
+        _record_type: Option<ferrous_dns_domain::RecordType>,
+        _group_id: i64,
+    ) -> FilterDecision {
         if domain == self.0 {
             FilterDecision::Block(BlockSource::Blocklist)
         } else {

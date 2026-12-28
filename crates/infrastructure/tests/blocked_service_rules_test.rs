@@ -182,19 +182,19 @@ backend_tests! {
     async fn test_a_blocked_service_covers_the_subdomains_of_its_rules(db: TestDb) {
         let engine = engine_blocking(&db, &["youtube"]).await;
 
-        assert_eq!(engine.check("youtube.com", KIDS), BLOCKED);
+        assert_eq!(engine.check("youtube.com", None, KIDS), BLOCKED);
         assert_eq!(
-            engine.check("www.youtube.com", KIDS),
+            engine.check("www.youtube.com", None, KIDS),
             BLOCKED,
             "||youtube.com^ covers www"
         );
         assert_eq!(
-            engine.check("i.ytimg.com", KIDS),
+            engine.check("i.ytimg.com", None, KIDS),
             BLOCKED,
             "||ytimg.com^ covers i."
         );
         assert_eq!(
-            engine.check("www.youtube.com", DEFAULT_GROUP_ID),
+            engine.check("www.youtube.com", None, DEFAULT_GROUP_ID),
             FilterDecision::Allow,
             "the service is blocked for Kids only"
         );
@@ -203,16 +203,16 @@ backend_tests! {
     async fn test_a_dnsrewrite_nxdomain_rule_blocks_its_name(db: TestDb) {
         let engine = engine_blocking(&db, &["icloud_private_relay"]).await;
 
-        assert_eq!(engine.check("mask.icloud.com", KIDS), BLOCKED);
-        assert_eq!(engine.check("mask-h2.icloud.com", KIDS), BLOCKED);
+        assert_eq!(engine.check("mask.icloud.com", None, KIDS), BLOCKED);
+        assert_eq!(engine.check("mask-h2.icloud.com", None, KIDS), BLOCKED);
     }
 
     async fn test_a_single_pipe_rule_blocks_its_exact_name(db: TestDb) {
         let engine = engine_blocking(&db, &["steam"]).await;
 
-        assert_eq!(engine.check("steamcdn-a.akamaihd.net", KIDS), BLOCKED);
+        assert_eq!(engine.check("steamcdn-a.akamaihd.net", None, KIDS), BLOCKED);
         assert_eq!(
-            engine.check("sub.steamcdn-a.akamaihd.net", KIDS),
+            engine.check("sub.steamcdn-a.akamaihd.net", None, KIDS),
             FilterDecision::Allow,
             "|x^ names one host, not its subdomains"
         );
@@ -221,8 +221,8 @@ backend_tests! {
     async fn test_a_shared_cdn_apex_stays_exact(db: TestDb) {
         let engine = engine_blocking(&db, &["amazon", "cloudflare"]).await;
 
-        assert_eq!(engine.check("amazon.com", KIDS), BLOCKED);
-        assert_eq!(engine.check("www.amazon.com", KIDS), BLOCKED);
+        assert_eq!(engine.check("amazon.com", None, KIDS), BLOCKED);
+        assert_eq!(engine.check("www.amazon.com", None, KIDS), BLOCKED);
         // Platforms whose subdomains are their customers' sites and mail
         // (Elastic Beanstalk, Amplify, Global Accelerator, AWS China, SES DKIM).
         for apex in [
@@ -243,10 +243,10 @@ backend_tests! {
             "cloudfront-cn.net",
             "cloudfront-test.cn",
         ] {
-            assert_eq!(engine.check(apex, KIDS), BLOCKED, "{apex}");
+            assert_eq!(engine.check(apex, None, KIDS), BLOCKED, "{apex}");
             let third_party = format!("site.{apex}");
             assert_eq!(
-                engine.check(&third_party, KIDS),
+                engine.check(&third_party, None, KIDS),
                 FilterDecision::Allow,
                 "{third_party} is any site behind the CDN, and CNAME cloaking checks it"
             );
@@ -261,8 +261,8 @@ backend_tests! {
 
         assert_eq!(rewritten, 1);
         let engine = engine_over(&db).await;
-        assert_eq!(engine.check("www.youtube.com", KIDS), BLOCKED);
-        assert_eq!(engine.check("youtubekids.com", KIDS), BLOCKED);
+        assert_eq!(engine.check("www.youtube.com", None, KIDS), BLOCKED);
+        assert_eq!(engine.check("youtubekids.com", None, KIDS), BLOCKED);
         assert_eq!(
             sync_over(&db, catalog()).execute().await.expect("sync"),
             0,
@@ -441,7 +441,7 @@ backend_tests! {
         .execute(&created.service_id, KIDS)
         .await
         .expect("block");
-        assert_eq!(engine.check("old.example.test", KIDS), BLOCKED);
+        assert_eq!(engine.check("old.example.test", None, KIDS), BLOCKED);
 
         UpdateCustomServiceUseCase::new(
             stores.custom_service,
@@ -459,9 +459,9 @@ backend_tests! {
         .await
         .expect("edit");
 
-        assert_eq!(engine.check("new.example.test", KIDS), BLOCKED);
+        assert_eq!(engine.check("new.example.test", None, KIDS), BLOCKED);
         assert_eq!(
-            engine.check("old.example.test", KIDS),
+            engine.check("old.example.test", None, KIDS),
             FilterDecision::Allow
         );
     }
@@ -476,16 +476,16 @@ backend_tests! {
             "abc123.dns.nextdns.io",
             "abc123.d.adguard-dns.com",
         ] {
-            assert_eq!(engine.check(name, KIDS), BLOCKED, "{name}");
+            assert_eq!(engine.check(name, None, KIDS), BLOCKED, "{name}");
             assert_eq!(
-                engine.check(name, DEFAULT_GROUP_ID),
+                engine.check(name, None, DEFAULT_GROUP_ID),
                 FilterDecision::Allow,
                 "{name} for another group"
             );
         }
         for site in ["quad9.net", "www.google.com", "my.nextdns.io"] {
             assert_eq!(
-                engine.check(site, KIDS),
+                engine.check(site, None, KIDS),
                 FilterDecision::Allow,
                 "{site} is the provider's site, not its resolver"
             );
@@ -511,8 +511,8 @@ backend_tests! {
         .execute("public_dns_resolvers", DEFAULT_GROUP_ID)
         .await
         .expect("block for the default group");
-        assert_eq!(engine.check("dns.google", DEFAULT_GROUP_ID), BLOCKED);
-        assert_eq!(engine.check("dns.google", KIDS), BLOCKED);
+        assert_eq!(engine.check("dns.google", None, DEFAULT_GROUP_ID), BLOCKED);
+        assert_eq!(engine.check("dns.google", None, KIDS), BLOCKED);
 
         let resolver =
             UpstreamHostResolver::new(Some(spawn_router().await), HardeningOpts::default());

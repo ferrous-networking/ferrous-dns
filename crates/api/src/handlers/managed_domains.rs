@@ -12,10 +12,10 @@ use utoipa_axum::{router::OpenApiRouter, routes};
 
 use crate::{
     dto::{
-        managed_domain::parse_action, BulkCreateManagedDomainsRequest,
-        BulkCreateManagedDomainsResponse, BulkEntryResponse, CreateManagedDomainRequest,
-        ManagedDomainQuery, ManagedDomainResponse, PaginatedManagedDomains,
-        UpdateManagedDomainRequest,
+        managed_domain::{parse_action, parse_block_mode, parse_record_type},
+        BulkCreateManagedDomainsRequest, BulkCreateManagedDomainsResponse, BulkEntryResponse,
+        CreateManagedDomainRequest, ManagedDomainQuery, ManagedDomainResponse,
+        PaginatedManagedDomains, UpdateManagedDomainRequest,
     },
     errors::ApiError,
     state::AppState,
@@ -127,6 +127,16 @@ async fn create_managed_domain(
     Json(req): Json<CreateManagedDomainRequest>,
 ) -> Result<(StatusCode, Json<ManagedDomainResponse>), ApiError> {
     let action = parse_action(&req.action)?;
+    let record_type = req
+        .record_type
+        .as_deref()
+        .map(parse_record_type)
+        .transpose()?;
+    let block_mode = req
+        .block_mode
+        .as_deref()
+        .map(parse_block_mode)
+        .transpose()?;
 
     let domain = state
         .blocking
@@ -139,6 +149,8 @@ async fn create_managed_domain(
             comment: req.comment,
             enabled: req.enabled.unwrap_or(true),
             expires_in: req.expires_in_secs.map(Duration::from_secs),
+            record_type,
+            block_mode,
         })
         .await?;
 
@@ -155,7 +167,7 @@ async fn create_managed_domain(
     request_body = BulkCreateManagedDomainsRequest,
     responses(
         (status = 200, description = "One result per domain, in request order", body = BulkCreateManagedDomainsResponse),
-        (status = 400, description = "Invalid action or comment, or no domains or more than 10000"),
+        (status = 400, description = "Invalid action, name, comment, record type, block mode, or no domains or more than 10000"),
         (status = 404, description = "Group not found"),
     ),
     security(("session_cookie" = []), ("api_key" = [])),
@@ -165,6 +177,16 @@ async fn bulk_create_managed_domains(
     Json(req): Json<BulkCreateManagedDomainsRequest>,
 ) -> Result<Json<BulkCreateManagedDomainsResponse>, ApiError> {
     let action = parse_action(&req.action)?;
+    let record_type = req
+        .record_type
+        .as_deref()
+        .map(parse_record_type)
+        .transpose()?;
+    let block_mode = req
+        .block_mode
+        .as_deref()
+        .map(parse_block_mode)
+        .transpose()?;
     if req.domains.is_empty() || req.domains.len() > MAX_BULK_MANAGED_DOMAINS {
         return Err(ApiError(DomainError::InvalidInput(format!(
             "domains must list 1 to {MAX_BULK_MANAGED_DOMAINS} entries"
@@ -180,6 +202,9 @@ async fn bulk_create_managed_domains(
             group_id: req.group_id.unwrap_or(1),
             comment: req.comment,
             enabled: req.enabled.unwrap_or(true),
+            name: req.name,
+            record_type,
+            block_mode,
         })
         .await?;
 
@@ -209,6 +234,16 @@ async fn update_managed_domain(
     Json(req): Json<UpdateManagedDomainRequest>,
 ) -> Result<Json<ManagedDomainResponse>, ApiError> {
     let action = req.action.as_deref().map(parse_action).transpose()?;
+    let record_type = req
+        .record_type
+        .as_ref()
+        .map(|inner| inner.as_deref().map(parse_record_type).transpose())
+        .transpose()?;
+    let block_mode = req
+        .block_mode
+        .as_ref()
+        .map(|inner| inner.as_deref().map(parse_block_mode).transpose())
+        .transpose()?;
 
     let domain = state
         .blocking
@@ -222,6 +257,8 @@ async fn update_managed_domain(
                 group_id: req.group_id,
                 comment: req.comment,
                 enabled: req.enabled,
+                record_type,
+                block_mode,
             },
         )
         .await?;

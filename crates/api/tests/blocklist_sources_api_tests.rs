@@ -30,7 +30,12 @@ impl BlockFilterEnginePort for BlockingReloadEngine {
     fn resolve_group(&self, _ip: std::net::IpAddr) -> i64 {
         1
     }
-    fn check(&self, _domain: &str, _group_id: i64) -> FilterDecision {
+    fn check(
+        &self,
+        _domain: &str,
+        _record_type: Option<ferrous_dns_domain::RecordType>,
+        _group_id: i64,
+    ) -> FilterDecision {
         FilterDecision::Allow
     }
     async fn reload(&self) -> Result<(), ferrous_dns_domain::DomainError> {

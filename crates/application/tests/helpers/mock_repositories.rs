@@ -1311,16 +1311,37 @@ impl ManagedDomainRepository for MockManagedDomainRepository {
             comment,
             enabled,
             expires_in,
+            record_type,
+            block_mode,
         } = new;
         let mut domains = self.domains.write().await;
 
-        if domains
-            .iter()
-            .any(|d| d.name.as_ref() == name.as_str() && d.group_id == group_id)
+        // The schema's two uniqueness keys: one rule per name and domain, and
+        // one typed rule per domain, group and record type. The domain key is
+        // partial and treats NULLs as distinct, as the real index does: an
+        // untyped rule never clashes with another, temporary rules and
+        // blocked services' rules sit outside it.
+        if domains.iter().any(|d| {
+            d.name.as_ref() == name.as_str()
+                && d.group_id == group_id
+                && d.domain.as_ref() == domain.as_str()
+        }) {
+            return Err(DomainError::AlreadyExists(format!(
+                "Managed domain '{name}' for '{domain}' already exists"
+            )));
+        }
+        if record_type.is_some()
+            && expires_in.is_none()
+            && domains.iter().any(|d| {
+                d.group_id == group_id
+                    && d.domain.as_ref() == domain.as_str()
+                    && d.record_type == record_type
+                    && d.expires_at.is_none()
+                    && d.service_id.is_none()
+            })
         {
             return Err(DomainError::AlreadyExists(format!(
-                "Managed domain '{}' already exists",
-                name
+                "A rule for '{domain}' already exists in the group"
             )));
         }
 
@@ -1347,6 +1368,8 @@ impl ManagedDomainRepository for MockManagedDomainRepository {
                     .strftime("%Y-%m-%d %H:%M:%S")
                     .to_string()
             }),
+            record_type,
+            block_mode,
         };
 
         domains.push(managed.clone());
@@ -1370,6 +1393,7 @@ impl ManagedDomainRepository for MockManagedDomainRepository {
                     && d.domain.eq_ignore_ascii_case(&rule.domain)
                     && d.action == rule.action
                     && d.enabled == rule.enabled
+                    && d.record_type == rule.record_type
             });
             if present {
                 outcomes.push(CreateManyOutcome::AlreadyPresent);
@@ -1469,6 +1493,12 @@ impl ManagedDomainRepository for MockManagedDomainRepository {
         if let Some(e) = update.enabled {
             managed.enabled = e;
         }
+        if let Some(rt) = update.record_type {
+            managed.record_type = rt;
+        }
+        if let Some(m) = update.block_mode {
+            managed.block_mode = m;
+        }
 
         Ok(managed.clone())
     }
@@ -1515,6 +1545,8 @@ impl ManagedDomainRepository for MockManagedDomainRepository {
                 created_at: Some("2026-01-01 00:00:00".to_string()),
                 updated_at: Some("2026-01-01 00:00:00".to_string()),
                 expires_at: None,
+                record_type: None,
+                block_mode: None,
             });
             count += 1;
         }
@@ -1546,6 +1578,10 @@ pub struct MockBlockFilterEngine {
     cname_blocked_domains: Arc<std::sync::RwLock<HashSet<String>>>,
     explicitly_allowed_domains: Arc<std::sync::RwLock<HashSet<String>>>,
     group_allowed_domains: Arc<std::sync::RwLock<HashSet<(String, i64)>>>,
+    /// `(domain, record-type code)` → the mode a scoped deny answers with,
+    /// as a record-type-scoped managed domain does.
+    typed_blocked:
+        Arc<std::sync::RwLock<HashMap<(String, u16), ferrous_dns_domain::RecordTypeBlockMode>>>,
     client_group: Arc<std::sync::RwLock<i64>>,
     doh_id_groups: Arc<std::sync::RwLock<HashMap<String, i64>>>,
 }
@@ -1560,9 +1596,24 @@ impl MockBlockFilterEngine {
             cname_blocked_domains: Arc::new(std::sync::RwLock::new(HashSet::new())),
             explicitly_allowed_domains: Arc::new(std::sync::RwLock::new(HashSet::new())),
             group_allowed_domains: Arc::new(std::sync::RwLock::new(HashSet::new())),
+            typed_blocked: Arc::new(std::sync::RwLock::new(HashMap::new())),
             client_group: Arc::new(std::sync::RwLock::new(1)),
             doh_id_groups: Arc::new(std::sync::RwLock::new(HashMap::new())),
         }
+    }
+
+    /// Blocks `domain` for queries of `record_type` only, answering with
+    /// `mode` — a record-type-scoped managed deny.
+    pub fn block_record_type(
+        &self,
+        domain: &str,
+        record_type: ferrous_dns_domain::RecordType,
+        mode: ferrous_dns_domain::RecordTypeBlockMode,
+    ) {
+        self.typed_blocked
+            .write()
+            .unwrap()
+            .insert((domain.to_string(), record_type.to_u16()), mode);
     }
 
     /// The group every client resolves to (1, the default group, unless set).
@@ -1645,7 +1696,24 @@ impl BlockFilterEnginePort for MockBlockFilterEngine {
         self.doh_id_groups.read().unwrap().contains_key(client_id)
     }
 
-    fn check(&self, domain: &str, group_id: i64) -> FilterDecision {
+    fn check(
+        &self,
+        domain: &str,
+        record_type: Option<ferrous_dns_domain::RecordType>,
+        group_id: i64,
+    ) -> FilterDecision {
+        // A typed rule outranks every type-agnostic one, as in the engine.
+        if let Some(record_type) = record_type {
+            if let Some(mode) = self
+                .typed_blocked
+                .read()
+                .unwrap()
+                .get(&(domain.to_string(), record_type.to_u16()))
+                .copied()
+            {
+                return FilterDecision::BlockRecordType(mode);
+            }
+        }
         if self
             .explicitly_allowed_domains
             .read()

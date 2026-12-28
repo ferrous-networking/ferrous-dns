@@ -299,6 +299,12 @@ async fn create_exact_entries(
             group_id,
             comment,
             enabled,
+            // The Pi-hole API names each rule after its domain.
+            name: None,
+            // The Pi-hole API has no record-type scope; its rules stay
+            // type-agnostic.
+            record_type: None,
+            block_mode: None,
         })
         .await;
     let results = match written {

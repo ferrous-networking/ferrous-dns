@@ -10,7 +10,7 @@ use ferrous_dns_application::ports::{
     NewManagedDomain,
 };
 use ferrous_dns_domain::config::DatabaseConfig;
-use ferrous_dns_domain::{DomainAction, DomainError, ManagedDomain};
+use ferrous_dns_domain::{DomainAction, DomainError, ManagedDomain, RecordType};
 use ferrous_dns_infrastructure::persistence::sqlite::database::{
     create_query_log_pool, create_write_pool,
 };
@@ -28,6 +28,8 @@ fn new_domain(name: &str, domain: &str, action: DomainAction) -> NewManagedDomai
         comment: None,
         enabled: true,
         expires_in: None,
+        record_type: None,
+        block_mode: None,
     }
 }
 
@@ -160,15 +162,21 @@ backend_tests! {
 
     async fn test_delete_expired_removes_only_rules_past_their_expiry(db: TestDb) {
         let repo = db.stores().managed_domain;
-        let permanent = create(repo.as_ref(), "Permanent", DomainAction::Allow, true).await;
+        let permanent = repo
+            .create(new_domain("Permanent", "permanent.example.com", DomainAction::Allow))
+            .await
+            .unwrap();
         let future = repo
             .create(NewManagedDomain {
                 expires_in: Some(Duration::from_secs(3600)),
-                ..new_domain("Future", "ads.example.com", DomainAction::Allow)
+                ..new_domain("Future", "future.example.com", DomainAction::Allow)
             })
             .await
             .unwrap();
-        let past = create(repo.as_ref(), "Past", DomainAction::Allow, true).await;
+        let past = repo
+            .create(new_domain("Past", "past.example.com", DomainAction::Allow))
+            .await
+            .unwrap();
         db.exec(
             "UPDATE managed_domains SET expires_at = '2000-01-01 00:00:00' WHERE id = ?",
             args![past.id],
@@ -206,10 +214,21 @@ backend_tests! {
         let repo = db.stores().managed_domain;
         create(repo.as_ref(), "Duplicate", DomainAction::Deny, true).await;
 
-        let result = repo
+        // The same name on a different domain is a second domain of one rule.
+        let second = repo
             .create(new_domain(
                 "Duplicate",
                 "tracker.example.com",
+                DomainAction::Deny,
+            ))
+            .await;
+        assert!(second.is_ok(), "got {second:?}");
+
+        // The same name on the same domain is one rule written twice.
+        let result = repo
+            .create(new_domain(
+                "Duplicate",
+                "ads.example.com",
                 DomainAction::Deny,
             ))
             .await;
@@ -244,9 +263,15 @@ backend_tests! {
 
     async fn test_get_all_ordered_by_name(db: TestDb) {
         let repo = db.stores().managed_domain;
-        create(repo.as_ref(), "Zebra Domain", DomainAction::Deny, true).await;
-        create(repo.as_ref(), "Alpha Domain", DomainAction::Allow, true).await;
-        create(repo.as_ref(), "Middle Domain", DomainAction::Deny, false).await;
+        repo.create(new_domain("Zebra Domain", "zebra.example.com", DomainAction::Deny))
+            .await
+            .unwrap();
+        repo.create(new_domain("Alpha Domain", "alpha.example.com", DomainAction::Allow))
+            .await
+            .unwrap();
+        repo.create(new_domain("Middle Domain", "middle.example.com", DomainAction::Deny))
+            .await
+            .unwrap();
 
         let names: Vec<String> = repo
             .get_all()
@@ -261,8 +286,14 @@ backend_tests! {
 
     async fn test_get_all_paged_reports_total(db: TestDb) {
         let repo = db.stores().managed_domain;
-        for name in ["a", "b", "c"] {
-            create(repo.as_ref(), name, DomainAction::Deny, true).await;
+        for (name, domain) in [
+            ("a", "a.example.com"),
+            ("b", "b.example.com"),
+            ("c", "c.example.com"),
+        ] {
+            repo.create(new_domain(name, domain, DomainAction::Deny))
+                .await
+                .unwrap();
         }
 
         let (page, total) = repo.get_all_paged(2, 1, None).await.unwrap();
@@ -536,7 +567,7 @@ backend_tests! {
         );
     }
 
-    async fn test_create_many_does_not_count_a_temporary_or_differently_enabled_rule(db: TestDb) {
+    async fn test_create_many_does_not_count_a_temporary_rule(db: TestDb) {
         let repo = db.stores().managed_domain;
         repo.create(NewManagedDomain {
             expires_in: Some(Duration::from_secs(3600)),
@@ -544,23 +575,45 @@ backend_tests! {
         })
         .await
         .unwrap();
-        repo.create(NewManagedDomain {
-            enabled: false,
-            ..new_domain("Off", "b.com", DomainAction::Allow)
-        })
-        .await
-        .unwrap();
 
         let outcomes = repo
-            .create_many(vec![
-                bulk_named_after("a.com", DomainAction::Allow),
-                bulk_named_after("b.com", DomainAction::Allow),
-            ])
+            .create_many(vec![bulk_named_after("a.com", DomainAction::Allow)])
             .await
             .unwrap();
 
         assert!(created(&outcomes[0]).expires_at.is_none());
-        assert!(created(&outcomes[1]).enabled);
+    }
+
+    async fn test_create_many_reports_name_taken_when_a_typed_rule_holds_the_slot(
+        db: TestDb,
+    ) {
+        let repo = db.stores().managed_domain;
+        repo.create(NewManagedDomain {
+            record_type: Some(RecordType::AAAA),
+            ..new_domain("Off", "b.com", DomainAction::Deny)
+        })
+        .await
+        .unwrap();
+
+        // A typed rule is unique per domain and type: the bulk allow clashes on
+        // the name key and, through its fallback, on the AAAA slot.
+        let outcomes = repo
+            .create_many(vec![BulkManagedDomain {
+                rule: NewManagedDomain {
+                    record_type: Some(RecordType::AAAA),
+                    ..new_domain("b.com", "b.com", DomainAction::Allow)
+                },
+                fallback_name: Some("b.com (allow)".to_string()),
+            }])
+            .await
+            .unwrap();
+
+        match &outcomes[0] {
+            CreateManyOutcome::NameTaken(names) => {
+                assert_eq!(names, &["b.com", "b.com (allow)"]);
+            }
+            other => panic!("expected a clash, got {other:?}"),
+        }
     }
 
     async fn test_create_many_treats_a_repeat_in_the_batch_as_already_present(db: TestDb) {
@@ -615,10 +668,16 @@ backend_tests! {
 
     async fn test_create_many_uses_the_fallback_name_when_the_name_is_taken(db: TestDb) {
         let repo = db.stores().managed_domain;
-        repo.create_many(vec![bulk_named_after("both.com", DomainAction::Deny)])
-            .await
-            .unwrap();
+        // A typed rule holds the name both.com and the AAAA slot of its domain.
+        repo.create(NewManagedDomain {
+            record_type: Some(RecordType::AAAA),
+            ..new_domain("both.com", "both.com", DomainAction::Deny)
+        })
+        .await
+        .unwrap();
 
+        // The type-agnostic bulk rule clashes on the name, so it takes its
+        // fallback name, whose domain-and-type slot is still free.
         let outcomes = repo
             .create_many(vec![bulk_named_after("both.com", DomainAction::Allow)])
             .await
@@ -627,26 +686,33 @@ backend_tests! {
         let rule = created(&outcomes[0]);
         assert_eq!(rule.name.as_ref(), "both.com (allow)");
         assert_eq!(rule.domain.as_ref(), "both.com");
+        assert!(rule.record_type.is_none());
         assert_eq!(repo.get_all().await.unwrap().len(), 2);
     }
 
     async fn test_create_many_reports_name_taken_when_both_names_are_taken(db: TestDb) {
         let repo = db.stores().managed_domain;
-        repo.create(new_domain("both.com", "other.com", DomainAction::Deny))
-            .await
-            .unwrap();
-        repo.create(new_domain(
-            "both.com (allow)",
-            "else.com",
-            DomainAction::Deny,
-        ))
+        // A typed rule holds the domain under the name the entries would take.
+        repo.create(NewManagedDomain {
+            record_type: Some(RecordType::AAAA),
+            ..new_domain("both.com", "both.com", DomainAction::Deny)
+        })
         .await
         .unwrap();
 
         let outcomes = repo
             .create_many(vec![
-                bulk_named_after("both.com", DomainAction::Allow),
-                bulk(new_domain("both.com", "both.com", DomainAction::Allow)),
+                BulkManagedDomain {
+                    rule: NewManagedDomain {
+                        record_type: Some(RecordType::AAAA),
+                        ..new_domain("both.com", "both.com", DomainAction::Allow)
+                    },
+                    fallback_name: Some("both.com (allow)".to_string()),
+                },
+                bulk(NewManagedDomain {
+                    record_type: Some(RecordType::AAAA),
+                    ..new_domain("both.com", "both.com", DomainAction::Allow)
+                }),
             ])
             .await
             .unwrap();
@@ -658,7 +724,7 @@ backend_tests! {
             }
             other => panic!("expected two name clashes, got {other:?}"),
         }
-        assert_eq!(repo.get_all().await.unwrap().len(), 2);
+        assert_eq!(repo.get_all().await.unwrap().len(), 1);
     }
 
     async fn test_create_many_keeps_comment_enabled_and_expiry(db: TestDb) {

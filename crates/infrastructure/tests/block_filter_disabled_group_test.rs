@@ -155,7 +155,7 @@ backend_tests! {
             .await;
         }
         engine.reload().await.expect("compile block index");
-        let check = |domain: &str| engine.check(domain, engine.resolve_group(ip(KIDS_IP)));
+        let check = |domain: &str| engine.check(domain, None, engine.resolve_group(ip(KIDS_IP)));
 
         assert_eq!(
             check("kids-only.example.test"),

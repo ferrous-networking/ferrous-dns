@@ -679,6 +679,58 @@ async fn post_bulk(app: &axum::Router, body: Value) -> (StatusCode, Value) {
 }
 
 #[tokio::test]
+async fn test_bulk_create_scopes_every_rule_to_the_chosen_record_type() {
+    let app = test_app().await.router;
+
+    let (status, json) = post_bulk(
+        &app,
+        json!({
+            "domains": ["vpn.example.com", "*.ipv6.example.com"],
+            "action": "deny",
+            "record_type": "AAAA",
+            "block_mode": "nodata"
+        }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{json}");
+    assert_eq!(json["results"][0]["status"], "added");
+    assert_eq!(json["results"][1]["status"], "added");
+
+    let listed = get_json(app.clone(), "/managed-domains?search=example.com").await;
+    assert_eq!(listed["total"], 2, "{listed}");
+    for rule in listed["data"].as_array().unwrap() {
+        assert_eq!(rule["record_type"], "AAAA", "{rule}");
+        assert_eq!(rule["block_mode"], "nodata", "{rule}");
+    }
+
+    // The same domains without a scope are different rules, not "existing".
+    let (status, json) = post_bulk(
+        &app,
+        json!({"domains": ["vpn.example.com"], "action": "deny"}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{json}");
+    assert_eq!(json["results"][0]["status"], "added", "{json}");
+}
+
+#[tokio::test]
+async fn test_bulk_create_rejects_a_mode_without_a_record_type() {
+    let app = test_app().await.router;
+
+    let (status, _) = post_bulk(
+        &app,
+        json!({
+            "domains": ["vpn.example.com"],
+            "action": "deny",
+            "block_mode": "nxdomain"
+        }),
+    )
+    .await;
+
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+}
+
+#[tokio::test]
 async fn test_bulk_create_gives_an_allow_beside_a_same_named_deny_the_fallback_name() {
     let app = test_app().await.router;
     let (status, json) = post_bulk(
@@ -834,12 +886,25 @@ async fn test_bulk_create_accepts_a_full_list_of_long_domains() {
 #[tokio::test]
 async fn test_bulk_create_names_the_rules_an_entry_clashed_with() {
     let app = test_app().await.router;
-    create_domain(&app, "clash.example.com", "other.example.com", 1).await;
-    create_domain(&app, "clash.example.com (allow)", "else.example.com", 1).await;
+    // A typed rule holds the domain under the name the bulk entry would take.
+    let (status, _) = post_bulk(
+        &app,
+        json!({
+            "domains": ["clash.example.com"],
+            "action": "deny",
+            "record_type": "AAAA"
+        }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
 
     let (status, json) = post_bulk(
         &app,
-        json!({ "domains": ["clash.example.com"], "action": "allow" }),
+        json!({
+            "domains": ["clash.example.com"],
+            "action": "allow",
+            "record_type": "AAAA"
+        }),
     )
     .await;
 
@@ -849,7 +914,7 @@ async fn test_bulk_create_names_the_rules_an_entry_clashed_with() {
         json!({
             "domain": "clash.example.com",
             "status": "existing",
-            "error": "Other rules in this group are named 'clash.example.com' and 'clash.example.com (allow)'"
+            "error": "Other rules in this group already cover this domain or take the names 'clash.example.com' and 'clash.example.com (allow)'"
         })
     );
 }
@@ -867,4 +932,304 @@ async fn test_bulk_create_keeps_enabled_false() {
 
     let listed = get_json(app, "/managed-domains?search=off.example.com").await;
     assert_eq!(listed["data"][0]["enabled"], false, "{listed}");
+}
+
+// ── Record-type scoping ──────────────────────────────────────────────────
+
+async fn post_domain(app: axum::Router, payload: Value) -> (StatusCode, Value) {
+    let response = app
+        .oneshot(
+            Request::builder()
+                .uri("/managed-domains")
+                .method("POST")
+                .header("content-type", "application/json")
+                .body(Body::from(serde_json::to_string(&payload).unwrap()))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    let status = response.status();
+    let body = response.into_body().collect().await.unwrap().to_bytes();
+    (status, serde_json::from_slice(&body).unwrap())
+}
+
+#[tokio::test]
+async fn test_create_managed_domain_with_record_type_and_block_mode() {
+    let app = test_app().await.router;
+
+    let (status, json) = post_domain(
+        app,
+        json!({
+            "name": "No IPv6",
+            "domain": "vpn.example.com",
+            "action": "deny",
+            "group_id": 1,
+            "record_type": "AAAA",
+            "block_mode": "nodata"
+        }),
+    )
+    .await;
+
+    assert_eq!(status, StatusCode::CREATED);
+    assert_eq!(json["record_type"], "AAAA");
+    assert_eq!(json["block_mode"], "nodata");
+}
+
+#[tokio::test]
+async fn test_create_managed_domain_without_record_type_is_type_agnostic() {
+    let app = test_app().await.router;
+
+    let (status, json) = post_domain(
+        app,
+        json!({
+            "name": "Block Ads",
+            "domain": "ads.example.com",
+            "action": "deny",
+            "group_id": 1
+        }),
+    )
+    .await;
+
+    assert_eq!(status, StatusCode::CREATED);
+    assert!(json["record_type"].is_null());
+    assert!(json["block_mode"].is_null());
+}
+
+#[tokio::test]
+async fn test_create_managed_domain_rejects_an_unknown_record_type() {
+    let app = test_app().await.router;
+
+    let (status, _) = post_domain(
+        app,
+        json!({
+            "name": "Bad type",
+            "domain": "vpn.example.com",
+            "action": "deny",
+            "group_id": 1,
+            "record_type": "QUUX"
+        }),
+    )
+    .await;
+
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+}
+
+#[tokio::test]
+async fn test_create_managed_domain_rejects_a_mode_without_a_record_type() {
+    let app = test_app().await.router;
+
+    let (status, _) = post_domain(
+        app,
+        json!({
+            "name": "Mode without scope",
+            "domain": "vpn.example.com",
+            "action": "deny",
+            "group_id": 1,
+            "block_mode": "nxdomain"
+        }),
+    )
+    .await;
+
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+}
+
+#[tokio::test]
+async fn test_create_managed_domain_rejects_two_rules_on_one_domain_and_type() {
+    let app = test_app().await.router;
+
+    let (status, _) = post_domain(
+        app.clone(),
+        json!({
+            "name": "No IPv6",
+            "domain": "vpn.example.com",
+            "action": "deny",
+            "group_id": 1,
+            "record_type": "AAAA"
+        }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED);
+
+    // The same domain and type with the other action contradicts it.
+    let (status, _) = post_domain(
+        app,
+        json!({
+            "name": "Allow IPv6",
+            "domain": "vpn.example.com",
+            "action": "allow",
+            "group_id": 1,
+            "record_type": "AAAA"
+        }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CONFLICT);
+}
+
+#[tokio::test]
+async fn test_update_managed_domain_sets_and_clears_its_record_type() {
+    let app = test_app().await.router;
+
+    let (status, created) = post_domain(
+        app.clone(),
+        json!({
+            "name": "No IPv6",
+            "domain": "vpn.example.com",
+            "action": "deny",
+            "group_id": 1
+        }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED);
+    let id = created["id"].as_i64().unwrap();
+
+    let response = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .uri(format!("/managed-domains/{id}"))
+                .method("PUT")
+                .header("content-type", "application/json")
+                .body(Body::from(
+                    serde_json::to_string(
+                        &json!({"record_type": "AAAA", "block_mode": "nxdomain"}),
+                    )
+                    .unwrap(),
+                ))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::OK);
+    let body = response.into_body().collect().await.unwrap().to_bytes();
+    let json: Value = serde_json::from_slice(&body).unwrap();
+    assert_eq!(json["record_type"], "AAAA");
+    assert_eq!(json["block_mode"], "nxdomain");
+
+    // `null` clears the scope, making the rule type-agnostic again.
+    let response = app
+        .oneshot(
+            Request::builder()
+                .uri(format!("/managed-domains/{id}"))
+                .method("PUT")
+                .header("content-type", "application/json")
+                .body(Body::from(
+                    serde_json::to_string(&json!({"record_type": null, "block_mode": null}))
+                        .unwrap(),
+                ))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::OK);
+    let body = response.into_body().collect().await.unwrap().to_bytes();
+    let json: Value = serde_json::from_slice(&body).unwrap();
+    assert!(json["record_type"].is_null());
+    assert!(json["block_mode"].is_null());
+}
+
+#[tokio::test]
+async fn test_clearing_a_record_type_clears_its_block_mode_too() {
+    let app = test_app().await.router;
+
+    let (status, created) = post_domain(
+        app.clone(),
+        json!({
+            "name": "No IPv6",
+            "domain": "vpn.example.com",
+            "action": "deny",
+            "group_id": 1,
+            "record_type": "AAAA",
+            "block_mode": "nodata"
+        }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED);
+    let id = created["id"].as_i64().unwrap();
+
+    // Clearing only the scope must not leave the mode dangling (and 400).
+    let response = app
+        .oneshot(
+            Request::builder()
+                .uri(format!("/managed-domains/{id}"))
+                .method("PUT")
+                .header("content-type", "application/json")
+                .body(Body::from(
+                    serde_json::to_string(&json!({"record_type": null})).unwrap(),
+                ))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::OK);
+    let body = response.into_body().collect().await.unwrap().to_bytes();
+    let json: Value = serde_json::from_slice(&body).unwrap();
+    assert!(json["record_type"].is_null());
+    assert!(json["block_mode"].is_null());
+}
+
+#[tokio::test]
+async fn test_bulk_create_with_a_name_makes_one_rule_own_many_domains() {
+    let app = test_app().await.router;
+
+    let (status, json) = post_bulk(
+        &app,
+        json!({
+            "name": "My site",
+            "domains": ["example.com", "*.example.com"],
+            "action": "deny"
+        }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{json}");
+    assert_eq!(json["results"][0]["status"], "added");
+    assert_eq!(json["results"][1]["status"], "added");
+
+    let listed = get_json(app, "/managed-domains?search=example.com").await;
+    assert_eq!(listed["total"], 2, "{listed}");
+    for rule in listed["data"].as_array().unwrap() {
+        assert_eq!(rule["name"], "My site", "{rule}");
+    }
+}
+
+#[tokio::test]
+async fn test_bulk_create_with_a_name_extends_a_rule_that_already_owns_a_domain() {
+    let app = test_app().await.router;
+
+    let (status, _) = post_bulk(
+        &app,
+        json!({"name": "My site", "domains": ["example.com"], "action": "deny"}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+
+    // The name already owns example.com; a second domain under it is fine.
+    let (status, json) = post_bulk(
+        &app,
+        json!({"name": "My site", "domains": ["*.example.com"], "action": "deny"}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{json}");
+    assert_eq!(json["results"][0]["status"], "added", "{json}");
+
+    // The same domain again under the same name is already there.
+    let (status, json) = post_bulk(
+        &app,
+        json!({"name": "My site", "domains": ["example.com"], "action": "deny"}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{json}");
+    assert_eq!(json["results"][0]["status"], "existing", "{json}");
+}
+
+#[tokio::test]
+async fn test_bulk_create_rejects_an_invalid_name() {
+    let app = test_app().await.router;
+
+    let (status, _) = post_bulk(
+        &app,
+        json!({"name": "", "domains": ["a.example.com"], "action": "deny"}),
+    )
+    .await;
+
+    assert_eq!(status, StatusCode::BAD_REQUEST);
 }

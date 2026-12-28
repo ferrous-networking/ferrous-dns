@@ -137,7 +137,7 @@ A `*.` rule covers every name **below** the base — `video.ads.example.com`, `a
 
 Domains in the allowlist bypass all blocking, even if present in a blocklist.
 
-Manage the allowlist via the dashboard (**DNS Filter > Managed Domains**) or the REST API — entries are stored in the SQLite database. To add many at once, switch the form to **Bulk** and paste one domain per line; text after `#` is a comment. The reply says which lines were added, which were already there and which are invalid, and only the invalid lines stay in the box to fix ([Create Domains in Bulk](../api.md#create-domains-in-bulk)). You can also add a domain directly from the query log with one click, for good or for 15 minutes, 1 hour or 1 day; a temporary allow is deleted when it expires ([Allow/Block from Query Log](../configuration/blocking.md#allowblock-from-query-log)).
+Manage the allowlist via the dashboard (**DNS Filter > Managed Domains**) or the REST API — entries are stored in the SQLite database. To add many at once, switch the form to **Bulk**, give the rule a **Name** and paste one domain per line; text after `#` is a comment. Every pasted domain becomes part of that one named rule — `example.com` and `*.example.com` under the same name, say — and the table shows one row per name with all its domains. The reply says which lines were added, which were already there and which are invalid, and only the invalid lines stay in the box to fix ([Create Domains in Bulk](../api.md#create-domains-in-bulk)). You can also add a domain directly from the query log with one click, for good or for 15 minutes, 1 hour or 1 day; a temporary allow is deleted when it expires ([Allow/Block from Query Log](../configuration/blocking.md#allowblock-from-query-log)).
 
 !!! warning "Not configured via TOML"
     Use the dashboard or API to allow-list domains. The `whitelist` array older releases accepted in `[blocking]` was never read, and a file that still has entries in it loads with a warning.
@@ -154,6 +154,14 @@ Four sources are treated as rules you wrote by hand, and all four sit in the top
 | Manually blocked domains | one click from the query log | — | :white_check_mark: |
 
 Domains that arrived from a **downloaded blocklist source** are not manual, and stay subject to the toggle and to schedules.
+
+### Record-type scoping
+
+A managed domain rule can be narrowed to a single DNS record type — set **Record Type** in the **DNS Filter > Managed Domains** form, or `record_type` in the [API](../api.md#create-domain). A `deny` of `AAAA` for `vpn.example.com` stops AAAA answers for it while its A queries still resolve, which is how you keep IPv6 traffic from sidestepping a block (or a VPN that only carries IPv4). Leave it on **All types** for a rule that applies to every query type.
+
+A type-scoped rule outranks a type-agnostic one in both directions: a typed allow beats a generic deny, and a typed deny beats a generic allow. Within one type and group, an allow still beats a deny. Two typed rules of one domain and group cannot coexist — the second is rejected; type-agnostic rules keep coexisting as they always did, an allow beside a deny with the allow winning.
+
+A scoped `deny` can also choose its own response with **Response Mode** (`block_mode`): `nxdomain` (the default) or `nodata`, answered per [RFC 2308](https://www.rfc-editor.org/rfc/rfc2308) with a synthetic SOA. The global [`block_mode`](../configuration/blocking.md#block-response-mode) does not apply to these; a mode requires a record type. Bulk adds share the form's scope: every domain they add gets the selected record type and mode.
 
 ### What a manual rule outranks
 

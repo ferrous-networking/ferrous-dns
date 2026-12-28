@@ -55,12 +55,12 @@ backend_tests! {
         engine.reload().await.expect("compile block index");
 
         assert_eq!(
-            engine.check("expired.example.test", DEFAULT_GROUP_ID),
+            engine.check("expired.example.test", None, DEFAULT_GROUP_ID),
             FilterDecision::Allow
         );
         for domain in ["current.example.test", "permanent.example.test"] {
             assert_eq!(
-                engine.check(domain, DEFAULT_GROUP_ID),
+                engine.check(domain, None, DEFAULT_GROUP_ID),
                 FilterDecision::Block(BlockSource::ManagedDomain),
                 "{domain}"
             );

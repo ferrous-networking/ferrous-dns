@@ -1,6 +1,8 @@
 use ferrous_dns_application::ports::CreateManyOutcome;
 use ferrous_dns_application::use_cases::BulkEntryResult;
-use ferrous_dns_domain::{DomainAction, DomainError, ManagedDomain};
+use ferrous_dns_domain::{
+    DomainAction, DomainError, ManagedDomain, RecordType, RecordTypeBlockMode,
+};
 use serde::{Deserialize, Serialize};
 use utoipa::{IntoParams, ToSchema};
 
@@ -47,6 +49,12 @@ pub struct ManagedDomainResponse {
     /// When the rule stops applying and is removed, in UTC; `null` for a rule
     /// that never expires.
     pub expires_at: Option<String>,
+    /// The record type the rule is scoped to, as canonical text ("AAAA");
+    /// `null` when the rule applies to every record type.
+    pub record_type: Option<String>,
+    /// The answer a record-type-scoped deny gives, "nxdomain" or "nodata";
+    /// `null` defaults a scoped deny to "nxdomain".
+    pub block_mode: Option<String>,
 }
 
 impl ManagedDomainResponse {
@@ -63,12 +71,25 @@ impl ManagedDomainResponse {
             created_at: d.created_at,
             updated_at: d.updated_at,
             expires_at: d.expires_at,
+            record_type: d.record_type.map(|t| t.as_str().to_string()),
+            block_mode: d.block_mode.map(|m| m.to_str().to_string()),
         }
     }
 }
 
 /// Parses a request `action` field shared by managed domains and regex filters.
 pub fn parse_action(value: &str) -> Result<DomainAction, DomainError> {
+    value.parse()
+}
+
+/// Parses a request `record_type` field: canonical record-type text such as
+/// "AAAA", ignoring ASCII case.
+pub fn parse_record_type(value: &str) -> Result<RecordType, DomainError> {
+    value.parse()
+}
+
+/// Parses a request `block_mode` field: "nxdomain" or "nodata".
+pub fn parse_block_mode(value: &str) -> Result<RecordTypeBlockMode, DomainError> {
     value.parse()
 }
 
@@ -83,6 +104,12 @@ pub struct CreateManagedDomainRequest {
     /// Removes the rule this many seconds after it is created, 60 to 2592000
     /// (30 days). Absent keeps it until it is deleted.
     pub expires_in_secs: Option<u64>,
+    /// Scopes the rule to one DNS record type, as canonical text ("AAAA");
+    /// absent keeps it type-agnostic.
+    pub record_type: Option<String>,
+    /// The answer a record-type-scoped deny gives, "nxdomain" (the default)
+    /// or "nodata". Requires `record_type`.
+    pub block_mode: Option<String>,
 }
 
 #[derive(Debug, Clone, Deserialize, ToSchema)]
@@ -95,6 +122,14 @@ pub struct UpdateManagedDomainRequest {
     #[serde(default, deserialize_with = "crate::dto::source_common::double_option")]
     pub comment: Option<Option<String>>,
     pub enabled: Option<bool>,
+    /// Absent keeps the record-type scope; `null` clears it, making the rule
+    /// type-agnostic again.
+    #[serde(default, deserialize_with = "crate::dto::source_common::double_option")]
+    pub record_type: Option<Option<String>>,
+    /// Absent keeps the mode; `null` clears it, leaving a scoped deny at its
+    /// NXDOMAIN default.
+    #[serde(default, deserialize_with = "crate::dto::source_common::double_option")]
+    pub block_mode: Option<Option<String>>,
 }
 
 /// Domains to add as permanent rules that share an action, a group, a
@@ -109,6 +144,15 @@ pub struct BulkCreateManagedDomainsRequest {
     pub group_id: Option<i64>,
     pub comment: Option<String>,
     pub enabled: Option<bool>,
+    /// Names every rule the same, making the domains one rule's domain set.
+    /// Absent names each rule after its domain.
+    pub name: Option<String>,
+    /// Scopes every rule to one DNS record type, as canonical text ("AAAA");
+    /// absent keeps them type-agnostic.
+    pub record_type: Option<String>,
+    /// The answer a record-type-scoped deny gives, "nxdomain" (the default)
+    /// or "nodata". Requires `record_type`.
+    pub block_mode: Option<String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, ToSchema)]
@@ -117,8 +161,9 @@ pub enum BulkEntryStatus {
     /// A rule was created.
     Added,
     /// The group already has a permanent rule for the domain with the same
-    /// action and enabled state (a blocked service's rule does not count), or
-    /// every name the rule could take is used.
+    /// action, enabled state and record type, or another rule already holds
+    /// the domain — the rule's name and domain, or the domain and record type,
+    /// are taken. With an `error`, saying which names were tried.
     Existing,
     /// The domain is not valid; `error` says why.
     Invalid,
@@ -141,10 +186,14 @@ impl BulkEntryResponse {
             Ok(CreateManyOutcome::AlreadyPresent) => (BulkEntryStatus::Existing, None),
             Ok(CreateManyOutcome::NameTaken(names)) => {
                 let quoted: Vec<String> = names.iter().map(|n| format!("'{n}'")).collect();
+                // A clash is the name key or the domain-and-record-type key,
+                // so the message covers both.
                 let message = match quoted.as_slice() {
-                    [one] => format!("Another rule in this group is named {one}"),
+                    [one] => format!(
+                        "Another rule in this group already covers this domain or takes the name {one}"
+                    ),
                     _ => format!(
-                        "Other rules in this group are named {}",
+                        "Other rules in this group already cover this domain or take the names {}",
                         quoted.join(" and ")
                     ),
                 };

@@ -1,5 +1,6 @@
 use crate::errors::domain_error::DomainError;
 use crate::value_objects::validators::exceeds_chars;
+use crate::RecordType;
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
 use std::time::Duration;
@@ -39,6 +40,49 @@ impl std::str::FromStr for DomainAction {
     }
 }
 
+/// The answer a record-type-scoped deny gives: `NXDOMAIN`, or `NOERROR` with
+/// an empty answer section (`NODATA`). A type-agnostic deny keeps the global
+/// `[blocking].block_mode` instead, and an allow never answers with one.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum RecordTypeBlockMode {
+    #[default]
+    Nxdomain,
+    NoData,
+}
+
+impl RecordTypeBlockMode {
+    pub fn to_str(&self) -> &'static str {
+        match self {
+            RecordTypeBlockMode::Nxdomain => "nxdomain",
+            RecordTypeBlockMode::NoData => "nodata",
+        }
+    }
+
+    /// The response code the query log records for a block answered with this
+    /// mode.
+    pub fn response_status(&self) -> &'static str {
+        match self {
+            RecordTypeBlockMode::Nxdomain => "NXDOMAIN",
+            RecordTypeBlockMode::NoData => "NODATA",
+        }
+    }
+}
+
+impl std::str::FromStr for RecordTypeBlockMode {
+    type Err = DomainError;
+
+    fn from_str(s: &str) -> Result<Self, Self::Err> {
+        match s {
+            "nxdomain" => Ok(RecordTypeBlockMode::Nxdomain),
+            "nodata" => Ok(RecordTypeBlockMode::NoData),
+            other => Err(DomainError::InvalidInput(format!(
+                "invalid block mode '{other}': expected 'nxdomain' or 'nodata'"
+            ))),
+        }
+    }
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ManagedDomain {
     pub id: Option<i64>,
@@ -54,6 +98,13 @@ pub struct ManagedDomain {
     /// When the rule stops applying and is removed; `None` for a rule that
     /// never expires.
     pub expires_at: Option<String>,
+    /// Restricts the rule to a single DNS record type: a deny matches only
+    /// queries of this type, so a `*.example.com` deny on AAAA leaves A and
+    /// every other type resolved. `None` keeps the rule type-agnostic.
+    pub record_type: Option<RecordType>,
+    /// The answer a record-type-scoped deny gives; `None` defaults to
+    /// [`RecordTypeBlockMode::Nxdomain`]. Only meaningful with `record_type`.
+    pub block_mode: Option<RecordTypeBlockMode>,
 }
 
 impl ManagedDomain {
@@ -102,6 +153,19 @@ impl ManagedDomain {
                 MIN_MANAGED_DOMAIN_EXPIRY.as_secs(),
                 MAX_MANAGED_DOMAIN_EXPIRY.as_secs()
             ));
+        }
+        Ok(())
+    }
+
+    /// The record-type fields as a whole: a block mode answers a deny scoped
+    /// to one record type, so it needs a record type to scope it to. A
+    /// type-agnostic deny keeps the global `[blocking].block_mode`.
+    pub fn validate_rule_fields(
+        record_type: Option<RecordType>,
+        block_mode: Option<RecordTypeBlockMode>,
+    ) -> Result<(), String> {
+        if block_mode.is_some() && record_type.is_none() {
+            return Err("Block mode requires a record type".to_string());
         }
         Ok(())
     }

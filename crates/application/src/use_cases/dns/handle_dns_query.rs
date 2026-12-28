@@ -468,11 +468,16 @@ impl HandleDnsQueryUseCase {
         }
     }
 
-    fn is_cname_cloaked(&self, cname_chain: &[Arc<str>], group_id: i64) -> bool {
+    fn is_cname_cloaked(
+        &self,
+        cname_chain: &[Arc<str>],
+        record_type: RecordType,
+        group_id: i64,
+    ) -> bool {
         cname_chain.iter().any(|domain| {
             matches!(
-                self.block_filter.check(domain, group_id),
-                FilterDecision::Block(_)
+                self.block_filter.check(domain, Some(record_type), group_id),
+                FilterDecision::Block(_) | FilterDecision::BlockRecordType(_)
             )
         })
     }
@@ -575,8 +580,8 @@ impl HandleDnsQueryUseCase {
 
         let group_id = self.block_filter.resolve_group(client_ip);
 
-        let filter_decision = self.block_filter.check(domain, group_id);
-        if let FilterDecision::Block(_) = filter_decision {
+        let filter_decision = self.block_filter.check(domain, Some(record_type), group_id);
+        if let FilterDecision::Block(_) | FilterDecision::BlockRecordType(_) = filter_decision {
             return None;
         }
 
@@ -661,7 +666,9 @@ impl HandleDnsQueryUseCase {
             return None;
         }
         // Fall through to execute() so it logs and blocks it.
-        if screening.cloaking && self.is_cname_cloaked(&resolution.cname_chain, group_id) {
+        if screening.cloaking
+            && self.is_cname_cloaked(&resolution.cname_chain, record_type, group_id)
+        {
             return None;
         }
         let wire = resolution.upstream_wire_data.as_deref()?;
@@ -722,7 +729,8 @@ impl HandleDnsQueryUseCase {
             return None;
         }
         // Fall through to execute() so it logs and applies the configured action.
-        if (screening.cloaking && self.is_cname_cloaked(&resolution.cname_chain, group_id))
+        if (screening.cloaking
+            && self.is_cname_cloaked(&resolution.cname_chain, record_type, group_id))
             || (screening.detectors && self.is_suspicious_cached_answer(domain, &resolution))
         {
             return None;
@@ -928,15 +936,31 @@ impl HandleDnsQueryUseCase {
         // explicit allow has to be able to clear their false positives, and a
         // domain that is both blocklisted and DGA-shaped should be attributed to
         // the list that names it rather than to the heuristic.
-        let filter_decision = self.block_filter.check(&request.domain, group_id);
-        if let FilterDecision::Block(block_source) = filter_decision {
-            self.log(&QueryLog {
-                blocked: true,
-                response_status: Some("BLOCKED"),
-                block_source: Some(block_source),
-                ..self.base_query_log(request, elapsed_us(), group_id)
-            });
-            return Err(DomainError::Blocked);
+        let filter_decision =
+            self.block_filter
+                .check(&request.domain, Some(request.record_type), group_id);
+        match filter_decision {
+            FilterDecision::Block(block_source) => {
+                self.log(&QueryLog {
+                    blocked: true,
+                    response_status: Some("BLOCKED"),
+                    block_source: Some(block_source),
+                    ..self.base_query_log(request, elapsed_us(), group_id)
+                });
+                return Err(DomainError::Blocked);
+            }
+            // A managed rule scoped to this query's record type: the answer
+            // follows the rule's mode, not the global block mode.
+            FilterDecision::BlockRecordType(mode) => {
+                self.log(&QueryLog {
+                    blocked: true,
+                    response_status: Some(mode.response_status()),
+                    block_source: Some(BlockSource::ManagedDomain),
+                    ..self.base_query_log(request, elapsed_us(), group_id)
+                });
+                return Err(DomainError::RecordTypeBlocked(mode));
+            }
+            FilterDecision::Allow | FilterDecision::ExplicitAllow => {}
         }
         let screening = self.screen_query(group_id, filter_decision);
 
@@ -991,7 +1015,9 @@ impl HandleDnsQueryUseCase {
 
         if let Some(cached) = self.resolver.try_cache(&dns_query) {
             if cached.has_response_data() {
-                if screening.cloaking && self.is_cname_cloaked(&cached.cname_chain, group_id) {
+                if screening.cloaking
+                    && self.is_cname_cloaked(&cached.cname_chain, request.record_type, group_id)
+                {
                     return Err(self.block_cname_cloaking(
                         request,
                         &cached,
@@ -1032,7 +1058,9 @@ impl HandleDnsQueryUseCase {
         let _upstream_slot = self.admit_upstream()?;
         match self.resolver.resolve(&dns_query).await {
             Ok(resolution) => {
-                if screening.cloaking && self.is_cname_cloaked(&resolution.cname_chain, group_id) {
+                if screening.cloaking
+                    && self.is_cname_cloaked(&resolution.cname_chain, request.record_type, group_id)
+                {
                     return Err(self.block_cname_cloaking(
                         request,
                         &resolution,

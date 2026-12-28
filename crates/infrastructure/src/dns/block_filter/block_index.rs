@@ -6,7 +6,7 @@ use dashmap::{DashMap, DashSet};
 use fancy_regex::Regex;
 use ferrous_dns_domain::{
     AllowMatch, AllowMatchKind, BlockMatch, BlockMatchKind, BlockSource, FilterExplanation,
-    MatchType,
+    MatchType, RecordTypeBlockMode,
 };
 use rustc_hash::FxBuildHasher;
 use std::collections::{HashMap, HashSet};
@@ -76,6 +76,58 @@ pub struct ManagedDenyRule {
     pub name: String,
 }
 
+/// Domains a typed rule set matches: exact entries and `*.` suffix patterns.
+#[derive(Default)]
+pub struct TypedMatch {
+    pub exact: DashSet<CompactString, FxBuildHasher>,
+    pub wildcard: SuffixTrie,
+}
+
+impl TypedMatch {
+    #[inline]
+    pub fn matches(&self, domain: &str) -> bool {
+        self.exact.contains(domain)
+            || (!self.wildcard.is_empty() && self.wildcard.lookup(domain) != 0)
+    }
+}
+
+/// The managed rules of one DNS record type in one group. An allow outranks
+/// the denies, as it does everywhere else in the engine.
+#[derive(Default)]
+pub struct TypedRuleSet {
+    pub allows: TypedMatch,
+    pub denies: TypedMatch,
+    /// The mode of the deny rules under the domain or pattern they are stored
+    /// as, so a block can answer with the mode its rule picked.
+    pub deny_rules: HashMap<CompactString, Vec<RecordTypeBlockMode>>,
+}
+
+impl TypedRuleSet {
+    /// The mode of the deny rule answering `domain`: an exact rule ahead of a
+    /// wildcard one, the more specific pattern winning. The caller only asks
+    /// once [`Self::denies`] matched, so the fallback never fires in practice.
+    pub fn deny_mode(&self, domain: &str) -> RecordTypeBlockMode {
+        if let Some(mode) = self.deny_mode_under(domain) {
+            return mode;
+        }
+        for (dot, _) in domain.match_indices('.') {
+            let suffix = &domain[dot + 1..];
+            let pattern = CompactString::new(format!("*.{suffix}").as_str());
+            if let Some(mode) = self.deny_mode_under(&pattern) {
+                return mode;
+            }
+        }
+        RecordTypeBlockMode::default()
+    }
+
+    fn deny_mode_under(&self, key: &str) -> Option<RecordTypeBlockMode> {
+        self.deny_rules
+            .get(key)
+            .and_then(|modes| modes.first())
+            .copied()
+    }
+}
+
 #[derive(Default)]
 pub struct AllowlistIndex {
     /// The manual allowlist, which names no source.
@@ -125,6 +177,11 @@ pub struct BlockIndex {
     /// Per group, the managed deny rules under the domain they store (`x` or
     /// `*.x`), so `explain` can name them.
     pub managed_deny_rules: HashMap<i64, HashMap<CompactString, Vec<ManagedDenyRule>>>,
+    /// Per group, then per record-type code, the managed rules scoped to that
+    /// type. Checked ahead of every type-agnostic structure, and outside the
+    /// decision cache: the generic verdict a domain carries says nothing about
+    /// a type the rules do not name.
+    pub managed_typed: HashMap<i64, HashMap<u16, TypedRuleSet>>,
     pub allow_regex_patterns: HashMap<i64, Vec<RegexRule>>,
     pub block_regex_patterns: HashMap<i64, Vec<RegexRule>>,
     pub groups_with_advanced_rules: HashSet<i64>,
@@ -146,6 +203,7 @@ impl BlockIndex {
             managed_denies: HashMap::new(),
             managed_deny_wildcards: HashMap::new(),
             managed_deny_rules: HashMap::new(),
+            managed_typed: HashMap::new(),
             allow_regex_patterns: HashMap::new(),
             block_regex_patterns: HashMap::new(),
             groups_with_advanced_rules: HashSet::new(),

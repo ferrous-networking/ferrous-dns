@@ -458,8 +458,8 @@
                     </div>
                 </div>
 
-                <form @submit.prevent="mBulk ? mSaveBulk() : mSaveDomain()">
-                    <template x-if="!mBulk">
+                <form @submit.prevent="mBulk ? mSaveBulk() : (mEditingDomain ? mSaveGroup() : mSaveDomain())">
+                    <template x-if="!mBulk && !mEditingDomain">
                         <div style="display:grid;grid-template-columns:1fr 1fr;gap:16px">
                             <div class="form-group">
                                 <label class="form-label"><span x-text="t(&quot;Name&quot;)">Name</span> <span class="req">*</span></label>
@@ -474,14 +474,21 @@
                         </div>
                     </template>
 
-                    <template x-if="mBulk">
-                        <div class="form-group">
-                            <label class="form-label" for="md-bulk-domains"><span x-text="t(&quot;Domains&quot;)">Domains</span> <span class="req">*</span></label>
-                            <textarea id="md-bulk-domains" class="input md-bulk-input" rows="10" spellcheck="false"
-                                      x-model="mBulkText" required
-                                      placeholder="ads.example.com&#10;*.tracker.example.net&#10;# text after # is a comment" :placeholder="'ads.example.com\n*.tracker.example.net\n# ' + t(&quot;text after # is a comment&quot;)"></textarea>
-                            <p class="form-hint" x-text="t(&quot;One domain per line, or *.domain for its subdomains. Each rule is named after its domain; blank lines and text after # are skipped.&quot;)">One domain per line, or *.domain for its subdomains. Each rule is named after its domain; blank lines and text after # are skipped.</p>
-                            <p class="form-hint" :class="{'md-bulk-warning': mBulkHasProblem()}" x-show="mBulkSummary()" x-text="mBulkSummary()"></p>
+                    <template x-if="mBulk || mEditingDomain">
+                        <div>
+                            <div class="form-group" style="max-width:420px">
+                                <label class="form-label" for="md-rule-name"><span x-text="t(&quot;Name&quot;)">Name</span> <span class="req">*</span></label>
+                                <input id="md-rule-name" type="text" class="input" x-model="mForm.name"
+                                       placeholder="e.g. Block Ads" required :placeholder="t(&quot;e.g. Block Ads&quot;)">
+                            </div>
+                            <div class="form-group">
+                                <label class="form-label" for="md-bulk-domains"><span x-text="t(&quot;Domains&quot;)">Domains</span> <span class="req">*</span></label>
+                                <textarea id="md-bulk-domains" class="input md-bulk-input" rows="10" spellcheck="false"
+                                          x-model="mBulkText" required
+                                          placeholder="ads.example.com&#10;*.tracker.example.net&#10;# text after # is a comment" :placeholder="'ads.example.com\n*.tracker.example.net\n# ' + t(&quot;text after # is a comment&quot;)"></textarea>
+                                <p class="form-hint" x-text="t(&quot;One domain per line, or *.domain for its subdomains. Every domain becomes part of the rule named above; blank lines and text after # are skipped.&quot;)">One domain per line, or *.domain for its subdomains. Every domain becomes part of the rule named above; blank lines and text after # are skipped.</p>
+                                <p class="form-hint" x-show="mBulk && mBulkSummary()" :class="{'md-bulk-warning': mBulkHasProblem()}" x-text="mBulkSummary()"></p>
+                            </div>
                         </div>
                     </template>
 
@@ -509,6 +516,27 @@
                         </div>
                     </div>
 
+                    <div style="display:grid;grid-template-columns:1fr 1fr;gap:16px">
+                        <div class="form-group">
+                            <label class="form-label" for="md-record-type" x-text="t(&quot;Record Type&quot;)">Record Type</label>
+                            <select id="md-record-type" class="input" x-model="mForm.record_type">
+                                <option value="" x-text="t(&quot;All types&quot;)">All types</option>
+                                <template x-for="type in recordTypes" :key="type">
+                                    <option :value="type" x-text="type"></option>
+                                </template>
+                            </select>
+                            <p class="form-hint" x-text="t(&quot;Restrict this rule to one DNS record type — for example, block only AAAA so IPv6 traffic avoids it. Leave as All types to apply the rule to every query type.&quot;)">Restrict this rule to one DNS record type — for example, block only AAAA so IPv6 traffic avoids it. Leave as All types to apply the rule to every query type.</p>
+                        </div>
+                        <div class="form-group" x-show="mForm.record_type && mForm.action === &quot;deny&quot;">
+                            <label class="form-label" for="md-block-mode" x-text="t(&quot;Response Mode&quot;)">Response Mode</label>
+                            <select id="md-block-mode" class="input" x-model="mForm.block_mode">
+                                <option value="nxdomain" x-text="t(&quot;NXDOMAIN&quot;)">NXDOMAIN</option>
+                                <option value="nodata" x-text="t(&quot;NODATA&quot;)">NODATA</option>
+                            </select>
+                            <p class="form-hint" x-text="t(&quot;How a blocked query of this type is answered.&quot;)">How a blocked query of this type is answered.</p>
+                        </div>
+                    </div>
+
                     <div class="form-group">
                         <label class="form-label"><span x-text="t(&quot;Comment&quot;)">Comment</span> <span class="opt" x-text="t(&quot;(optional)&quot;)">(optional)</span></label>
                         <textarea class="input" x-model="mForm.comment"
@@ -517,7 +545,7 @@
 
                     <div style="display:flex;gap:12px">
                         <button type="submit" class="btn btn-primary" :disabled="mSaving"
-                                x-text="mEditingDomain ? t(&quot;Update Domain&quot;) : (mBulk ? mBulkButtonLabel() : t(&quot;Add Domain&quot;))"></button>
+                                x-text="mEditingDomain ? t(&quot;Update Rule&quot;) : (mBulk ? mBulkButtonLabel() : t(&quot;Add Domain&quot;))"></button>
                         <button type="button" class="btn btn-secondary" @click="mCancelForm()" x-text="t(&quot;Cancel&quot;)">Cancel</button>
                     </div>
 
@@ -569,6 +597,7 @@
                     <tr>
                         <th x-text="t(&quot;Name&quot;)">Name</th>
                         <th x-text="t(&quot;Domain&quot;)">Domain</th>
+                        <th x-text="t(&quot;Record Type&quot;)">Record Type</th>
                         <th x-text="t(&quot;Action&quot;)">Action</th>
                         <th x-text="t(&quot;Status&quot;)">Status</th>
                         <th x-text="t(&quot;Comment&quot;)">Comment</th>
@@ -578,73 +607,84 @@
                     </tr>
                     </thead>
                     <tbody>
-                    <template x-for="domain in mSources" :key="domain.id">
+                    <template x-for="rule in mGroups" :key="rule.name + ':' + rule.group_id">
                         <tr>
                             <td>
-                                <span style="font-weight:500;color:var(--text-primary)" x-text="domain.name"></span>
+                                <span style="font-weight:500;color:var(--text-primary)" x-text="rule.name"></span>
                             </td>
                             <td>
-                                <span style="font-family:monospace;font-size:12px;color:var(--text-primary)" x-text="domain.domain"></span>
+                                <span style="font-family:monospace;font-size:12px;color:var(--text-primary)" x-text="rule.domains.slice(0, 3).join(', ')"></span>
+                                <span x-show="rule.rules.length > 3" class="badge badge-neutral" style="margin-left:6px;font-size:11px"
+                                      x-text="t('+{count} more', {count: rule.rules.length - 3})"></span>
+                            </td>
+                            <td>
+                                <span x-show="rule.record_type" class="badge badge-indigo" style="font-family:monospace;font-size:11px" x-text="rule.record_type"></span>
+                                <span x-show="!rule.record_type" style="color:var(--text-secondary);font-size:13px" x-text="t(&quot;All types&quot;)"></span>
+                                <template x-if="rule.record_type && rule.action === 'deny'">
+                                    <span class="badge badge-warning" style="margin-left:6px;font-size:11px"
+                                          :title="t(&quot;Response Mode&quot;)"
+                                          x-text="rule.block_mode === 'nodata' ? t(&quot;NODATA&quot;) : t(&quot;NXDOMAIN&quot;)"></span>
+                                </template>
                             </td>
                             <td>
                                 <span class="badge"
-                                      :class="domain.action === 'deny' ? 'badge-danger' : 'badge-success'"
-                                      x-text="domain.action === 'deny' ? t(&quot;Deny&quot;) : t(&quot;Allow&quot;)">
+                                      :class="rule.action === 'deny' ? 'badge-danger' : 'badge-success'"
+                                      x-text="rule.action === 'deny' ? t(&quot;Deny&quot;) : t(&quot;Allow&quot;)">
                                 </span>
                             </td>
                             <td>
                                 <div style="display:flex;align-items:center">
                                     <button type="button" class="switch switch-sm" role="switch"
-                                            :class="{on: domain.enabled}" :aria-checked="String(domain.enabled)"
+                                            :class="{on: rule.enabled}" :aria-checked="String(rule.enabled)"
                                             aria-label="Enabled" :aria-label="t(&quot;Enabled&quot;)"
-                                            @click="mToggleStatus(domain)"
-                                            :title="domain.enabled ? t(&quot;Click to disable&quot;) : t(&quot;Click to enable&quot;)"></button>
-                                    <template x-if="domain.expires_at">
+                                            @click="mToggleGroup(rule)"
+                                            :title="rule.enabled ? t(&quot;Click to disable&quot;) : t(&quot;Click to enable&quot;)"></button>
+                                    <template x-if="rule.expires_at">
                                         <span class="badge badge-warning" style="margin-left:8px"
-                                              :title="t(&quot;Removed at {date}&quot;, {date: new Date(domain.expires_at.replace(' ', 'T') + 'Z').toLocaleString(FerrousI18n.formatLocale())})"
-                                              x-text="t(&quot;Expires {date}&quot;, {date: formatExpiry(domain.expires_at)})"></span>
+                                              :title="t(&quot;Removed at {date}&quot;, {date: new Date(rule.expires_at.replace(' ', 'T') + 'Z').toLocaleString(FerrousI18n.formatLocale())})"
+                                              x-text="t(&quot;Expires {date}&quot;, {date: formatExpiry(rule.expires_at)})"></span>
                                     </template>
                                 </div>
                             </td>
                             <td>
-                                <span style="color:var(--text-secondary);font-size:13px" x-text="domain.comment || '-'"></span>
+                                <span style="color:var(--text-secondary);font-size:13px" x-text="rule.comment || '-'"></span>
                             </td>
                             <td>
-                                <span x-show="domain.service_id" class="badge badge-indigo"
-                                      x-text="domain.service_id"></span>
-                                <span x-show="!domain.service_id" style="color:var(--text-secondary)">-</span>
+                                <span x-show="rule.service_id" class="badge badge-indigo"
+                                      x-text="rule.service_id"></span>
+                                <span x-show="!rule.service_id" style="color:var(--text-secondary)">-</span>
                             </td>
                             <td>
                                 <select class="input" style="width:auto;padding:6px 10px"
-                                        :value="domain.group_id"
-                                        @change="mChangeGroup(domain, parseInt($event.target.value))">
+                                        :value="rule.group_id"
+                                        @change="mChangeGroup(rule, parseInt($event.target.value))">
                                     <template x-for="group in groups" :key="group.id">
                                         <option :value="group.id"
-                                                :selected="group.id === domain.group_id"
+                                                :selected="group.id === rule.group_id"
                                                 x-text="group.name"></option>
                                     </template>
                                 </select>
                             </td>
                             <td>
                                 <div style="display:flex;gap:4px">
-                                    <button @click="mEditDomain(domain)" class="btn-icon" title="Edit" :title="t(&quot;Edit&quot;)">
+                                    <button @click="mEditGroup(rule)" class="btn-icon" title="Edit" :title="t(&quot;Edit&quot;)">
                                         <i data-lucide="edit-2"></i>
                                     </button>
-                                    <button @click="mDeleteDomain(domain)" class="btn-icon btn-icon-danger" title="Delete" :title="t(&quot;Delete&quot;)">
+                                    <button @click="mDeleteGroup(rule)" class="btn-icon btn-icon-danger" title="Delete" :title="t(&quot;Delete&quot;)">
                                         <i data-lucide="trash-2"></i>
                                     </button>
                                 </div>
                             </td>
                         </tr>
                     </template>
-                    <tr x-show="mSources.length === 0 && !mLoading">
-                        <td colspan="8" class="empty-state">
+                     <tr x-show="mSources.length === 0 && !mLoading">
+                        <td colspan="9" class="empty-state">
                             <i data-lucide="shield"></i>
                             <p x-text="mSearch.trim() ? t(&quot;No managed domains match this search.&quot;) : t(&quot;No managed domains found. Add one to block or allow a specific domain immediately.&quot;)"></p>
                         </td>
-                    </tr>
-                    <tr x-show="mLoading">
-                        <td colspan="8" style="text-align:center;padding:32px;color:var(--text-secondary)" x-text="t(&quot;Loading...&quot;)">
+                     </tr>
+                     <tr x-show="mLoading">
+                        <td colspan="9" style="text-align:center;padding:32px;color:var(--text-secondary)" x-text="t(&quot;Loading...&quot;)">
                             Loading...
                         </td>
                     </tr>

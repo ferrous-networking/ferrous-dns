@@ -26,7 +26,7 @@ pub use entities::filter_explanation::{
     AllowMatch, AllowMatchKind, BlockMatch, BlockMatchKind, FilterExplanation, MatchType,
 };
 pub use entities::group::Group;
-pub use entities::managed_domain::{DomainAction, ManagedDomain};
+pub use entities::managed_domain::{DomainAction, ManagedDomain, RecordTypeBlockMode};
 pub use entities::query_log::{
     ClientProtocol, CoalescedRole, CookieFilter, CookieStatus, DnssecStats, DnssecStatus,
     DnssecStatusFilter, QueryCategory, QueryLog, QueryLogFilter, QueryLogOrder, QueryLogSort,

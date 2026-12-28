@@ -29,6 +29,8 @@ fn bulk_batch() -> Vec<BulkManagedDomain> {
                     comment: None,
                     enabled: true,
                     expires_in: None,
+                    record_type: None,
+                    block_mode: None,
                 },
                 fallback_name: Some(ManagedDomain::fallback_name(&domain, DomainAction::Deny)),
             }

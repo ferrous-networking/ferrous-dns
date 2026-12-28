@@ -157,17 +157,19 @@ pub(crate) fn list_source<'a>(
     )
 }
 
-/// A new managed domain, in `group_id`.
+/// A new managed domain, in `group_id`. The uniqueness key is the rule's name
+/// and domain together, so the message names both.
 pub(crate) fn new_managed_domain<'a>(
     ctx: &'static str,
     name: &'a str,
+    domain: &'a str,
     group_id: i64,
 ) -> impl FnOnce(sqlx::Error) -> DomainError + 'a {
     on_conflict(
         ctx,
         move |_| {
             Some(DomainError::AlreadyExists(format!(
-                "Managed domain '{name}' already exists in group {group_id}"
+                "Managed domain '{name}' for '{domain}' already exists in group {group_id}"
             )))
         },
         Some(DomainError::GroupNotFound(group_id)),
@@ -175,6 +177,8 @@ pub(crate) fn new_managed_domain<'a>(
 }
 
 /// A changed managed domain; `group_id` is the group it moves to, if it moves.
+/// The conflict can be the rule's name and domain, or its domain and record
+/// type, so the message stays generic about which.
 pub(crate) fn managed_domain_update<'a>(
     ctx: &'static str,
     name: Option<&'a str>,
@@ -183,10 +187,12 @@ pub(crate) fn managed_domain_update<'a>(
     on_conflict(
         ctx,
         move |_| {
-            Some(DomainError::AlreadyExists(format!(
-                "Managed domain '{}' already exists in the target group",
-                name.unwrap_or_default()
-            )))
+            Some(DomainError::AlreadyExists(match name {
+                Some(name) => format!(
+                    "Managed domain '{name}' or its domain already exists in the target group"
+                ),
+                None => "A managed domain rule already exists in the target group".to_string(),
+            }))
         },
         group_id.map(DomainError::GroupNotFound),
     )

@@ -108,7 +108,12 @@ impl BlockFilterEnginePort for FakeEngine {
     fn resolve_group(&self, _ip: IpAddr) -> i64 {
         1
     }
-    fn check(&self, _d: &str, _g: i64) -> FilterDecision {
+    fn check(
+        &self,
+        _d: &str,
+        _rt: Option<ferrous_dns_domain::RecordType>,
+        _g: i64,
+    ) -> FilterDecision {
         FilterDecision::Allow
     }
     fn explain(&self, domain: &str, group_id: i64) -> FilterExplanation {

@@ -40,9 +40,10 @@ fn status_code(err: &DomainError) -> StatusCode {
         | DomainError::InvalidMfaCode
         | DomainError::MfaChallengeExpired => StatusCode::UNAUTHORIZED,
 
-        DomainError::ProtectedUser | DomainError::Blocked | DomainError::DnsTunnelingDetected => {
-            StatusCode::FORBIDDEN
-        }
+        DomainError::ProtectedUser
+        | DomainError::Blocked
+        | DomainError::RecordTypeBlocked(_)
+        | DomainError::DnsTunnelingDetected => StatusCode::FORBIDDEN,
 
         DomainError::RateLimited
         | DomainError::DnsRateLimited

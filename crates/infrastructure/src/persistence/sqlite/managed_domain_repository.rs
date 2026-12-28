@@ -35,9 +35,9 @@ impl BulkCreateStore for BulkCreate<'_> {
     async fn held_rules(
         &mut self,
         group_id: i64,
-    ) -> Result<Vec<(String, String, bool)>, sqlx::Error> {
+    ) -> Result<Vec<(String, String, bool, Option<String>)>, sqlx::Error> {
         sqlx::query_as(
-            "SELECT domain, action, enabled FROM managed_domains
+            "SELECT domain, action, enabled, record_type FROM managed_domains
              WHERE group_id = ? AND expires_at IS NULL AND service_id IS NULL",
         )
         .bind(group_id)
@@ -52,9 +52,9 @@ impl BulkCreateStore for BulkCreate<'_> {
         expires_at: Option<Timestamp>,
     ) -> Result<Option<ManagedDomain>, sqlx::Error> {
         sqlx::query_as::<_, ManagedDomainRow>(AssertSqlSafe(format!(
-            "INSERT INTO managed_domains (name, domain, action, group_id, comment, enabled, created_at, updated_at, expires_at)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-             ON CONFLICT (name, group_id) DO NOTHING
+            "INSERT INTO managed_domains (name, domain, action, group_id, comment, enabled, created_at, updated_at, expires_at, record_type, block_mode)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+             ON CONFLICT DO NOTHING
              RETURNING {MANAGED_DOMAIN_COLUMNS}"
         )))
         .bind(name)
@@ -66,6 +66,8 @@ impl BulkCreateStore for BulkCreate<'_> {
         .bind(&self.now)
         .bind(&self.now)
         .bind(expires_at.map(sql_ts))
+        .bind(rule.record_type.map(|t| t.as_str().to_string()))
+        .bind(rule.block_mode.map(|m| m.to_str().to_string()))
         .fetch_optional(&mut **self.tx)
         .await
         .map(|row| row.map(row_to_managed_domain))
@@ -84,13 +86,15 @@ impl ManagedDomainRepository for SqliteManagedDomainRepository {
             comment,
             enabled,
             expires_in,
+            record_type,
+            block_mode,
         } = new;
         let now = sql_now();
         let expires_at = expires_in.map(expiry_after).transpose()?.map(sql_ts);
 
         let row = sqlx::query_as::<_, ManagedDomainRow>(AssertSqlSafe(format!(
-            "INSERT INTO managed_domains (name, domain, action, group_id, comment, enabled, created_at, updated_at, expires_at)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+            "INSERT INTO managed_domains (name, domain, action, group_id, comment, enabled, created_at, updated_at, expires_at, record_type, block_mode)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
              RETURNING {MANAGED_DOMAIN_COLUMNS}"
         )))
         .bind(&name)
@@ -102,9 +106,16 @@ impl ManagedDomainRepository for SqliteManagedDomainRepository {
         .bind(&now)
         .bind(&now)
         .bind(&expires_at)
+        .bind(record_type.map(|t| t.as_str().to_string()))
+        .bind(block_mode.map(|m| m.to_str().to_string()))
         .fetch_one(&self.pool)
         .await
-        .map_err(write_errors::new_managed_domain("Failed to create managed domain", &name, group_id))?;
+        .map_err(write_errors::new_managed_domain(
+            "Failed to create managed domain",
+            &name,
+            &domain,
+            group_id,
+        ))?;
 
         Ok(row_to_managed_domain(row))
     }
@@ -190,11 +201,12 @@ impl ManagedDomainRepository for SqliteManagedDomainRepository {
             .map_err(db_err("Failed to count managed domains"))?;
         let total = count_row.0 as u64;
 
-        // A name is unique only within its group, so the group breaks ties and
-        // every page boundary falls in the same place on every request.
+        // A name owns several domains within its group, so name, group and
+        // domain together break ties and every page boundary falls in the
+        // same place on every request.
         let page_sql = format!(
             "SELECT {MANAGED_DOMAIN_COLUMNS}
-             FROM managed_domains{where_clause} ORDER BY name ASC, group_id ASC LIMIT ? OFFSET ?"
+             FROM managed_domains{where_clause} ORDER BY name ASC, group_id ASC, domain ASC LIMIT ? OFFSET ?"
         );
         let mut page_query = sqlx::query_as::<_, ManagedDomainRow>(AssertSqlSafe(page_sql));
         if let Some(pattern) = &pattern {
@@ -223,9 +235,15 @@ impl ManagedDomainRepository for SqliteManagedDomainRepository {
             group_id,
             comment,
             enabled,
+            record_type,
+            block_mode,
         } = update;
         let replace_comment = comment.is_some();
         let comment = comment.flatten();
+        let replace_record_type = record_type.is_some();
+        let record_type = record_type.flatten();
+        let replace_block_mode = block_mode.is_some();
+        let block_mode = block_mode.flatten();
         let row = sqlx::query_as::<_, ManagedDomainRow>(AssertSqlSafe(format!(
             "UPDATE managed_domains
              SET name = COALESCE(?, name),
@@ -234,6 +252,8 @@ impl ManagedDomainRepository for SqliteManagedDomainRepository {
                  group_id = COALESCE(?, group_id),
                  comment = CASE WHEN ? THEN ? ELSE comment END,
                  enabled = COALESCE(?, enabled),
+                 record_type = CASE WHEN ? THEN ? ELSE record_type END,
+                 block_mode = CASE WHEN ? THEN ? ELSE block_mode END,
                  updated_at = ?
              WHERE id = ?
              RETURNING {MANAGED_DOMAIN_COLUMNS}"
@@ -245,6 +265,10 @@ impl ManagedDomainRepository for SqliteManagedDomainRepository {
         .bind(replace_comment)
         .bind(&comment)
         .bind(enabled)
+        .bind(replace_record_type)
+        .bind(record_type.map(|t| t.as_str().to_string()))
+        .bind(replace_block_mode)
+        .bind(block_mode.map(|m| m.to_str().to_string()))
         .bind(sql_now())
         .bind(id)
         .fetch_optional(&self.pool)

@@ -1,6 +1,8 @@
 use crate::use_cases::groups::require_group;
 use ferrous_dns_domain::value_objects::validators::validate_comment;
-use ferrous_dns_domain::{DomainAction, DomainError, ManagedDomain};
+use ferrous_dns_domain::{
+    DomainAction, DomainError, ManagedDomain, RecordType, RecordTypeBlockMode,
+};
 use std::sync::Arc;
 use tracing::{error, info, instrument};
 
@@ -18,6 +20,13 @@ pub struct BulkNewManagedDomains {
     pub group_id: i64,
     pub comment: Option<String>,
     pub enabled: bool,
+    /// Names every rule the same: the domains become one rule's domain set.
+    /// Absent names each rule after its domain, as before.
+    pub name: Option<String>,
+    /// Shared scope for every entry: `None` keeps the rules type-agnostic.
+    pub record_type: Option<RecordType>,
+    /// Shared response mode for the scoped denies; needs `record_type`.
+    pub block_mode: Option<RecordTypeBlockMode>,
 }
 
 /// What became of one entry: its domain as stored (trimmed and lowercased),
@@ -56,6 +65,11 @@ impl BulkCreateManagedDomainsUseCase {
         bulk: BulkNewManagedDomains,
     ) -> Result<Vec<BulkEntryResult>, DomainError> {
         validate_comment(bulk.comment.as_deref()).map_err(DomainError::InvalidManagedDomain)?;
+        if let Some(name) = bulk.name.as_deref() {
+            ManagedDomain::validate_name(name).map_err(DomainError::InvalidManagedDomain)?;
+        }
+        ManagedDomain::validate_rule_fields(bulk.record_type, bulk.block_mode)
+            .map_err(DomainError::InvalidManagedDomain)?;
         require_group(self.group_repo.as_ref(), bulk.group_id).await?;
 
         let checked: Vec<(String, Result<(), DomainError>)> = bulk
@@ -73,18 +87,35 @@ impl BulkCreateManagedDomainsUseCase {
         let batch = checked
             .iter()
             .filter(|(_, check)| check.is_ok())
-            .map(|(domain, _)| BulkManagedDomain {
-                rule: NewManagedDomain {
-                    name: domain.clone(),
-                    domain: domain.clone(),
-                    action: bulk.action,
-                    group_id: bulk.group_id,
-                    comment: bulk.comment.clone(),
-                    enabled: bulk.enabled,
-                    expires_in: None,
-                },
-                fallback_name: Some(ManagedDomain::fallback_name(domain, bulk.action))
-                    .filter(|name| ManagedDomain::validate_name(name).is_ok()),
+            .map(|(domain, _)| {
+                // A shared name makes every domain one rule's; without one each
+                // domain names its own rule and falls back to `<domain> (<action>)`
+                // when that name is taken. An explicit name has no fallback: a
+                // clash is reported, never renamed.
+                let (name, fallback_name) = match bulk.name.as_deref() {
+                    Some(name) => (name.to_string(), None),
+                    None => (
+                        domain.clone(),
+                        Some(ManagedDomain::fallback_name(domain, bulk.action))
+                            .filter(|name| ManagedDomain::validate_name(name).is_ok()),
+                    ),
+                };
+                BulkManagedDomain {
+                    rule: NewManagedDomain {
+                        name,
+                        domain: domain.clone(),
+                        action: bulk.action,
+                        group_id: bulk.group_id,
+                        comment: bulk.comment.clone(),
+                        enabled: bulk.enabled,
+                        expires_in: None,
+                        // The bulk form shares one scope across every entry; `None`
+                        // keeps them type-agnostic, as the single form's default.
+                        record_type: bulk.record_type,
+                        block_mode: bulk.block_mode,
+                    },
+                    fallback_name,
+                }
             })
             .collect();
         let mut stored = self.repo.create_many(batch).await?.into_iter();

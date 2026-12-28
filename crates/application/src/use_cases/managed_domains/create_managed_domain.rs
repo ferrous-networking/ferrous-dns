@@ -32,6 +32,8 @@ impl CreateManagedDomainUseCase {
         ManagedDomain::validate_name(&new.name).map_err(DomainError::InvalidManagedDomain)?;
         ManagedDomain::validate_domain(&new.domain).map_err(DomainError::InvalidManagedDomain)?;
         validate_comment(new.comment.as_deref()).map_err(DomainError::InvalidManagedDomain)?;
+        ManagedDomain::validate_rule_fields(new.record_type, new.block_mode)
+            .map_err(DomainError::InvalidManagedDomain)?;
         if let Some(expires_in) = new.expires_in {
             ManagedDomain::validate_expiry(expires_in)
                 .map_err(DomainError::InvalidManagedDomain)?;

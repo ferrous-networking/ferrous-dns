@@ -129,7 +129,7 @@ async fn engine_holding_a_list(db: &TestDb) -> (Arc<BlockFilterEngine>, TcpListe
         .unwrap()
         .unwrap();
     assert_eq!(
-        engine.check("held.test", DEFAULT_GROUP_ID),
+        engine.check("held.test", None, DEFAULT_GROUP_ID),
         FilterDecision::Block(BlockSource::Blocklist)
     );
     set_sync_dates(db, "blocklist_sources").await;
@@ -297,16 +297,16 @@ backend_tests! {
         }
         for index in 0..4 {
             assert_eq!(
-                engine.check(&format!("bounded-{index}.test"), DEFAULT_GROUP_ID),
+                engine.check(&format!("bounded-{index}.test"), None, DEFAULT_GROUP_ID),
                 FilterDecision::Block(BlockSource::Blocklist)
             );
             assert_eq!(
-                engine.check(&format!("child.bounded-{index}.test"), DEFAULT_GROUP_ID),
+                engine.check(&format!("child.bounded-{index}.test"), None, DEFAULT_GROUP_ID),
                 FilterDecision::ExplicitAllow
             );
         }
         assert_eq!(
-            engine.check("bounded-4.test", DEFAULT_GROUP_ID),
+            engine.check("bounded-4.test", None, DEFAULT_GROUP_ID),
             FilterDecision::Allow
         );
     }
@@ -466,11 +466,11 @@ backend_tests! {
             "covered reloads must not rebuild again"
         );
         assert_eq!(
-            engine.check("new-reload.test", DEFAULT_GROUP_ID),
+            engine.check("new-reload.test", None, DEFAULT_GROUP_ID),
             FilterDecision::Block(BlockSource::Blocklist)
         );
         assert_eq!(
-            engine.check("old-reload.test", DEFAULT_GROUP_ID),
+            engine.check("old-reload.test", None, DEFAULT_GROUP_ID),
             FilterDecision::Allow
         );
     }
@@ -516,7 +516,7 @@ backend_tests! {
         .await
         .expect("the committed change must be published without its caller");
         assert_eq!(
-            engine.check("added.test", DEFAULT_GROUP_ID),
+            engine.check("added.test", None, DEFAULT_GROUP_ID),
             FilterDecision::Block(BlockSource::Blocklist)
         );
     }
@@ -530,7 +530,7 @@ backend_tests! {
         engine.reload().await.unwrap();
 
         assert_eq!(
-            engine.check("held.test", DEFAULT_GROUP_ID),
+            engine.check("held.test", None, DEFAULT_GROUP_ID),
             FilterDecision::Block(BlockSource::Blocklist),
             "an edit elsewhere must not unblock a list that could not be downloaded again"
         );
@@ -568,11 +568,11 @@ backend_tests! {
             .unwrap();
 
         assert_eq!(
-            engine.check("fresh.test", DEFAULT_GROUP_ID),
+            engine.check("fresh.test", None, DEFAULT_GROUP_ID),
             FilterDecision::Block(BlockSource::Blocklist)
         );
         assert_eq!(
-            engine.check("held.test", DEFAULT_GROUP_ID),
+            engine.check("held.test", None, DEFAULT_GROUP_ID),
             FilterDecision::Allow,
             "the new download replaces the held copy"
         );
@@ -642,7 +642,7 @@ backend_tests! {
             .unwrap();
 
         assert_eq!(
-            engine.check("held.test", DEFAULT_GROUP_ID),
+            engine.check("held.test", None, DEFAULT_GROUP_ID),
             FilterDecision::Block(BlockSource::Blocklist),
             "a failed download must not unblock the list"
         );

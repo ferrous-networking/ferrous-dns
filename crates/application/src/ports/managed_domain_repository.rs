@@ -1,5 +1,7 @@
 use async_trait::async_trait;
-use ferrous_dns_domain::{DomainAction, DomainError, ManagedDomain};
+use ferrous_dns_domain::{
+    DomainAction, DomainError, ManagedDomain, RecordType, RecordTypeBlockMode,
+};
 use std::time::Duration;
 
 /// Fields to change on a managed domain; `None` keeps the stored value, and
@@ -12,6 +14,11 @@ pub struct ManagedDomainUpdate {
     pub group_id: Option<i64>,
     pub comment: Option<Option<String>>,
     pub enabled: Option<bool>,
+    /// `Some(None)` clears the record-type restriction, making the rule
+    /// type-agnostic again.
+    pub record_type: Option<Option<RecordType>>,
+    /// `Some(None)` clears the mode; a scoped deny without one answers NXDOMAIN.
+    pub block_mode: Option<Option<RecordTypeBlockMode>>,
 }
 
 /// A managed domain to create.
@@ -26,6 +33,11 @@ pub struct NewManagedDomain {
     /// Expires the rule that long after it is created; `None` keeps it until
     /// it is deleted.
     pub expires_in: Option<Duration>,
+    /// Restricts the rule to one DNS record type; `None` keeps it
+    /// type-agnostic.
+    pub record_type: Option<RecordType>,
+    /// The answer a record-type-scoped deny gives; `None` defaults to NXDOMAIN.
+    pub block_mode: Option<RecordTypeBlockMode>,
 }
 
 /// A managed domain to create in a batch. `fallback_name` is tried when the

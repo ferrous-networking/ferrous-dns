@@ -1493,7 +1493,7 @@ Returns the managed domains sorted by name, then by group, as a [page](#paginati
 POST /ferrous/api/v1/managed-domains
 ```
 
-**Auth:** session or API key · **Returns:** `201` `ManagedDomainResponse` · **Errors:** `400` invalid name, domain, comment, action or expiry, `404` unknown group, `409` name taken in the group
+**Auth:** session or API key · **Returns:** `201` `ManagedDomainResponse` · **Errors:** `400` invalid name, domain, comment, action, record type, block mode or expiry, `404` unknown group, `409` the group already has a rule under that name for that domain, or a typed rule for the same domain and record type
 
 ```json
 {
@@ -1506,6 +1506,8 @@ POST /ferrous/api/v1/managed-domains
 
 `action` is `deny` (block) or `allow`. `group_id` defaults to the default group, `enabled` to `true`.
 
+`record_type` (e.g. `AAAA`) narrows a rule to DNS queries of that type — a `deny` of `AAAA` for `vpn.example.com` stops IPv6 answers for it while A queries still resolve. Without it the rule applies to every query type. `block_mode` (`nxdomain`, the default, or `nodata`) chooses how a type-scoped `deny` is answered and only applies with `record_type`; sending it without `record_type` is a `400`. A type-scoped rule outranks a type-agnostic one in both directions: a typed allow beats a generic deny and a typed deny beats a generic allow. [Create Domains in Bulk](#create-domains-in-bulk) scopes every rule it creates the same way.
+
 `expires_in_secs` (60 to 2592000, i.e. 30 days) makes a temporary rule: it stops applying when it expires and is deleted at most 30 seconds later. The response's `expires_at` holds that time in UTC (`YYYY-MM-DD HH:MM:SS`), or `null` for a rule that never expires; `PUT` leaves it as it is.
 
 ### Create Domains in Bulk
@@ -1514,7 +1516,7 @@ POST /ferrous/api/v1/managed-domains
 POST /ferrous/api/v1/managed-domains/bulk
 ```
 
-**Auth:** session or API key · **Returns:** `200` `BulkCreateManagedDomainsResponse` · **Errors:** `400` invalid action or comment, or `domains` empty or longer than 10000 entries, `404` unknown group
+**Auth:** session or API key · **Returns:** `200` `BulkCreateManagedDomainsResponse` · **Errors:** `400` invalid action, name, comment, record type or block mode, or `domains` empty or longer than 10000 entries, `404` unknown group
 
 ```json
 {
@@ -1527,7 +1529,9 @@ POST /ferrous/api/v1/managed-domains/bulk
 
 Adds every domain as a permanent rule with the same `action`, group, `comment` and `enabled` state, in one write, and rebuilds the block filter once. The body may take up to 3 MB, room for 10000 domains of any valid length. `group_id` defaults to the default group, `enabled` to `true`. Each domain is trimmed, lowercased and checked as [Create Domain](#create-domain) checks it; one invalid domain does not stop the others.
 
-A rule is named after its domain. When the group already has a rule by that name, such as a deny of the same domain, the rule is named `<domain> (<action>)` instead.
+`record_type` and `block_mode` scope every rule the same way [Create Domain](#create-domain) scopes a single one; absent keeps the rules type-agnostic. A rule the group already holds with the same domain, action, enabled state **and record type** answers `existing`.
+
+`name` is optional. Given, every rule takes that name and the domains become one rule's domain set — `example.com` and `*.example.com` under the name `My site`, say. Absent, each rule is named after its domain; when the group already has a rule under that name for that domain, the rule is named `<domain> (<action>)` instead.
 
 The reply holds one result per domain, in request order:
 
@@ -1544,7 +1548,7 @@ The reply holds one result per domain, in request order:
 | `status` | Meaning |
 |:---------|:--------|
 | `added` | The rule was created |
-| `existing` | The group already has a permanent rule for the domain with the same action and enabled state, so nothing was written. A blocked service's rule does not count, since it goes when the service is unblocked. With an `error`, every name the rule could take is used by other rules |
+| `existing` | The group already has a permanent rule for the domain with the same action, enabled state and record type, so nothing was written. A blocked service's rule does not count, since it goes when the service is unblocked. With an `error`, every name the rule could take is used by other rules |
 | `invalid` | The domain is not valid; `error` says why |
 
 A temporary rule, such as an allow from the query log, does not count as existing: the bulk rule is added beside it and outlasts it. Sending the same list again adds nothing twice.
@@ -1557,9 +1561,9 @@ PUT    /ferrous/api/v1/managed-domains/{id}
 DELETE /ferrous/api/v1/managed-domains/{id}
 ```
 
-**Auth:** session or API key · **Returns:** `GET` `200` `ManagedDomainResponse`; `PUT` `200` `ManagedDomainResponse`; `DELETE` `204` · **Errors:** `GET` `404` unknown domain; `PUT` `400` invalid name, domain, comment or action, `404` unknown domain or group, `409` name taken in the target group; `DELETE` `404` unknown domain
+**Auth:** session or API key · **Returns:** `GET` `200` `ManagedDomainResponse`; `PUT` `200` `ManagedDomainResponse`; `DELETE` `204` · **Errors:** `GET` `404` unknown domain; `PUT` `400` invalid name, domain, comment, action, record type or block mode, `404` unknown domain or group, `409` the target group already has a rule under that name for that domain, or a typed rule for the same domain and record type; `DELETE` `404` unknown domain
 
-`PUT` is a partial update: an absent field keeps its value. Send `"comment": null` to clear the comment.
+`PUT` is a partial update: an absent field keeps its value. Send `"comment": null` to clear the comment. `"record_type": null` makes the rule type-agnostic again and clears its `block_mode` with it.
 
 ---
 

@@ -33,7 +33,8 @@ impl UpdateManagedDomainUseCase {
         id: i64,
         update: ManagedDomainUpdate,
     ) -> Result<ManagedDomain, DomainError> {
-        self.repo
+        let existing = self
+            .repo
             .get_by_id(id)
             .await?
             .ok_or(DomainError::ManagedDomainNotFound(id))?;
@@ -47,6 +48,29 @@ impl UpdateManagedDomainUseCase {
         }
 
         validate_comment(update.comment.as_ref().and_then(Option::as_deref))
+            .map_err(DomainError::InvalidManagedDomain)?;
+
+        // The record-type fields validate as a pair once the update is applied:
+        // a block mode needs the record type to scope it to, whichever side
+        // each comes from. Clearing the scope explicitly clears the mode with
+        // it, so a stale mode can never outlive the type it belongs to.
+        let mut update = update;
+        if update.record_type == Some(None) && update.block_mode.is_none() {
+            update.block_mode = Some(None);
+        }
+        let record_type = update
+            .record_type
+            .as_ref()
+            .and_then(Option::as_ref)
+            .copied()
+            .or(existing.record_type);
+        let block_mode = update
+            .block_mode
+            .as_ref()
+            .and_then(Option::as_ref)
+            .copied()
+            .or(existing.block_mode);
+        ManagedDomain::validate_rule_fields(record_type, block_mode)
             .map_err(DomainError::InvalidManagedDomain)?;
 
         if let Some(gid) = update.group_id {

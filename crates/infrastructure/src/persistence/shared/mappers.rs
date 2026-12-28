@@ -9,11 +9,12 @@ use ferrous_dns_application::ports::{
 };
 use ferrous_dns_domain::{
     ApiToken, AuthSession, BlockedService, Client, ClientSubnet, CustomService, DohId, DomainError,
-    Group, ManagedDomain, MfaChallenge, MfaMethod, RecoveryCode, RegexFilter, SafeSearchConfig,
-    SafeSearchEngine, ScheduleAction, ScheduleProfile, TimeSlot, User, UserMfa, UserRole,
-    UserSource, WebauthnCredential, YouTubeMode,
+    Group, ManagedDomain, MfaChallenge, MfaMethod, RecordType, RecordTypeBlockMode, RecoveryCode,
+    RegexFilter, SafeSearchConfig, SafeSearchEngine, ScheduleAction, ScheduleProfile, TimeSlot,
+    User, UserMfa, UserRole, UserSource, WebauthnCredential, YouTubeMode,
 };
 use jiff::tz::TimeZone;
+use std::str::FromStr;
 use std::sync::Arc;
 use tracing::{error, warn};
 
@@ -326,9 +327,11 @@ pub(crate) struct ManagedDomainRow<T> {
     pub created_at: T,
     pub updated_at: T,
     pub expires_at: Option<T>,
+    pub record_type: Option<String>,
+    pub block_mode: Option<String>,
 }
 
-pub(crate) const MANAGED_DOMAIN_COLUMNS: &str = "id, name, domain, action, group_id, comment, enabled, service_id, created_at, updated_at, expires_at";
+pub(crate) const MANAGED_DOMAIN_COLUMNS: &str = "id, name, domain, action, group_id, comment, enabled, service_id, created_at, updated_at, expires_at, record_type, block_mode";
 
 pub(crate) fn row_to_managed_domain<T: StoredTime>(
     ManagedDomainRow {
@@ -343,6 +346,8 @@ pub(crate) fn row_to_managed_domain<T: StoredTime>(
         created_at,
         updated_at,
         expires_at,
+        record_type,
+        block_mode,
     }: ManagedDomainRow<T>,
 ) -> ManagedDomain {
     ManagedDomain {
@@ -357,6 +362,14 @@ pub(crate) fn row_to_managed_domain<T: StoredTime>(
         created_at: Some(created_at.into_text()),
         updated_at: Some(updated_at.into_text()),
         expires_at: expires_at.map(StoredTime::into_text),
+        // Text the API validated on the way in; anything else reads as unset
+        // rather than failing a whole page of rules.
+        record_type: record_type
+            .as_deref()
+            .and_then(|s| RecordType::from_str(s).ok()),
+        block_mode: block_mode
+            .as_deref()
+            .and_then(|s| RecordTypeBlockMode::from_str(s).ok()),
     }
 }
 
@@ -835,7 +848,21 @@ pub(crate) struct FilterRuleRow {
     pub group_id: i64,
 }
 
-pub(crate) const MANAGED_DOMAIN_RULE_COLUMNS: &str = "id, name, domain AS value, action, group_id";
+/// A managed domain as a block build reads it: the rule fields plus the
+/// record-type scope and block mode, as stored text.
+#[derive(sqlx::FromRow)]
+pub(crate) struct ManagedFilterRuleRow {
+    pub id: i64,
+    pub name: String,
+    pub value: String,
+    pub action: String,
+    pub group_id: i64,
+    pub record_type: Option<String>,
+    pub block_mode: Option<String>,
+}
+
+pub(crate) const MANAGED_DOMAIN_RULE_COLUMNS: &str =
+    "id, name, domain AS value, action, group_id, record_type, block_mode";
 pub(crate) const REGEX_FILTER_RULE_COLUMNS: &str = "id, name, pattern AS value, action, group_id";
 
 pub(crate) fn row_to_filter_rule(
@@ -853,6 +880,30 @@ pub(crate) fn row_to_filter_rule(
         value,
         action,
         group_id,
+        record_type: None,
+        block_mode: None,
+    }
+}
+
+pub(crate) fn row_to_managed_filter_rule(
+    ManagedFilterRuleRow {
+        id,
+        name,
+        value,
+        action,
+        group_id,
+        record_type,
+        block_mode,
+    }: ManagedFilterRuleRow,
+) -> FilterRuleRecord {
+    FilterRuleRecord {
+        id,
+        name,
+        value,
+        action,
+        group_id,
+        record_type,
+        block_mode,
     }
 }
 

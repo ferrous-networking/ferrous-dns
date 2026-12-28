@@ -49,7 +49,9 @@
                 action: 'deny',
                 group_id: 1,
                 comment: '',
-                enabled: true
+                enabled: true,
+                record_type: '',
+                block_mode: 'nxdomain'
             },
             mFormError: '',
             mSaving: false,
@@ -59,6 +61,8 @@
             mBulkReport: null,
             // The backend's MAX_BULK_MANAGED_DOMAINS.
             mBulkMax: 10000,
+            // DNS record types the Managed Domains form offers; '' means type-agnostic.
+            recordTypes: ['A', 'AAAA', 'CNAME', 'MX', 'TXT', 'PTR', 'NS', 'SOA', 'SRV', 'HTTPS', 'SVCB', 'CAA', 'TLSA', 'DNSKEY', 'DS', 'NAPTR', 'SSHFP', 'DNAME'],
 
             // --- REGEX FILTERS ---
             rgFilters: [],
@@ -508,6 +512,38 @@
                 return this.mPage * this.mPageSize < this.mTotal;
             },
 
+            // Rules of one name and group are one rule: the table shows one
+            // row per name, with every domain it owns.
+            get mGroups() {
+                const out = [];
+                const byKey = new Map();
+                for (const domain of this.mSources) {
+                    const key = `${domain.name}\u0000${domain.group_id}`;
+                    let group = byKey.get(key);
+                    if (!group) {
+                        group = {
+                            name: domain.name,
+                            group_id: domain.group_id,
+                            rules: [],
+                            domains: [],
+                            first: domain,
+                            enabled: domain.enabled,
+                            action: domain.action,
+                            record_type: domain.record_type,
+                            block_mode: domain.block_mode,
+                            comment: domain.comment,
+                            service_id: domain.service_id,
+                            expires_at: domain.expires_at
+                        };
+                        byKey.set(key, group);
+                        out.push(group);
+                    }
+                    group.rules.push(domain);
+                    group.domains.push(domain.domain);
+                }
+                return out;
+            },
+
             async mChangePage(delta) {
                 const next = this.mPage + delta;
                 if (next < 1) return;
@@ -516,18 +552,21 @@
                 await this.loadManagedDomains();
             },
 
-            mEditDomain(domain) {
+            mEditGroup(group) {
                 this.mBulk = false;
                 this.mBulkReport = null;
-                this.mEditingDomain = domain;
+                this.mEditingDomain = group;
                 this.mForm = {
-                    name: domain.name,
-                    domain: domain.domain,
-                    action: domain.action,
-                    group_id: domain.group_id,
-                    comment: domain.comment || '',
-                    enabled: domain.enabled
+                    name: group.name,
+                    domain: '',
+                    action: group.first.action,
+                    group_id: group.group_id,
+                    comment: group.first.comment || '',
+                    enabled: group.first.enabled,
+                    record_type: group.first.record_type || '',
+                    block_mode: group.first.block_mode || 'nxdomain'
                 };
+                this.mBulkText = group.rules.map(r => r.domain).join('\n');
                 this.mFormError = '';
                 this.$nextTick(() => scheduleLucide());
             },
@@ -543,7 +582,9 @@
                     action: 'deny',
                     group_id: this.defaultGroupId(),
                     comment: '',
-                    enabled: true
+                    enabled: true,
+                    record_type: '',
+                    block_mode: 'nxdomain'
                 };
             },
 
@@ -556,24 +597,17 @@
                     action: this.mForm.action,
                     group_id: parseInt(this.mForm.group_id),
                     comment: this.mForm.comment.trim() || null,
-                    enabled: this.mForm.enabled
+                    enabled: this.mForm.enabled,
+                    record_type: this.mForm.record_type || null,
+                    block_mode: this.mForm.record_type && this.mForm.action === 'deny' ? this.mForm.block_mode : null
                 };
 
                 try {
-                    let res;
-                    if (this.mEditingDomain) {
-                        res = await fetch(`${API_BASE}/managed-domains/${this.mEditingDomain.id}`, {
-                            method: 'PUT',
-                            headers: {'Content-Type': 'application/json'},
-                            body: JSON.stringify(payload)
-                        });
-                    } else {
-                        res = await fetch(`${API_BASE}/managed-domains`, {
-                            method: 'POST',
-                            headers: {'Content-Type': 'application/json'},
-                            body: JSON.stringify(payload)
-                        });
-                    }
+                    const res = await fetch(`${API_BASE}/managed-domains`, {
+                        method: 'POST',
+                        headers: {'Content-Type': 'application/json'},
+                        body: JSON.stringify(payload)
+                    });
 
                     if (res.ok) {
                         await this.loadManagedDomains();
@@ -585,6 +619,91 @@
                 } catch (e) {
                     console.error('Error saving managed domain:', e);
                     this.mFormError = t("Network error: ") + e.message;
+                }
+            },
+
+            // Saving a named rule diffs its domain set: kept domains take the
+            // form's shared fields, added ones join under the name, removed
+            // ones are deleted.
+            async mSaveGroup() {
+                this.mFormError = '';
+                const entries = this.mBulkParse();
+                if (!entries.length) {
+                    this.mFormError = t("Add at least one domain");
+                    return;
+                }
+                const invalid = entries.filter(e => e.error);
+                if (invalid.length) {
+                    this.mFormError = t("Some domains are invalid") + ': ' + invalid[0].error;
+                    return;
+                }
+                const name = this.mForm.name.trim();
+                if (!name) {
+                    this.mFormError = t("Add a name for the rule");
+                    return;
+                }
+
+                const group = this.mEditingDomain;
+                const payload = {
+                    name,
+                    action: this.mForm.action,
+                    group_id: parseInt(this.mForm.group_id),
+                    comment: this.mForm.comment.trim() || null,
+                    enabled: this.mForm.enabled,
+                    record_type: this.mForm.record_type || null,
+                    block_mode: this.mForm.record_type && this.mForm.action === 'deny' ? this.mForm.block_mode : null
+                };
+                const domains = entries.map(e => e.text.toLowerCase());
+                const existing = new Map(group.rules.map(r => [r.domain, r]));
+                const kept = domains.filter(d => existing.has(d));
+                const added = domains.filter(d => !existing.has(d));
+                const removed = group.rules.filter(r => !domains.includes(r.domain));
+
+                this.mSaving = true;
+                try {
+                    for (const domain of kept) {
+                        const res = await fetch(`${API_BASE}/managed-domains/${existing.get(domain).id}`, {
+                            method: 'PUT',
+                            headers: {'Content-Type': 'application/json'},
+                            body: JSON.stringify(payload)
+                        });
+                        if (!res.ok) {
+                            this.mFormError = (await res.text()) || t("Failed to save managed domain");
+                            return;
+                        }
+                    }
+                    for (const rule of removed) {
+                        const res = await fetch(`${API_BASE}/managed-domains/${rule.id}`, {method: 'DELETE'});
+                        if (!res.ok) {
+                            this.mFormError = (await res.text()) || t("Failed to delete: ");
+                            return;
+                        }
+                    }
+                    if (added.length) {
+                        const res = await fetch(`${API_BASE}/managed-domains/bulk`, {
+                            method: 'POST',
+                            headers: {'Content-Type': 'application/json'},
+                            body: JSON.stringify({...payload, domains: added})
+                        });
+                        if (!res.ok) {
+                            const body = await res.json().catch(() => null);
+                            this.mFormError = body?.error || t("Failed to add domains");
+                            return;
+                        }
+                        const {results} = await res.json();
+                        const failed = results.filter(r => r.status !== 'added' && r.status !== 'existing');
+                        if (failed.length) {
+                            this.mFormError = failed[0].error || t("Failed to add domains");
+                            return;
+                        }
+                    }
+                    await this.loadManagedDomains();
+                    this.mCancelForm();
+                } catch (e) {
+                    console.error('Error saving managed domain:', e);
+                    this.mFormError = t("Network error: ") + e.message;
+                } finally {
+                    this.mSaving = false;
                 }
             },
 
@@ -644,6 +763,11 @@
             async mSaveBulk() {
                 this.mFormError = '';
                 this.mBulkReport = null;
+                const name = this.mForm.name.trim();
+                if (!name) {
+                    this.mFormError = t("Add a name for the rule");
+                    return;
+                }
                 const entries = this.mBulkParse();
                 if (!entries.length) {
                     this.mFormError = t("Add at least one domain");
@@ -664,7 +788,10 @@
                             action: this.mForm.action,
                             group_id: parseInt(this.mForm.group_id),
                             comment: this.mForm.comment.trim() || null,
-                            enabled: this.mForm.enabled
+                            enabled: this.mForm.enabled,
+                            name,
+                            record_type: this.mForm.record_type || null,
+                            block_mode: this.mForm.record_type && this.mForm.action === 'deny' ? this.mForm.block_mode : null
                         })
                     });
                     if (!res.ok) {
@@ -709,34 +836,45 @@
                 }
             },
 
-            async mToggleStatus(domain) {
+            async mToggleGroup(group) {
+                const target = !group.first.enabled;
                 try {
-                    const res = await fetch(`${API_BASE}/managed-domains/${domain.id}`, {
-                        method: 'PUT',
-                        headers: {'Content-Type': 'application/json'},
-                        body: JSON.stringify({enabled: !domain.enabled})
-                    });
-                    if (res.ok) {
-                        domain.enabled = !domain.enabled;
+                    const results = await Promise.all(group.rules.map(rule =>
+                        fetch(`${API_BASE}/managed-domains/${rule.id}`, {
+                            method: 'PUT',
+                            headers: {'Content-Type': 'application/json'},
+                            body: JSON.stringify({enabled: target})
+                        })
+                    ));
+                    if (results.every(r => r.ok)) {
+                        group.rules.forEach(rule => {
+                            rule.enabled = target;
+                        });
                     } else {
                         showToast(t("Failed to toggle status"), 'error');
+                        await this.loadManagedDomains();
                     }
                 } catch (e) {
                     console.error('Error toggling managed domain status:', e);
                 }
             },
 
-            async mChangeGroup(domain, newGroupId) {
+            async mChangeGroup(group, newGroupId) {
                 try {
-                    const res = await fetch(`${API_BASE}/managed-domains/${domain.id}`, {
-                        method: 'PUT',
-                        headers: {'Content-Type': 'application/json'},
-                        body: JSON.stringify({group_id: newGroupId})
-                    });
-                    if (res.ok) {
-                        domain.group_id = newGroupId;
+                    const results = await Promise.all(group.rules.map(rule =>
+                        fetch(`${API_BASE}/managed-domains/${rule.id}`, {
+                            method: 'PUT',
+                            headers: {'Content-Type': 'application/json'},
+                            body: JSON.stringify({group_id: newGroupId})
+                        })
+                    ));
+                    if (results.every(r => r.ok)) {
+                        group.rules.forEach(rule => {
+                            rule.group_id = newGroupId;
+                        });
+                        group.group_id = newGroupId;
                     } else {
-                        const errorText = await res.text();
+                        const errorText = await results.find(r => !r.ok).text();
                         showToast(t("Failed to change group: ") + errorText, 'error');
                         await this.loadManagedDomains();
                     }
@@ -746,20 +884,24 @@
                 }
             },
 
-            async mDeleteDomain(domain) {
-                if (!confirm(t("Delete managed domain \"{0}\" ({1})? This cannot be undone.", {0: domain.name, 1: domain.domain}))) {
+            async mDeleteGroup(group) {
+                const what = group.rules.length === 1
+                    ? group.first.domain
+                    : tn('{count} domain', '{count} domains', group.rules.length);
+                if (!confirm(t("Delete managed domain \"{0}\" ({1})? This cannot be undone.", {0: group.name, 1: what}))) {
                     return;
                 }
 
                 try {
-                    const res = await fetch(`${API_BASE}/managed-domains/${domain.id}`, {
-                        method: 'DELETE'
-                    });
-                    if (res.ok) {
+                    const results = await Promise.all(group.rules.map(rule =>
+                        fetch(`${API_BASE}/managed-domains/${rule.id}`, {method: 'DELETE'})
+                    ));
+                    if (results.every(r => r.ok)) {
                         await this.loadManagedDomains();
                     } else {
-                        const errorText = await res.text();
+                        const errorText = await results.find(r => !r.ok).text();
                         showToast(t("Failed to delete: ") + errorText, 'error');
+                        await this.loadManagedDomains();
                     }
                 } catch (e) {
                     console.error('Error deleting managed domain:', e);

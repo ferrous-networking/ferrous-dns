@@ -22,6 +22,8 @@ fn new_domain(name: &str, domain: &str, action: DomainAction) -> NewManagedDomai
         comment: None,
         enabled: true,
         expires_in: None,
+        record_type: None,
+        block_mode: None,
     }
 }
 
@@ -314,6 +316,44 @@ async fn test_update_change_action() {
 
     assert!(result.is_ok());
     assert_eq!(result.unwrap().action, DomainAction::Allow);
+}
+
+#[tokio::test]
+async fn test_update_clearing_the_record_type_clears_the_block_mode_too() {
+    use ferrous_dns_domain::{RecordType, RecordTypeBlockMode};
+
+    let repo = Arc::new(MockManagedDomainRepository::new());
+    let group_repo = Arc::new(MockGroupRepository::new());
+    let engine = Arc::new(MockBlockFilterEngine::new());
+    let create_uc =
+        CreateManagedDomainUseCase::new(repo.clone(), group_repo.clone(), engine.clone());
+    let update_uc = UpdateManagedDomainUseCase::new(repo, group_repo, engine);
+
+    let created = create_uc
+        .execute(NewManagedDomain {
+            record_type: Some(RecordType::AAAA),
+            block_mode: Some(RecordTypeBlockMode::NoData),
+            ..new_domain("No IPv6", "vpn.example.com", DomainAction::Deny)
+        })
+        .await
+        .unwrap();
+    assert_eq!(created.record_type, Some(RecordType::AAAA));
+
+    // An explicit `null` scope clears the mode with it instead of 400-ing on
+    // the pair the merge would otherwise leave behind.
+    let result = update_uc
+        .execute(
+            created.id.unwrap(),
+            ManagedDomainUpdate {
+                record_type: Some(None),
+                ..Default::default()
+            },
+        )
+        .await
+        .unwrap();
+
+    assert_eq!(result.record_type, None);
+    assert_eq!(result.block_mode, None);
 }
 
 #[tokio::test]

@@ -154,7 +154,7 @@ async fn build_engine(
 #[track_caller]
 fn assert_blocked(engine: &Arc<BlockFilterEngine>, domain: &str, why: &str) {
     assert_eq!(
-        engine.check(domain, DEFAULT_GROUP_ID),
+        engine.check(domain, None, DEFAULT_GROUP_ID),
         FilterDecision::Block(BlockSource::Blocklist),
         "{why}"
     );
@@ -163,7 +163,7 @@ fn assert_blocked(engine: &Arc<BlockFilterEngine>, domain: &str, why: &str) {
 #[track_caller]
 fn assert_allowed(engine: &Arc<BlockFilterEngine>, domain: &str, why: &str) {
     assert_eq!(
-        engine.check(domain, DEFAULT_GROUP_ID),
+        engine.check(domain, None, DEFAULT_GROUP_ID),
         FilterDecision::Allow,
         "{why}"
     );

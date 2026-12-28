@@ -35,9 +35,9 @@ impl BulkCreateStore for BulkCreate<'_> {
     async fn held_rules(
         &mut self,
         group_id: i64,
-    ) -> Result<Vec<(String, String, bool)>, sqlx::Error> {
+    ) -> Result<Vec<(String, String, bool, Option<String>)>, sqlx::Error> {
         sqlx::query_as(
-            "SELECT domain, action, enabled FROM managed_domains
+            "SELECT domain, action, enabled, record_type FROM managed_domains
              WHERE group_id = $1 AND expires_at IS NULL AND service_id IS NULL",
         )
         .bind(group_id)
@@ -52,9 +52,9 @@ impl BulkCreateStore for BulkCreate<'_> {
         expires_at: Option<Timestamp>,
     ) -> Result<Option<ManagedDomain>, sqlx::Error> {
         sqlx::query_as::<_, ManagedDomainRow>(AssertSqlSafe(format!(
-            "INSERT INTO managed_domains (name, domain, action, group_id, comment, enabled, created_at, updated_at, expires_at)
-             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
-             ON CONFLICT (name, group_id) DO NOTHING
+            "INSERT INTO managed_domains (name, domain, action, group_id, comment, enabled, created_at, updated_at, expires_at, record_type, block_mode)
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
+             ON CONFLICT DO NOTHING
              RETURNING {MANAGED_DOMAIN_COLUMNS}"
         )))
         .bind(name)
@@ -66,6 +66,8 @@ impl BulkCreateStore for BulkCreate<'_> {
         .bind(self.now.to_sqlx())
         .bind(self.now.to_sqlx())
         .bind(expires_at.map(|t| t.to_sqlx()))
+        .bind(rule.record_type.map(|t| t.as_str().to_string()))
+        .bind(rule.block_mode.map(|m| m.to_str().to_string()))
         .fetch_optional(&mut **self.tx)
         .await
         .map(|row| row.map(row_to_managed_domain))
@@ -84,13 +86,15 @@ impl ManagedDomainRepository for PostgresManagedDomainRepository {
             comment,
             enabled,
             expires_in,
+            record_type,
+            block_mode,
         } = new;
         let now = Timestamp::now();
         let expires_at = expires_in.map(expiry_after).transpose()?;
 
         let row = sqlx::query_as::<_, ManagedDomainRow>(AssertSqlSafe(format!(
-            "INSERT INTO managed_domains (name, domain, action, group_id, comment, enabled, created_at, updated_at, expires_at)
-             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+            "INSERT INTO managed_domains (name, domain, action, group_id, comment, enabled, created_at, updated_at, expires_at, record_type, block_mode)
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
              RETURNING {MANAGED_DOMAIN_COLUMNS}"
         )))
         .bind(&name)
@@ -102,9 +106,16 @@ impl ManagedDomainRepository for PostgresManagedDomainRepository {
         .bind(now.to_sqlx())
         .bind(now.to_sqlx())
         .bind(expires_at.map(|t| t.to_sqlx()))
+        .bind(record_type.map(|t| t.as_str().to_string()))
+        .bind(block_mode.map(|m| m.to_str().to_string()))
         .fetch_one(&self.pool)
         .await
-        .map_err(write_errors::new_managed_domain("Failed to create managed domain", &name, group_id))?;
+        .map_err(write_errors::new_managed_domain(
+            "Failed to create managed domain",
+            &name,
+            &domain,
+            group_id,
+        ))?;
 
         Ok(row_to_managed_domain(row))
     }
@@ -158,7 +169,7 @@ impl ManagedDomainRepository for PostgresManagedDomainRepository {
     #[instrument(skip(self))]
     async fn get_all(&self) -> Result<Vec<ManagedDomain>, DomainError> {
         let rows = sqlx::query_as::<_, ManagedDomainRow>(AssertSqlSafe(format!(
-            "SELECT {MANAGED_DOMAIN_COLUMNS} FROM managed_domains ORDER BY name COLLATE \"C\" ASC"
+            "SELECT {MANAGED_DOMAIN_COLUMNS} FROM managed_domains ORDER BY name COLLATE \"C\" ASC, domain COLLATE \"C\" ASC"
         )))
         .fetch_all(&self.pool)
         .await
@@ -202,7 +213,7 @@ impl ManagedDomainRepository for PostgresManagedDomainRepository {
         let page_sql = format!(
             "SELECT {MANAGED_DOMAIN_COLUMNS}
              FROM managed_domains{where_clause}
-             ORDER BY name COLLATE \"C\" ASC, group_id ASC LIMIT ${limit_at} OFFSET ${}",
+             ORDER BY name COLLATE \"C\" ASC, group_id ASC, domain COLLATE \"C\" ASC LIMIT ${limit_at} OFFSET ${}",
             limit_at + 1
         );
         let mut page_query = sqlx::query_as::<_, ManagedDomainRow>(AssertSqlSafe(page_sql));
@@ -232,9 +243,15 @@ impl ManagedDomainRepository for PostgresManagedDomainRepository {
             group_id,
             comment,
             enabled,
+            record_type,
+            block_mode,
         } = update;
         let replace_comment = comment.is_some();
         let comment = comment.flatten();
+        let replace_record_type = record_type.is_some();
+        let record_type = record_type.flatten();
+        let replace_block_mode = block_mode.is_some();
+        let block_mode = block_mode.flatten();
         let row = sqlx::query_as::<_, ManagedDomainRow>(AssertSqlSafe(format!(
             "UPDATE managed_domains
              SET name = COALESCE($1, name),
@@ -243,8 +260,10 @@ impl ManagedDomainRepository for PostgresManagedDomainRepository {
                  group_id = COALESCE($4, group_id),
                  comment = CASE WHEN $5 THEN $6 ELSE comment END,
                  enabled = COALESCE($7, enabled),
-                 updated_at = $8
-             WHERE id = $9
+                 record_type = CASE WHEN $8 THEN $9 ELSE record_type END,
+                 block_mode = CASE WHEN $10 THEN $11 ELSE block_mode END,
+                 updated_at = $12
+             WHERE id = $13
              RETURNING {MANAGED_DOMAIN_COLUMNS}"
         )))
         .bind(&name)
@@ -254,6 +273,10 @@ impl ManagedDomainRepository for PostgresManagedDomainRepository {
         .bind(replace_comment)
         .bind(&comment)
         .bind(enabled)
+        .bind(replace_record_type)
+        .bind(record_type.map(|t| t.as_str().to_string()))
+        .bind(replace_block_mode)
+        .bind(block_mode.map(|m| m.to_str().to_string()))
         .bind(Timestamp::now().to_sqlx())
         .bind(id)
         .fetch_optional(&self.pool)

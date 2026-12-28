@@ -121,7 +121,15 @@ async fn upgrade_keeps_rules_indexes_and_ids_and_cascades_group_deletes() {
     migrate_all(&pool).await;
 
     assert_eq!(rules(&pool).await, rules_before);
-    assert_eq!(schema_objects(&pool).await, objects_before);
+    // Later migrations may add schema objects, but must not change or drop
+    // any of the ones snapshotted here.
+    let objects_after = schema_objects(&pool).await;
+    for object in &objects_before {
+        assert!(
+            objects_after.contains(object),
+            "a later migration changed {object:?}"
+        );
+    }
     assert_eq!(group_fk_on_delete(&pool).await, "CASCADE");
     let violations: Vec<(String,)> = sqlx::query_as("PRAGMA foreign_key_check")
         .fetch_all(&pool)

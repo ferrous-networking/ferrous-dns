@@ -1,6 +1,6 @@
 use thiserror::Error;
 
-use crate::BlockSource;
+use crate::{BlockSource, RecordTypeBlockMode};
 
 #[derive(Error, Debug, Clone)]
 pub enum DomainError {
@@ -36,6 +36,11 @@ pub enum DomainError {
 
     #[error("Domain is blocked")]
     Blocked,
+
+    /// A managed rule restricted to the queried record type matched. The mode
+    /// says how the answer is built, overriding the global block mode.
+    #[error("Record type blocked")]
+    RecordTypeBlocked(RecordTypeBlockMode),
 
     #[error("Domain not found (NXDOMAIN)")]
     NxDomain,

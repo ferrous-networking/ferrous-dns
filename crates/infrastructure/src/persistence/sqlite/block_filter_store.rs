@@ -3,9 +3,9 @@
 use crate::persistence::shared::list_sources;
 use crate::persistence::shared::mappers::{
     row_to_allowlist_assignment, row_to_enabled_list_source, row_to_filter_rule,
-    row_to_group_match, row_to_list_assignment, AllowlistAssignmentRow, EnabledListSourceRow,
-    FilterRuleRow, GroupMatchRow, ListAssignmentRow, ENABLED_LIST_SOURCE_COLUMNS,
-    MANAGED_DOMAIN_RULE_COLUMNS, REGEX_FILTER_RULE_COLUMNS,
+    row_to_group_match, row_to_list_assignment, row_to_managed_filter_rule, AllowlistAssignmentRow,
+    EnabledListSourceRow, FilterRuleRow, GroupMatchRow, ListAssignmentRow, ManagedFilterRuleRow,
+    ENABLED_LIST_SOURCE_COLUMNS, MANAGED_DOMAIN_RULE_COLUMNS, REGEX_FILTER_RULE_COLUMNS,
 };
 use crate::persistence::shared::{db_err, rfc3339, sql_ts};
 use async_trait::async_trait;
@@ -70,7 +70,7 @@ impl BlockFilterRuleSource for SqliteBlockFilterStore {
         &self,
         now: Timestamp,
     ) -> Result<Vec<FilterRuleRecord>, DomainError> {
-        let rows: Vec<FilterRuleRow> = sqlx::query_as(AssertSqlSafe(format!(
+        let rows: Vec<ManagedFilterRuleRow> = sqlx::query_as(AssertSqlSafe(format!(
             "SELECT {MANAGED_DOMAIN_RULE_COLUMNS} FROM managed_domains
              WHERE enabled = 1 AND (expires_at IS NULL OR expires_at > ?)"
         )))
@@ -78,7 +78,7 @@ impl BlockFilterRuleSource for SqliteBlockFilterStore {
         .fetch_all(&self.pool)
         .await
         .map_err(db_err("Failed to load managed domains"))?;
-        Ok(rows.into_iter().map(row_to_filter_rule).collect())
+        Ok(rows.into_iter().map(row_to_managed_filter_rule).collect())
     }
 
     async fn enabled_regex_filters(&self) -> Result<Vec<FilterRuleRecord>, DomainError> {
