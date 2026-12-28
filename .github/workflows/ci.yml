@@ -221,6 +221,8 @@ jobs:
       - name: Cache cargo build
         uses: Swatinem/rust-cache@v2
         with:
+          # The step above caches the binary; rust-cache would delete it before that.
+          cache-bin: false
           save-if: ${{ github.ref == 'refs/heads/main' }}
 
       - name: Generate coverage
@@ -414,6 +416,8 @@ jobs:
         uses: Swatinem/rust-cache@v2
         with:
           workspaces: fuzz
+          # The step above caches the binary; rust-cache would delete it before that.
+          cache-bin: false
           save-if: ${{ github.ref == 'refs/heads/main' }}
 
       # The versioned seeds are always present; this only adds inputs the
