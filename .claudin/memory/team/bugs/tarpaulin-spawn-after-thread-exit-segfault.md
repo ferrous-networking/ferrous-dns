@@ -1,11 +1,13 @@
 ---
 name: tarpaulin-spawn-after-thread-exit-segfault
-description: Coverage job — a server spawned right after test threads exit segfaults in __rust_alloc (#450)
+description: Coverage under ptrace — a server spawned right after test threads exit segfaults in __rust_alloc (#450); CI measures with LLVM since #457, where the trap is SIGKILL
 type: project
 paths:
   - crates/cli/tests/
   - tarpaulin.toml
 ---
+
+**Since #457 (2026-12-28) CI measures with `engine = "Llvm"`, so what follows applies only to a run with `--engine Ptrace`.** Four full LLVM runs (two local, two on CI) passed with no abort. The LLVM trap is another one: a process writes its coverage when it exits, so a server stopped with SIGKILL counts for nothing. That hid 412 covered lines (85.59% instead of 87.27%) until the `Server` helper in `server_process/mod.rs` sent SIGTERM first when `LLVM_PROFILE_FILE` is set. The percentages of the two engines are not comparable: LLVM counts 24,523 lines, ptrace counted 26,730.
 
 On the Code Coverage job (tarpaulin 0.37.4, ptrace, `follow-exec`), a `ferrous-dns` server that a test spawned **right after threads of the test process exited** died with SIGSEGV before writing its first log line. tarpaulin then aborted the whole run with `A segfault occurred while executing tests`. Test (Linux) passed the same commit. It surfaced on #450 (`upgrade_start_wal_live_test`, 2026-12-19). That test built its database with sqlx in-process, called `conn.close()` (which ends sqlx's connection thread), dropped a multi-thread tokio runtime (its workers exit), and then called `config.start()`.
 
