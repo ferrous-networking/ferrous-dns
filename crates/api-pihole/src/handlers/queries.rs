@@ -36,8 +36,9 @@ const DEFAULT_SUGGESTIONS_COUNT: u32 = 30;
 /// Query parameters of `GET /queries`, as FTL's `api_queries` reads them.
 ///
 /// `domain`, `client_ip` and `client_name` match as substrings, with any `*`
-/// at their ends dropped, where FTL matches exactly or by wildcard; the three
-/// share one client filter, so only the first given applies.
+/// at their ends dropped, where FTL matches exactly or by wildcard; a client
+/// value that is a single IP address matches that one client exactly, and the
+/// three share one client filter, so only the first given applies.
 #[derive(Debug, Deserialize)]
 pub struct QueryParams {
     from: Option<f64>,
@@ -300,8 +301,7 @@ pub async fn get_queries(
     let domain = given(&params.domain).map(|d| d.trim_matches('*'));
     let client = given(&params.client_ip)
         .or(given(&params.client_name))
-        .or(given(&params.client))
-        .map(|c| c.trim_matches('*'));
+        .or(given(&params.client));
     let is_filtering = params.from.is_some()
         || params.until.is_some()
         || domain.is_some()
