@@ -18,7 +18,8 @@ use ferrous_dns_domain::{
     is_mozilla_canary, BlockSource, ClientProtocol, CookieStatus, DgaDetectionAction,
     DgaDetectionConfig, DnsQuery, DnsRequest, DnssecStatus, DomainError, EdnsCookie, Nat64Prefix,
     NxdomainHijackAction, NxdomainHijackConfig, QueryLog, QuerySource, RecordType,
-    ResponseIpFilterAction, ResponseIpFilterConfig, TunnelingAction, TunnelingDetectionConfig,
+    RecordTypeBlockMode, ResponseIpFilterAction, ResponseIpFilterConfig, TunnelingAction,
+    TunnelingDetectionConfig,
 };
 use lru::LruCache;
 use std::cell::RefCell;
@@ -64,8 +65,9 @@ enum CnameCloakKind {
     /// The chain holds no blocked name for this type.
     No,
     /// A record-type-scoped rule blocked a chain name: the verdict belongs to
-    /// the queried type alone.
-    Typed,
+    /// the queried type alone, and carries the rule's block mode so the answer
+    /// is `nodata` or `nxdomain` as the rule chose.
+    Typed(RecordTypeBlockMode),
     /// A type-agnostic rule blocked a chain name: it covers every type, so the
     /// verdict may be memoised without one.
     Generic,
@@ -494,7 +496,7 @@ impl HandleDnsQueryUseCase {
         for domain in cname_chain {
             match self.block_filter.check(domain, Some(record_type), group_id) {
                 FilterDecision::Block(_) => return CnameCloakKind::Generic,
-                FilterDecision::BlockRecordType(_) => kind = CnameCloakKind::Typed,
+                FilterDecision::BlockRecordType(mode) => kind = CnameCloakKind::Typed(mode),
                 _ => {}
             }
         }
@@ -832,18 +834,36 @@ impl HandleDnsQueryUseCase {
         response_time_us: u64,
         kind: CnameCloakKind,
     ) -> DomainError {
-        if kind == CnameCloakKind::Generic {
-            let ttl = resolution.min_ttl.map(|t| t as u64).unwrap_or(60).max(5);
-            self.block_filter
-                .store_cname_decision(&request.domain, group_id, ttl);
+        match kind {
+            // A type-agnostic block covers every type, so its verdict may be
+            // memoised without one; the answer is the generic block.
+            CnameCloakKind::Generic => {
+                let ttl = resolution.min_ttl.map(|t| t as u64).unwrap_or(60).max(5);
+                self.block_filter
+                    .store_cname_decision(&request.domain, group_id, ttl);
+                self.log(&QueryLog {
+                    blocked: true,
+                    response_status: Some("BLOCKED"),
+                    block_source: Some(BlockSource::CnameCloaking),
+                    ..self.base_query_log(request, response_time_us, group_id)
+                });
+                DomainError::Blocked
+            }
+            // A record-type-scoped block answers with the rule's own mode, like
+            // a direct typed deny, and is not memoised because the key carries
+            // no type.
+            CnameCloakKind::Typed(mode) => {
+                self.log(&QueryLog {
+                    blocked: true,
+                    response_status: Some(mode.response_status()),
+                    block_source: Some(BlockSource::CnameCloaking),
+                    ..self.base_query_log(request, response_time_us, group_id)
+                });
+                DomainError::RecordTypeBlocked(mode)
+            }
+            // The call sites only get here when the chain hit a blocked name.
+            CnameCloakKind::No => unreachable!("a CNAME cloak verdict is never No"),
         }
-        self.log(&QueryLog {
-            blocked: true,
-            response_status: Some("BLOCKED"),
-            block_source: Some(BlockSource::CnameCloaking),
-            ..self.base_query_log(request, response_time_us, group_id)
-        });
-        DomainError::Blocked
     }
 
     #[inline]

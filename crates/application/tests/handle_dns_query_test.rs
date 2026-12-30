@@ -557,13 +557,16 @@ async fn test_typed_cname_block_does_not_leak_to_other_record_types() {
 
     let use_case = make_use_case(resolver, filter.clone(), log.clone());
 
-    // The AAAA query is cloaked-blocked through the chain, and logged as such…
+    // The AAAA query is cloaked-blocked through the chain, and answered with
+    // the rule's own mode — NODATA here — not the generic block, and logged as
+    // such…
     let aaa = DnsRequest::new("analytics.seusite.com", RecordType::AAAA, CLIENT_IP);
     assert!(matches!(
         use_case.execute(&aaa).await,
-        Err(DomainError::Blocked)
+        Err(DomainError::RecordTypeBlocked(RecordTypeBlockMode::NoData))
     ));
     let logs = log.get_sync_logs();
+    assert_eq!(logs[0].response_status, Some("NODATA"));
     assert_eq!(logs[0].block_source, Some(BlockSource::CnameCloaking));
 
     // …but the verdict came from a typed rule, so it is not memoised: the
@@ -578,6 +581,43 @@ async fn test_typed_cname_block_does_not_leak_to_other_record_types() {
         second.is_ok(),
         "an A query was blocked by a typed AAAA block: {second:?}"
     );
+}
+
+#[tokio::test]
+async fn test_typed_cname_block_answers_with_the_rules_nxdomain_mode() {
+    use ferrous_dns_domain::RecordTypeBlockMode;
+
+    let resolver = Arc::new(MockDnsResolver::new());
+    let filter = Arc::new(MockBlockFilterEngine::new());
+    let log = Arc::new(MockQueryLogRepository::new());
+
+    filter.block_record_type(
+        "x.tracker.com",
+        RecordType::AAAA,
+        RecordTypeBlockMode::Nxdomain,
+    );
+    let resolution = DnsResolutionBuilder::new()
+        .with_address("1.2.3.4")
+        .with_cname_chain(vec!["x.tracker.com"])
+        .build();
+    resolver
+        .set_response("analytics.seusite.com", resolution)
+        .await;
+
+    let use_case = make_use_case(resolver, filter, log.clone());
+    let aaa = DnsRequest::new("analytics.seusite.com", RecordType::AAAA, CLIENT_IP);
+
+    // The block carries the rule's NXDOMAIN mode through to the answer and the
+    // log, rather than defaulting to NODATA or the generic block.
+    assert!(matches!(
+        use_case.execute(&aaa).await,
+        Err(DomainError::RecordTypeBlocked(
+            RecordTypeBlockMode::Nxdomain
+        ))
+    ));
+    let logs = log.get_sync_logs();
+    assert_eq!(logs[0].response_status, Some("NXDOMAIN"));
+    assert_eq!(logs[0].block_source, Some(BlockSource::CnameCloaking));
 }
 
 #[tokio::test]
