@@ -176,6 +176,10 @@ impl BacktestBlocklistsUseCase {
             report.corpus_size += 1;
             report.total_queries += count;
 
+            // exp.blocked is the type-agnostic verdict — record-type-scoped
+            // rules are listed but never fold into it — so a domain blocked
+            // only by a typed rule reads as not currently blocked here, and
+            // the report does not reflect per-type scoping.
             let was_blocked = exp.blocked;
             let current_allowed = !exp.allow_reasons.is_empty();
             if was_blocked {

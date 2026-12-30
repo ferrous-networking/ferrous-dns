@@ -47,6 +47,8 @@ Query: ads.doubleclick.net
 
 A domain allowed at step 1 also skips the five [malware detection](malware-detection.md) engines, which otherwise run around steps 4 and 8, and the CNAME cloaking check at step 9.
 
+A step 1 rule can also be narrowed to a single record type. A scoped `deny` then stops only the queries of that type and lets the name resolve for the rest, and within this tier a type-scoped rule outranks a type-agnostic one. [Record-type scoping](#record-type-scoping) covers that precedence and the per-rule response mode.
+
 ---
 
 ## Blocklists
@@ -276,5 +278,7 @@ How a blocked query is answered is controlled by the `block_mode` setting (dashb
 | `nxdomain` | `NXDOMAIN` (domain appears not to exist) |
 | `nodata` | `NOERROR` with an empty answer |
 | `refused` | `REFUSED` (legacy, non-cacheable) |
+
+A rule narrowed to a single record type answers with the **Response Mode** chosen on that rule rather than this global one — see [Record-type scoping](#record-type-scoping).
 
 Negative responses include a synthetic `SOA` so resolvers can negatively cache the block for `block_ttl` seconds. See [Block Response Mode](../configuration/blocking.md#block-response-mode) for the full reference and the restart caveat.

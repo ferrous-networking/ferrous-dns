@@ -140,6 +140,9 @@ fn prepare_item(item: String, kind: DomainKind) -> Result<String, CrudError> {
     }
 }
 
+// Pi-hole's domain entry has no field for a record type or a block mode, so a
+// rule narrowed to one record type — and its response mode — exports as a
+// plain exact entry and the scoping is dropped on the wire.
 pub(crate) fn managed_to_entry(d: &ManagedDomain) -> Result<PiholeDomainEntry, DomainError> {
     Ok(PiholeDomainEntry {
         domain: d.domain.to_string(),
