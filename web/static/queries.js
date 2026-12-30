@@ -514,17 +514,21 @@
                 if (!isBlocked && !confirm(t("Block domain \"{0}\" for {1}?", {0: domain, 1: group}))) return;
 
                 try {
+                    const body = {
+                        name: `qlog-${action}-${domain}`,
+                        domain: domain,
+                        action: action,
+                        group_id: groupId,
+                        comment: `Added from Query Log (${label})`,
+                        enabled: true
+                    };
+                    // A typed deny outranks a type-agnostic allow, so a quick
+                    // allow carries the query's record type to out-rank it.
+                    if (isBlocked && query.type) body.record_type = query.type;
                     const res = await fetch(`${API_BASE}/managed-domains`, {
                         method: 'POST',
                         headers: {'Content-Type': 'application/json'},
-                        body: JSON.stringify({
-                            name: `qlog-${action}-${domain}`,
-                            domain: domain,
-                            action: action,
-                            group_id: groupId,
-                            comment: `Added from Query Log (${label})`,
-                            enabled: true
-                        })
+                        body: JSON.stringify(body)
                     });
                     if (res.ok) {
                         showToast(t("Domain \"{0}\" {1} for {2}.", {0: domain, 1: isBlocked ? t('allowed') : t('blocked'), 2: group}));

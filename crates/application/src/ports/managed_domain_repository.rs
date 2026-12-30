@@ -1,6 +1,6 @@
 use async_trait::async_trait;
 use ferrous_dns_domain::{
-    DomainAction, DomainError, ManagedDomain, RecordType, RecordTypeBlockMode,
+    DomainAction, DomainError, ManagedDomain, ManagedDomainGroup, RecordType, RecordTypeBlockMode,
 };
 use std::time::Duration;
 
@@ -17,7 +17,7 @@ pub struct ManagedDomainUpdate {
     /// `Some(None)` clears the record-type restriction, making the rule
     /// type-agnostic again.
     pub record_type: Option<Option<RecordType>>,
-    /// `Some(None)` clears the mode; a scoped deny without one answers NXDOMAIN.
+    /// `Some(None)` clears the mode; a scoped deny without one answers NODATA.
     pub block_mode: Option<Option<RecordTypeBlockMode>>,
 }
 
@@ -36,7 +36,7 @@ pub struct NewManagedDomain {
     /// Restricts the rule to one DNS record type; `None` keeps it
     /// type-agnostic.
     pub record_type: Option<RecordType>,
-    /// The answer a record-type-scoped deny gives; `None` defaults to NXDOMAIN.
+    /// The answer a record-type-scoped deny gives; `None` defaults to NODATA.
     pub block_mode: Option<RecordTypeBlockMode>,
 }
 
@@ -83,6 +83,47 @@ pub trait ManagedDomainRepository: Send + Sync {
         offset: u32,
         search: Option<&str>,
     ) -> Result<(Vec<ManagedDomain>, u64), DomainError>;
+
+    /// One page of rule names: every rule a name owns in one group collapses
+    /// into a single [`ManagedDomainGroup`], sorted by name, then group.
+    /// `search` keeps the groups whose name — or any of whose domains —
+    /// contains it; the total counts groups, not rules.
+    async fn get_groups_paged(
+        &self,
+        limit: u32,
+        offset: u32,
+        search: Option<&str>,
+    ) -> Result<(Vec<ManagedDomainGroup>, u64), DomainError>;
+
+    /// Every rule one name owns in one group, ordered by domain.
+    async fn list_by_name_group(
+        &self,
+        name: &str,
+        group_id: i64,
+    ) -> Result<Vec<ManagedDomain>, DomainError>;
+
+    /// The group's permanent, non-service rules that hold any of `domains` —
+    /// the rules a save would clash with when it added them under another
+    /// name. An empty `domains` matches nothing.
+    async fn find_holding(
+        &self,
+        group_id: i64,
+        domains: &[String],
+    ) -> Result<Vec<ManagedDomain>, DomainError>;
+
+    /// Applies one partial update to every rule a name owns in a group, and
+    /// returns how many rules changed. `ManagedDomainUpdate::group_id` moves
+    /// the whole group; the record-type fields validate as a pair before any
+    /// write, so a group can never be left holding a mode without a type.
+    async fn update_by_name_group(
+        &self,
+        name: &str,
+        group_id: i64,
+        update: ManagedDomainUpdate,
+    ) -> Result<u64, DomainError>;
+
+    /// Deletes every rule a name owns in a group, and returns how many.
+    async fn delete_by_name_group(&self, name: &str, group_id: i64) -> Result<u64, DomainError>;
 
     async fn update(
         &self,

@@ -123,6 +123,7 @@ impl BlockFilterEnginePort for FakeEngine {
                 source_id: None,
                 name: "TestAllow".to_string(),
                 match_type: MatchType::Exact,
+                record_type: None,
             }]
         } else {
             Vec::new()
@@ -133,6 +134,7 @@ impl BlockFilterEnginePort for FakeEngine {
                 source_id: Some(1),
                 name: "TestList".to_string(),
                 match_type: MatchType::Exact,
+                record_type: None,
             }]
         } else {
             Vec::new()

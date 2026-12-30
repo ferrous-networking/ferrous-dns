@@ -165,6 +165,7 @@ A list that grows with traffic is paged: the query log, the clients, the cache e
 | [`GET /ferrous/api/v1/queries`](#list-queries) | 100 | 1000 |
 | [`GET /ferrous/api/v1/clients`](#list-clients) | 100 | 1000 |
 | [`GET /ferrous/api/v1/managed-domains`](#list-domains) | 100 | 1000 |
+| [`GET /ferrous/api/v1/managed-domains/groups`](#list-domain-groups) | 100 | 1000 |
 | [`GET /ferrous/api/v1/cache/entries`](#list-cache-entries) | 25 | 500 |
 
 Two endpoints add fields to the envelope:
@@ -1506,7 +1507,7 @@ POST /ferrous/api/v1/managed-domains
 
 `action` is `deny` (block) or `allow`. `group_id` defaults to the default group, `enabled` to `true`.
 
-`record_type` (e.g. `AAAA`) narrows a rule to DNS queries of that type — a `deny` of `AAAA` for `vpn.example.com` stops IPv6 answers for it while A queries still resolve. Without it the rule applies to every query type. `block_mode` (`nxdomain`, the default, or `nodata`) chooses how a type-scoped `deny` is answered and only applies with `record_type`; sending it without `record_type` is a `400`. A type-scoped rule outranks a type-agnostic one in both directions: a typed allow beats a generic deny and a typed deny beats a generic allow. [Create Domains in Bulk](#create-domains-in-bulk) scopes every rule it creates the same way.
+`record_type` (e.g. `AAAA`) narrows a rule to DNS queries of that type — a `deny` of `AAAA` for `vpn.example.com` stops IPv6 answers for it while A queries still resolve. Without it the rule applies to every query type. `block_mode` (`nodata`, the default, or `nxdomain`) chooses how a type-scoped `deny` is answered and only applies with `record_type`; sending it without `record_type` is a `400`. `nodata` empties only the queried type's answer section; `nxdomain` says the whole name does not exist, which a caching resolver in between may extend to the name's other types (RFC 2308 §5). A type-scoped rule outranks a type-agnostic one in both directions: a typed allow beats a generic deny and a typed deny beats a generic allow. [Create Domains in Bulk](#create-domains-in-bulk) scopes every rule it creates the same way.
 
 `expires_in_secs` (60 to 2592000, i.e. 30 days) makes a temporary rule: it stops applying when it expires and is deleted at most 30 seconds later. The response's `expires_at` holds that time in UTC (`YYYY-MM-DD HH:MM:SS`), or `null` for a rule that never expires; `PUT` leaves it as it is.
 
@@ -1564,6 +1565,126 @@ DELETE /ferrous/api/v1/managed-domains/{id}
 **Auth:** session or API key · **Returns:** `GET` `200` `ManagedDomainResponse`; `PUT` `200` `ManagedDomainResponse`; `DELETE` `204` · **Errors:** `GET` `404` unknown domain; `PUT` `400` invalid name, domain, comment, action, record type or block mode, `404` unknown domain or group, `409` the target group already has a rule under that name for that domain, or a typed rule for the same domain and record type; `DELETE` `404` unknown domain
 
 `PUT` is a partial update: an absent field keeps its value. Send `"comment": null` to clear the comment. `"record_type": null` makes the rule type-agnostic again and clears its `block_mode` with it.
+
+### List Domain Groups
+
+```http
+GET /ferrous/api/v1/managed-domains/groups?limit=100&offset=0&search=example
+```
+
+**Auth:** session or API key · **Returns:** `200` `PaginatedManagedDomainGroups`
+
+Rules that share a name — what [Create Domains in Bulk](#create-domains-in-bulk) writes with `name`, or what a hand-written set of rules gets by naming them alike — are one group. This endpoint answers one row per name and group, so a dashboard action reaches every rule of the name, on every page. `total` counts groups, not rules.
+
+| Parameter | Type | Description |
+|:----------|:-----|:------------|
+| `limit` | integer | Groups per page (default: 100, max: 1000) |
+| `offset` | integer | Groups to skip |
+| `search` | string | Case-insensitive substring match on the name or any of the group's domains; `total` then counts only the matching groups. Blank means no filter |
+
+A group row carries the fields its rules share and flags the ones they do not:
+
+```json
+{
+  "data": [
+    {
+      "name": "My site",
+      "group_id": 1,
+      "rule_count": 2,
+      "domains": ["ads.example.com", "tracker.example.com"],
+      "action": "deny",
+      "enabled": true,
+      "comment": null,
+      "record_type": null,
+      "block_mode": null,
+      "expires_at": null,
+      "service_id": null,
+      "created_at": "2026-12-30 10:00:00",
+      "updated_at": "2026-12-30 10:00:00",
+      "divergence": {
+        "action": false, "enabled": false, "comment": false,
+        "record_type": true, "block_mode": false, "expires_at": false
+      }
+    }
+  ],
+  "total": 1, "limit": 100, "offset": 0
+}
+```
+
+A field whose rules disagree reads `null` with its `divergence` flag `true` — no single value exists to report, and [Save Domain Domains](#save-domain-domains) leaves it alone rather than picking one. `service_id` is the service the group's rules block when every rule shares one, `null` for hand-written rules.
+
+### Update a Domain Group
+
+```http
+PATCH /ferrous/api/v1/managed-domains/groups
+```
+
+**Auth:** session or API key · **Returns:** `200` `{"changed": 2}` · **Errors:** `400` neither `enabled` nor `target_group_id` sent, `404` unknown target group
+
+```json
+{
+  "name": "My site",
+  "group_id": 1,
+  "enabled": false
+}
+```
+
+Sets `enabled` on every rule the name owns in the group, or moves them all with `target_group_id`; at least one of the two must be sent. The reply's `changed` counts the rules the update reached. The block filter rebuilds when at least one rule changed.
+
+### Delete a Domain Group
+
+```http
+DELETE /ferrous/api/v1/managed-domains/groups?name=My%20site&group_id=1
+```
+
+**Auth:** session or API key · **Returns:** `200` `{"deleted": 2}`
+
+Deletes every rule the name owns in the group and reports how many went. Rules under other names, and the same name in other groups, stay.
+
+### Save Domain Domains
+
+```http
+PUT /ferrous/api/v1/managed-domains/groups/domains
+```
+
+**Auth:** session or API key · **Returns:** `200` `SaveManagedDomainGroupResponse` · **Errors:** `400` invalid name, group, action, record type or block mode, or `domains` empty or longer than 10000 entries, `404` unknown group
+
+```json
+{
+  "name": "My site",
+  "group_id": 1,
+  "domains": ["ads.example.com", "tracker.example.com"],
+  "action": "deny",
+  "enabled": true
+}
+```
+
+Writes the name's domain set in one request: domains already under the name are kept, the others are added, and the ones missing from the set are deleted. The body may take up to 3 MB, like [Create Domains in Bulk](#create-domains-in-bulk).
+
+The fields the body carries apply to every domain of the set — kept and added alike. A field the body omits keeps whatever value each rule already had, so a group whose rules disagree on it is preserved rather than flattened; the dashboard disables a divergent field and omits it for that reason. A field sent as `null` clears it on every rule (`"comment": null`, `"record_type": null` — which clears `block_mode` with it). Added domains take the request's `action`, `enabled`, `comment` and record-type pair, else what every rule of the group already shares — adding a domain to a typed group keeps it typed — else the field's default. An action is required when the group's rules disagree and the request carries none.
+
+The reply holds one result per requested domain:
+
+```json
+{
+  "results": [
+    { "domain": "ads.example.com", "status": "kept" },
+    { "domain": "tracker.example.com", "status": "added" },
+    { "domain": "news.example.com", "status": "conflict", "error": "already a rule under \"News\" in this group" }
+  ],
+  "removed": ["old.example.com"],
+  "updated": 1
+}
+```
+
+| `status` | Meaning |
+|:---------|:--------|
+| `kept` | The domain was already under the name; the saved fields, if any, now apply to it |
+| `added` | A rule for the domain was created under the name |
+| `conflict` | Another rule in the group holds the domain; `error` says which. Nothing is dropped silently |
+| `invalid` | The domain is not valid; `error` says why |
+
+`removed` lists the domains that left the set and were deleted; `updated` counts the kept rules the saved fields changed. The block filter rebuilds once when anything changed.
 
 ---
 
@@ -1633,6 +1754,8 @@ POST /ferrous/api/v1/block-filter/test
 Evaluates one domain against the compiled filter for a group, without sending a query, and names every rule involved: `blocked`, the `block_matches` and the `allow_reasons`, each with its `kind` (`blocklist`, `manual`, `managed_domain`, `regex` or `allowlist`), its source and its `match_type`. The group is `group_id`, else the group of the `client` IP, else the default group.
 
 A `managed_domain` block match is one per rule: `source_id` is the managed domain's `id` and `name` its name, and each parent with a `*.` rule of its own adds one.
+
+Record-type-scoped managed rules appear too, tagged with the `record_type` they answer for; allow matches name them with the `managed_domain` kind as well. `blocked` stays the type-agnostic verdict, though: a domain whose only deny is scoped to `AAAA` is not `blocked` overall, but the deny is listed so the scoped block is visible.
 
 ```json
 {

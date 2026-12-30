@@ -76,8 +76,10 @@ pub use local_records::{
 };
 pub use managed_domains::{
     BulkCreateManagedDomainsUseCase, BulkEntryResult, BulkNewManagedDomains,
-    CreateManagedDomainUseCase, DeleteManagedDomainUseCase, GetManagedDomainsUseCase,
-    PurgeExpiredManagedDomainsUseCase, UpdateManagedDomainUseCase,
+    CreateManagedDomainUseCase, DeleteManagedDomainGroupUseCase, DeleteManagedDomainUseCase,
+    GetManagedDomainsUseCase, GroupSaveOutcome, GroupSaveReport, ManagedDomainGroupUpdate,
+    PurgeExpiredManagedDomainsUseCase, SaveManagedDomainGroup, SaveManagedDomainGroupUseCase,
+    UpdateManagedDomainGroupUseCase, UpdateManagedDomainUseCase,
 };
 pub use queries::{
     CleanupOldQueryLogsUseCase, GetClientActivityUseCase, GetDatabaseLocationUseCase,

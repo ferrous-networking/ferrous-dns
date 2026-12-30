@@ -1233,3 +1233,285 @@ async fn test_bulk_create_rejects_an_invalid_name() {
 
     assert_eq!(status, StatusCode::BAD_REQUEST);
 }
+
+async fn create_rule(app: &axum::Router, payload: Value) -> (StatusCode, Value) {
+    let response = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .uri("/managed-domains")
+                .method("POST")
+                .header("content-type", "application/json")
+                .body(Body::from(payload.to_string()))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    let status = response.status();
+    let bytes = response.into_body().collect().await.unwrap().to_bytes();
+    (
+        status,
+        serde_json::from_slice(&bytes).unwrap_or(Value::Null),
+    )
+}
+
+#[tokio::test]
+async fn test_get_managed_domain_groups_empty() {
+    let app = test_app().await.router;
+
+    let (status, json) = send_json(app, "GET", "/managed-domains/groups", Value::Null).await;
+
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(json["data"].as_array().unwrap().len(), 0);
+    assert_eq!(json["total"], 0);
+}
+
+#[tokio::test]
+async fn test_groups_collapse_rules_sharing_a_name_and_page_by_group() {
+    let app = test_app().await.router;
+
+    create_rule(
+        &app,
+        json!({"name": "My site", "domain": "b.example.com", "action": "deny"}),
+    )
+    .await;
+    create_rule(
+        &app,
+        json!({"name": "My site", "domain": "a.example.com", "action": "deny"}),
+    )
+    .await;
+    create_rule(
+        &app,
+        json!({"name": "Other", "domain": "c.example.com", "action": "deny"}),
+    )
+    .await;
+
+    let (status, json) =
+        send_json(app.clone(), "GET", "/managed-domains/groups", Value::Null).await;
+
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(json["total"], 2, "{json}");
+    let data = json["data"].as_array().unwrap();
+    assert_eq!(data.len(), 2);
+    // Sorted by name: "My site" first, its two domains sorted within.
+    assert_eq!(data[0]["name"], "My site");
+    assert_eq!(data[0]["rule_count"], 2);
+    assert_eq!(
+        data[0]["domains"],
+        json!(["a.example.com", "b.example.com"])
+    );
+    assert_eq!(data[0]["action"], "deny");
+    assert_eq!(data[0]["divergence"]["record_type"], false);
+    assert_eq!(data[1]["name"], "Other");
+
+    let (status, page) = send_json(
+        app,
+        "GET",
+        "/managed-domains/groups?limit=1&offset=1",
+        Value::Null,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(page["total"], 2);
+    assert_eq!(page["data"].as_array().unwrap()[0]["name"], "Other");
+}
+
+#[tokio::test]
+async fn test_groups_report_divergent_record_types() {
+    let app = test_app().await.router;
+
+    create_rule(
+        &app,
+        json!({"name": "My site", "domain": "a.example.com", "action": "deny", "record_type": "AAAA"}),
+    )
+    .await;
+    create_rule(
+        &app,
+        json!({"name": "My site", "domain": "b.example.com", "action": "deny"}),
+    )
+    .await;
+
+    let (status, json) = send_json(app, "GET", "/managed-domains/groups", Value::Null).await;
+
+    assert_eq!(status, StatusCode::OK);
+    let group = &json["data"][0];
+    assert_eq!(group["record_type"], Value::Null);
+    assert_eq!(group["divergence"]["record_type"], true);
+    assert_eq!(group["divergence"]["action"], false);
+}
+
+#[tokio::test]
+async fn test_group_update_sets_enabled_on_every_rule_of_the_name() {
+    let app = test_app().await.router;
+
+    create_rule(
+        &app,
+        json!({"name": "My site", "domain": "a.example.com", "action": "deny"}),
+    )
+    .await;
+    create_rule(
+        &app,
+        json!({"name": "My site", "domain": "b.example.com", "action": "deny"}),
+    )
+    .await;
+
+    let (status, json) = send_json(
+        app.clone(),
+        "PATCH",
+        "/managed-domains/groups",
+        json!({"name": "My site", "group_id": 1, "enabled": false}),
+    )
+    .await;
+
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(json["changed"], 2, "{json}");
+
+    let (_, list) = send_json(app, "GET", "/managed-domains", Value::Null).await;
+    let rules = list["data"].as_array().unwrap();
+    assert_eq!(rules.len(), 2);
+    assert!(rules.iter().all(|rule| rule["enabled"] == false));
+}
+
+#[tokio::test]
+async fn test_group_update_requires_enabled_or_a_target_group() {
+    let app = test_app().await.router;
+
+    let (status, _) = send_json(
+        app,
+        "PATCH",
+        "/managed-domains/groups",
+        json!({"name": "My site", "group_id": 1}),
+    )
+    .await;
+
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+}
+
+#[tokio::test]
+async fn test_group_delete_removes_the_names_rules_and_only_them() {
+    let app = test_app().await.router;
+
+    create_rule(
+        &app,
+        json!({"name": "My site", "domain": "a.example.com", "action": "deny"}),
+    )
+    .await;
+    create_rule(
+        &app,
+        json!({"name": "My site", "domain": "b.example.com", "action": "deny"}),
+    )
+    .await;
+    create_rule(
+        &app,
+        json!({"name": "Other", "domain": "c.example.com", "action": "deny"}),
+    )
+    .await;
+
+    let (status, json) = send_json(
+        app.clone(),
+        "DELETE",
+        "/managed-domains/groups?name=My%20site&group_id=1",
+        Value::Null,
+    )
+    .await;
+
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(json["deleted"], 2, "{json}");
+
+    let (_, list) = send_json(app, "GET", "/managed-domains", Value::Null).await;
+    let rules = list["data"].as_array().unwrap();
+    assert_eq!(rules.len(), 1);
+    assert_eq!(rules[0]["name"], "Other");
+}
+
+#[tokio::test]
+async fn test_group_save_keeps_adds_and_removes_domains() {
+    let app = test_app().await.router;
+
+    create_rule(
+        &app,
+        json!({"name": "My site", "domain": "a.example.com", "action": "deny"}),
+    )
+    .await;
+    create_rule(
+        &app,
+        json!({"name": "My site", "domain": "b.example.com", "action": "deny"}),
+    )
+    .await;
+
+    let (status, json) = send_json(
+        app.clone(),
+        "PUT",
+        "/managed-domains/groups/domains",
+        json!({
+            "name": "My site",
+            "group_id": 1,
+            "domains": ["a.example.com", "c.example.com"],
+            "action": "deny"
+        }),
+    )
+    .await;
+
+    assert_eq!(status, StatusCode::OK);
+    let results = json["results"].as_array().unwrap();
+    assert_eq!(results.len(), 2);
+    assert_eq!(results[0]["domain"], "a.example.com");
+    assert_eq!(results[0]["status"], "kept");
+    assert_eq!(results[1]["domain"], "c.example.com");
+    assert_eq!(results[1]["status"], "added");
+    assert_eq!(json["removed"], json!(["b.example.com"]));
+
+    let (_, list) = send_json(app, "GET", "/managed-domains", Value::Null).await;
+    let domains: Vec<String> = list["data"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|rule| rule["domain"].as_str().unwrap().to_string())
+        .collect();
+    assert_eq!(domains, vec!["a.example.com", "c.example.com"]);
+}
+
+#[tokio::test]
+async fn test_group_save_reports_a_conflict_instead_of_dropping() {
+    let app = test_app().await.router;
+
+    create_rule(
+        &app,
+        json!({"name": "Other", "domain": "z.example.com", "action": "deny"}),
+    )
+    .await;
+
+    let (status, json) = send_json(
+        app,
+        "PUT",
+        "/managed-domains/groups/domains",
+        json!({
+            "name": "My site",
+            "group_id": 1,
+            "domains": ["z.example.com"],
+            "action": "deny"
+        }),
+    )
+    .await;
+
+    assert_eq!(status, StatusCode::OK);
+    let result = &json["results"][0];
+    assert_eq!(result["domain"], "z.example.com");
+    assert_eq!(result["status"], "conflict");
+    assert!(result["error"].as_str().unwrap().contains("Other"));
+}
+
+#[tokio::test]
+async fn test_group_save_rejects_an_empty_domain_set() {
+    let app = test_app().await.router;
+
+    let (status, _) = send_json(
+        app,
+        "PUT",
+        "/managed-domains/groups/domains",
+        json!({"name": "My site", "group_id": 1, "domains": [], "action": "deny"}),
+    )
+    .await;
+
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+}

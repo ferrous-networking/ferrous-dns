@@ -6,7 +6,7 @@ use dashmap::{DashMap, DashSet};
 use fancy_regex::Regex;
 use ferrous_dns_domain::{
     AllowMatch, AllowMatchKind, BlockMatch, BlockMatchKind, BlockSource, FilterExplanation,
-    MatchType, RecordTypeBlockMode,
+    MatchType, RecordType, RecordTypeBlockMode,
 };
 use rustc_hash::FxBuildHasher;
 use std::collections::{HashMap, HashSet};
@@ -68,10 +68,10 @@ pub struct RegexRule {
     pub regex: Regex,
 }
 
-/// A managed deny rule's database identity, kept for attribution only: the hot
-/// path reads `managed_denies` and `managed_deny_wildcards`.
+/// A managed rule's database identity — deny or allow — kept for attribution
+/// only: the hot path reads the match structures, not this.
 #[derive(Debug, Clone)]
-pub struct ManagedDenyRule {
+pub struct ManagedRule {
     pub id: i64,
     pub name: String,
 }
@@ -100,6 +100,12 @@ pub struct TypedRuleSet {
     /// The mode of the deny rules under the domain or pattern they are stored
     /// as, so a block can answer with the mode its rule picked.
     pub deny_rules: HashMap<CompactString, Vec<RecordTypeBlockMode>>,
+    /// The deny rules' identities under the domain or pattern they are stored
+    /// as, so `explain` can name them.
+    pub deny_identities: HashMap<CompactString, Vec<ManagedRule>>,
+    /// The allow rules' identities under the domain or pattern they are stored
+    /// as, so `explain` can name them.
+    pub allow_identities: HashMap<CompactString, Vec<ManagedRule>>,
 }
 
 impl TypedRuleSet {
@@ -176,7 +182,7 @@ pub struct BlockIndex {
     pub managed_deny_wildcards: HashMap<i64, SuffixTrie>,
     /// Per group, the managed deny rules under the domain they store (`x` or
     /// `*.x`), so `explain` can name them.
-    pub managed_deny_rules: HashMap<i64, HashMap<CompactString, Vec<ManagedDenyRule>>>,
+    pub managed_deny_rules: HashMap<i64, HashMap<CompactString, Vec<ManagedRule>>>,
     /// Per group, then per record-type code, the managed rules scoped to that
     /// type. Checked ahead of every type-agnostic structure, and outside the
     /// decision cache: the generic verdict a domain carries says nothing about
@@ -391,12 +397,19 @@ impl BlockIndex {
                         source_id: Some(rule.id),
                         name: rule.name.clone(),
                         match_type: MatchType::Regex,
+                        record_type: None,
                     });
                 }
             }
         }
 
+        // The verdict the type-agnostic rules give: a typed match only narrows
+        // or widens one record type, so it never flips this verdict.
         let blocked = allow_reasons.is_empty() && !block_matches.is_empty();
+
+        // Record-type-scoped managed rules, tagged with the type they answer
+        // for; they are listed, not folded into the verdict above.
+        self.collect_typed_matches(domain, group_id, &mut allow_reasons, &mut block_matches);
 
         FilterExplanation {
             domain: domain.to_string(),
@@ -405,6 +418,96 @@ impl BlockIndex {
             allow_reasons,
             block_matches,
         }
+    }
+
+    /// Append the record-type-scoped managed rules matching `domain`, each
+    /// tagged with the type it answers for. Exact matches come first, then
+    /// every ancestor `*.` pattern, as the generic path does.
+    fn collect_typed_matches(
+        &self,
+        domain: &str,
+        group_id: i64,
+        allow_reasons: &mut Vec<AllowMatch>,
+        block_matches: &mut Vec<BlockMatch>,
+    ) {
+        let Some(types) = self.managed_typed.get(&group_id) else {
+            return;
+        };
+        // Stable order for the API response, whatever the map's iteration is.
+        let mut codes: Vec<&u16> = types.keys().collect();
+        codes.sort_unstable();
+        for code in codes {
+            let Some(sets) = types.get(code) else {
+                continue;
+            };
+            let Some(record_type) = RecordType::from_u16(*code) else {
+                continue;
+            };
+            let record_type = record_type.as_str();
+
+            if sets.allows.matches(domain) {
+                let found = Self::typed_identities_for(&sets.allow_identities, domain);
+                if found.is_empty() {
+                    allow_reasons.push(AllowMatch {
+                        kind: AllowMatchKind::ManagedDomain,
+                        source_id: None,
+                        name: "Managed domain".to_string(),
+                        match_type: MatchType::Exact,
+                        record_type: Some(record_type.to_string()),
+                    });
+                }
+                for (rule, match_type) in found {
+                    allow_reasons.push(AllowMatch {
+                        kind: AllowMatchKind::ManagedDomain,
+                        source_id: Some(rule.id),
+                        name: rule.name.clone(),
+                        match_type,
+                        record_type: Some(record_type.to_string()),
+                    });
+                }
+            }
+
+            if sets.denies.matches(domain) {
+                let found = Self::typed_identities_for(&sets.deny_identities, domain);
+                if found.is_empty() {
+                    block_matches.push(BlockMatch {
+                        kind: BlockMatchKind::ManagedDomain,
+                        source_id: None,
+                        name: "Managed domain".to_string(),
+                        match_type: MatchType::Exact,
+                        record_type: Some(record_type.to_string()),
+                    });
+                }
+                for (rule, match_type) in found {
+                    block_matches.push(BlockMatch {
+                        kind: BlockMatchKind::ManagedDomain,
+                        source_id: Some(rule.id),
+                        name: rule.name.clone(),
+                        match_type,
+                        record_type: Some(record_type.to_string()),
+                    });
+                }
+            }
+        }
+    }
+
+    /// The rules stored under `domain` itself, then under every ancestor `*.`
+    /// pattern of it, each with the match type it was stored as.
+    fn typed_identities_for<'a>(
+        identities: &'a HashMap<CompactString, Vec<ManagedRule>>,
+        domain: &str,
+    ) -> Vec<(&'a ManagedRule, MatchType)> {
+        let mut found: Vec<(&'a ManagedRule, MatchType)> = Vec::new();
+        if let Some(rules) = identities.get(domain) {
+            found.extend(rules.iter().map(|rule| (rule, MatchType::Exact)));
+        }
+        for (dot, _) in domain.match_indices('.') {
+            let pattern = format!("*.{}", &domain[dot + 1..]);
+            if let Some(rules) = identities.get(pattern.as_str()) {
+                found.extend(rules.iter().map(|rule| (rule, MatchType::Wildcard)));
+            }
+        }
+        found
     }
 
     /// One named [`BlockMatch`] per managed deny rule stored under any of
@@ -428,6 +531,7 @@ impl BlockIndex {
                     source_id: Some(rule.id),
                     name: rule.name.clone(),
                     match_type,
+                    record_type: None,
                 });
             }
         }
@@ -437,6 +541,7 @@ impl BlockIndex {
                 source_id: None,
                 name: "Managed domain".to_string(),
                 match_type,
+                record_type: None,
             });
         }
     }
@@ -458,6 +563,7 @@ impl BlockIndex {
                     source_id: None,
                     name: "Manual blocklist".to_string(),
                     match_type,
+                    record_type: None,
                 });
             } else if let Some(Some(desc)) = self.bit_to_source.get(idx) {
                 out.push(BlockMatch {
@@ -465,6 +571,7 @@ impl BlockIndex {
                     source_id: Some(desc.id),
                     name: desc.name.clone(),
                     match_type,
+                    record_type: None,
                 });
             } else {
                 out.push(BlockMatch {
@@ -472,6 +579,7 @@ impl BlockIndex {
                     source_id: None,
                     name: format!("source bit {idx}"),
                     match_type,
+                    record_type: None,
                 });
             }
         }
@@ -494,6 +602,7 @@ impl BlockIndex {
                 source_id: None,
                 name: "Global allowlist".to_string(),
                 match_type: MatchType::Exact,
+                record_type: None,
             });
         }
         if al.global_wildcard.lookup(domain) != 0 {
@@ -502,6 +611,7 @@ impl BlockIndex {
                 source_id: None,
                 name: "Global allowlist".to_string(),
                 match_type: MatchType::Wildcard,
+                record_type: None,
             });
         }
         if let Some(rules) = self.allow_regex_patterns.get(&group_id) {
@@ -512,6 +622,7 @@ impl BlockIndex {
                         source_id: Some(rule.id),
                         name: rule.name.clone(),
                         match_type: MatchType::Regex,
+                        record_type: None,
                     });
                 }
             }
@@ -540,6 +651,7 @@ impl BlockIndex {
                 source_id: source.map(|s| s.id),
                 name: source.map_or_else(|| "Group allowlist".to_string(), |s| s.name.clone()),
                 match_type,
+                record_type: None,
             });
         }
     }
@@ -657,5 +769,93 @@ mod tests {
             .any(|m| m.kind == BlockMatchKind::Regex
                 && m.name == "block-ads"
                 && m.source_id == Some(7)));
+    }
+
+    #[test]
+    fn explain_attributes_typed_deny_without_flipping_the_verdict() {
+        let mut idx = idx_with_sources();
+        let mut sets = TypedRuleSet::default();
+        sets.denies
+            .exact
+            .insert(CompactString::new("vpn.example.com"));
+        sets.deny_rules.insert(
+            CompactString::new("vpn.example.com"),
+            vec![RecordTypeBlockMode::NoData],
+        );
+        sets.deny_identities.insert(
+            CompactString::new("vpn.example.com"),
+            vec![ManagedRule {
+                id: 5,
+                name: "No IPv6".to_string(),
+            }],
+        );
+        idx.managed_typed
+            .entry(1)
+            .or_default()
+            .insert(RecordType::AAAA.to_u16(), sets);
+
+        let exp = idx.explain("vpn.example.com", 1);
+        // The typed rule answers for AAAA alone, so the type-agnostic verdict
+        // stays "not blocked"...
+        assert!(!exp.blocked);
+        // ...but the rule is attributed, tagged with the type it answers for.
+        assert_eq!(exp.block_matches.len(), 1);
+        let m = &exp.block_matches[0];
+        assert_eq!(m.kind, BlockMatchKind::ManagedDomain);
+        assert_eq!(m.source_id, Some(5));
+        assert_eq!(m.name, "No IPv6");
+        assert_eq!(m.match_type, MatchType::Exact);
+        assert_eq!(m.record_type.as_deref(), Some("AAAA"));
+    }
+
+    #[test]
+    fn explain_attributes_typed_wildcard_deny_and_typed_allow() {
+        let mut idx = idx_with_sources();
+        let mut types: HashMap<u16, TypedRuleSet> = HashMap::new();
+
+        let mut denies = TypedRuleSet::default();
+        denies
+            .denies
+            .wildcard
+            .insert_wildcard("*.example.com", 1u64);
+        denies.deny_identities.insert(
+            CompactString::new("*.example.com"),
+            vec![ManagedRule {
+                id: 11,
+                name: "Block v6".to_string(),
+            }],
+        );
+
+        let mut allows = TypedRuleSet::default();
+        allows
+            .allows
+            .exact
+            .insert(CompactString::new("office.example.com"));
+        allows.allow_identities.insert(
+            CompactString::new("office.example.com"),
+            vec![ManagedRule {
+                id: 12,
+                name: "Office".to_string(),
+            }],
+        );
+
+        types.insert(RecordType::AAAA.to_u16(), denies);
+        types.insert(RecordType::A.to_u16(), allows);
+        idx.managed_typed.insert(1, types);
+
+        let denied = idx.explain("www.example.com", 1);
+        assert!(!denied.blocked);
+        assert_eq!(denied.block_matches.len(), 1);
+        assert_eq!(denied.block_matches[0].name, "Block v6");
+        assert_eq!(denied.block_matches[0].match_type, MatchType::Wildcard);
+        assert_eq!(denied.block_matches[0].record_type.as_deref(), Some("AAAA"));
+
+        let allowed = idx.explain("office.example.com", 1);
+        assert!(!allowed.blocked);
+        assert_eq!(allowed.allow_reasons.len(), 1);
+        assert_eq!(allowed.allow_reasons[0].kind, AllowMatchKind::ManagedDomain);
+        assert_eq!(allowed.allow_reasons[0].source_id, Some(12));
+        assert_eq!(allowed.allow_reasons[0].name, "Office");
+        assert_eq!(allowed.allow_reasons[0].record_type.as_deref(), Some("A"));
     }
 }

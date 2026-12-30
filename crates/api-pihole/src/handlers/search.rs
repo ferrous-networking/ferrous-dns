@@ -93,6 +93,7 @@ impl FilterMatches {
             match m.kind {
                 AllowMatchKind::Regex => self.allow_regexes.insert(id),
                 AllowMatchKind::Allowlist => self.allowlists.insert(id),
+                AllowMatchKind::ManagedDomain => continue,
             };
         }
     }

@@ -8,10 +8,11 @@ use ferrous_dns_application::ports::{
     AllowlistAssignment, EnabledListSource, FilterRuleRecord, GroupMatch, ListAssignment,
 };
 use ferrous_dns_domain::{
-    ApiToken, AuthSession, BlockedService, Client, ClientSubnet, CustomService, DohId, DomainError,
-    Group, ManagedDomain, MfaChallenge, MfaMethod, RecordType, RecordTypeBlockMode, RecoveryCode,
-    RegexFilter, SafeSearchConfig, SafeSearchEngine, ScheduleAction, ScheduleProfile, TimeSlot,
-    User, UserMfa, UserRole, UserSource, WebauthnCredential, YouTubeMode,
+    ApiToken, AuthSession, BlockedService, Client, ClientSubnet, CustomService, DohId,
+    DomainAction, DomainError, Group, GroupDivergence, ManagedDomain, ManagedDomainGroup,
+    MfaChallenge, MfaMethod, RecordType, RecordTypeBlockMode, RecoveryCode, RegexFilter,
+    SafeSearchConfig, SafeSearchEngine, ScheduleAction, ScheduleProfile, TimeSlot, User, UserMfa,
+    UserRole, UserSource, WebauthnCredential, YouTubeMode,
 };
 use jiff::tz::TimeZone;
 use std::str::FromStr;
@@ -370,6 +371,116 @@ pub(crate) fn row_to_managed_domain<T: StoredTime>(
         block_mode: block_mode
             .as_deref()
             .and_then(|s| RecordTypeBlockMode::from_str(s).ok()),
+    }
+}
+
+/// The per-group aggregates of the grouped list: one column per field the
+/// rules of a name may share or diverge on, plus the rule count and the
+/// group's first and last write. A field every rule agrees on — including on
+/// being empty — carries its value; a field they disagree on reads as NULL and
+/// its `*_diverges` flag says so. SQLite and PostgreSQL share every expression
+/// here; only the domain aggregation differs (see the two repositories).
+pub(crate) const MANAGED_DOMAIN_GROUP_AGGREGATES: &str = "
+       COUNT(*) AS rule_count,
+       CASE WHEN COUNT(DISTINCT action) = 1 THEN MIN(action) END AS action,
+       CASE WHEN COUNT(DISTINCT action) > 1 THEN 1 ELSE 0 END AS action_diverges,
+       CASE WHEN COUNT(DISTINCT enabled) = 1 THEN MIN(enabled) END AS enabled,
+       CASE WHEN COUNT(DISTINCT enabled) > 1 THEN 1 ELSE 0 END AS enabled_diverges,
+       CASE WHEN COUNT(DISTINCT comment) = 1 AND (COUNT(comment) = COUNT(*) OR COUNT(comment) = 0) THEN MIN(comment) END AS comment,
+       CASE WHEN COUNT(DISTINCT comment) > 1 OR (COUNT(comment) < COUNT(*) AND COUNT(comment) > 0) THEN 1 ELSE 0 END AS comment_diverges,
+       CASE WHEN COUNT(DISTINCT record_type) = 1 AND (COUNT(record_type) = COUNT(*) OR COUNT(record_type) = 0) THEN MIN(record_type) END AS record_type,
+       CASE WHEN COUNT(DISTINCT record_type) > 1 OR (COUNT(record_type) < COUNT(*) AND COUNT(record_type) > 0) THEN 1 ELSE 0 END AS record_type_diverges,
+       CASE WHEN COUNT(DISTINCT block_mode) = 1 AND (COUNT(block_mode) = COUNT(*) OR COUNT(block_mode) = 0) THEN MIN(block_mode) END AS block_mode,
+       CASE WHEN COUNT(DISTINCT block_mode) > 1 OR (COUNT(block_mode) < COUNT(*) AND COUNT(block_mode) > 0) THEN 1 ELSE 0 END AS block_mode_diverges,
+       CASE WHEN COUNT(DISTINCT expires_at) = 1 AND (COUNT(expires_at) = COUNT(*) OR COUNT(expires_at) = 0) THEN MIN(expires_at) END AS expires_at,
+       CASE WHEN COUNT(DISTINCT expires_at) > 1 OR (COUNT(expires_at) < COUNT(*) AND COUNT(expires_at) > 0) THEN 1 ELSE 0 END AS expires_diverges,
+       CASE WHEN COUNT(DISTINCT COALESCE(service_id, '')) = 1 THEN MIN(service_id) END AS service_id,
+       MIN(created_at) AS created_at,
+       MAX(updated_at) AS updated_at";
+
+#[derive(sqlx::FromRow)]
+pub(crate) struct ManagedDomainGroupRow<T> {
+    pub name: String,
+    pub group_id: i64,
+    pub rule_count: i64,
+    pub domains: String,
+    pub action: Option<String>,
+    pub action_diverges: i64,
+    pub enabled: Option<bool>,
+    pub enabled_diverges: i64,
+    pub comment: Option<String>,
+    pub comment_diverges: i64,
+    pub record_type: Option<String>,
+    pub record_type_diverges: i64,
+    pub block_mode: Option<String>,
+    pub block_mode_diverges: i64,
+    pub expires_at: Option<T>,
+    pub expires_diverges: i64,
+    pub service_id: Option<String>,
+    pub created_at: T,
+    pub updated_at: T,
+}
+
+pub(crate) fn row_to_managed_domain_group<T: StoredTime>(
+    row: ManagedDomainGroupRow<T>,
+) -> ManagedDomainGroup {
+    let ManagedDomainGroupRow {
+        name,
+        group_id,
+        rule_count,
+        domains,
+        action,
+        action_diverges,
+        enabled,
+        enabled_diverges,
+        comment,
+        comment_diverges,
+        record_type,
+        record_type_diverges,
+        block_mode,
+        block_mode_diverges,
+        expires_at,
+        expires_diverges,
+        service_id,
+        created_at,
+        updated_at,
+    } = row;
+    let mut domains: Vec<String> = domains
+        .split(',')
+        .filter(|domain| !domain.is_empty())
+        .map(str::to_string)
+        .collect();
+    domains.sort_unstable();
+    ManagedDomainGroup {
+        name,
+        group_id,
+        rule_count,
+        domains,
+        // Text the API validated on the way in; anything else reads as unset
+        // rather than failing a whole page of groups.
+        action: action
+            .as_deref()
+            .and_then(|text| DomainAction::from_str(text).ok()),
+        enabled,
+        comment,
+        record_type: record_type
+            .as_deref()
+            .and_then(|text| RecordType::from_str(text).ok()),
+        block_mode: block_mode
+            .as_deref()
+            .and_then(|text| RecordTypeBlockMode::from_str(text).ok()),
+        expires_at: expires_at.map(StoredTime::into_text),
+        service_id,
+        created_at: Some(created_at.into_text()),
+        updated_at: Some(updated_at.into_text()),
+        divergence: GroupDivergence {
+            action: action_diverges != 0,
+            enabled: enabled_diverges != 0,
+            comment: comment_diverges != 0,
+            record_type: record_type_diverges != 0,
+            block_mode: block_mode_diverges != 0,
+            expires_at: expires_diverges != 0,
+        },
     }
 }
 

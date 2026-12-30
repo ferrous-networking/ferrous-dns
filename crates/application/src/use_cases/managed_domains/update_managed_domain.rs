@@ -52,24 +52,24 @@ impl UpdateManagedDomainUseCase {
 
         // The record-type fields validate as a pair once the update is applied:
         // a block mode needs the record type to scope it to, whichever side
-        // each comes from. Clearing the scope explicitly clears the mode with
-        // it, so a stale mode can never outlive the type it belongs to.
+        // each comes from. A field the request carries — including an explicit
+        // `null` that clears it — wins over the stored value, so clearing the
+        // type beside a mode is the 400 it is, and a stale mode can never
+        // outlive the type it belongs to. Unspecified fields keep the stored
+        // value; clearing the scope without saying anything about the mode
+        // clears the mode with it.
         let mut update = update;
         if update.record_type == Some(None) && update.block_mode.is_none() {
             update.block_mode = Some(None);
         }
-        let record_type = update
-            .record_type
-            .as_ref()
-            .and_then(Option::as_ref)
-            .copied()
-            .or(existing.record_type);
-        let block_mode = update
-            .block_mode
-            .as_ref()
-            .and_then(Option::as_ref)
-            .copied()
-            .or(existing.block_mode);
+        let record_type = match update.record_type {
+            Some(sent) => sent,
+            None => existing.record_type,
+        };
+        let block_mode = match update.block_mode {
+            Some(sent) => sent,
+            None => existing.block_mode,
+        };
         ManagedDomain::validate_rule_fields(record_type, block_mode)
             .map_err(DomainError::InvalidManagedDomain)?;
 

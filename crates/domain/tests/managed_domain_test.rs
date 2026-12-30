@@ -165,10 +165,7 @@ fn test_record_type_block_mode_roundtrips() {
             Some(mode)
         );
     }
-    assert_eq!(
-        RecordTypeBlockMode::default(),
-        RecordTypeBlockMode::Nxdomain
-    );
+    assert_eq!(RecordTypeBlockMode::default(), RecordTypeBlockMode::NoData);
     assert!(RecordTypeBlockMode::from_str("null_ip").is_err());
     assert!(RecordTypeBlockMode::from_str("").is_err());
 }

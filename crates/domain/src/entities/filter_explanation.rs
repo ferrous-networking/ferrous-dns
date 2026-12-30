@@ -34,6 +34,8 @@ pub enum BlockMatchKind {
 pub enum AllowMatchKind {
     /// An allowlist (whitelist) entry — global or group scoped.
     Allowlist,
+    /// A managed (custom) allow domain.
+    ManagedDomain,
     /// A user-defined allow regex filter.
     Regex,
 }
@@ -47,6 +49,10 @@ pub struct BlockMatch {
     /// Human-readable name of the matched source/rule.
     pub name: String,
     pub match_type: MatchType,
+    /// The DNS record type the rule is scoped to, when it is one; absent for a
+    /// rule that applies to every type.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub record_type: Option<String>,
 }
 
 /// A single allow rule that would allow the domain (overrides blocking).
@@ -58,6 +64,10 @@ pub struct AllowMatch {
     /// Human-readable description of the matched allow rule.
     pub name: String,
     pub match_type: MatchType,
+    /// The DNS record type the rule is scoped to, when it is one; absent for a
+    /// rule that applies to every type.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub record_type: Option<String>,
 }
 
 /// Full attribution of how the static filter index evaluates a domain.
@@ -66,6 +76,10 @@ pub struct AllowMatch {
 /// blocklist, managed domains, regex filters and allowlists. Dynamic runtime
 /// rules (schedule, CNAME cloaking, DNS rebinding, rate-limit, tunneling) are
 /// NOT represented here.
+///
+/// Record-type-scoped managed rules appear among the matches tagged with their
+/// `record_type`; `blocked` stays the type-agnostic verdict, since a typed rule
+/// answers for one type alone.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct FilterExplanation {
     pub domain: String,

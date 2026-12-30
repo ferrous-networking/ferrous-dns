@@ -495,31 +495,36 @@
                     <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:16px">
                         <div class="form-group">
                             <label class="form-label" x-text="t(&quot;Action&quot;)">Action</label>
-                            <select class="input" x-model="mForm.action">
+                            <select class="input" x-model="mForm.action" :disabled="!!mDivergent.action">
                                 <option value="deny" x-text="t(&quot;Deny (Block)&quot;)">Deny (Block)</option>
                                 <option value="allow" x-text="t(&quot;Allow (Override)&quot;)">Allow (Override)</option>
                             </select>
                         </div>
                         <div class="form-group">
                             <label class="form-label" x-text="t(&quot;Group&quot;)">Group</label>
-                            <select class="input" x-model="mForm.group_id">
+                            <select class="input" x-model="mForm.group_id" :disabled="!!mEditingDomain">
                                 <template x-for="group in groups" :key="group.id">
                                     <option :value="group.id" x-text="group.name"></option>
                                 </template>
                             </select>
+                            <p class="form-hint" x-show="!!mEditingDomain" x-text="t(&quot;Move the rule with the group column in the table.&quot;)">Move the rule with the group column in the table.</p>
                         </div>
                         <div class="form-group" style="display:flex;align-items:center;gap:10px;align-self:end;padding-bottom:10px">
                             <button type="button" class="switch" role="switch" :class="{on: mForm.enabled}"
                                     :aria-checked="String(mForm.enabled)" aria-labelledby="md-enabled-label"
+                                    :disabled="!!mDivergent.enabled"
                                     @click="mForm.enabled = !mForm.enabled"></button>
                             <span class="form-label" id="md-enabled-label" style="margin:0" x-text="t(&quot;Enabled&quot;)">Enabled</span>
                         </div>
                     </div>
 
+                    <p class="form-hint" x-show="mEditingDomain && mDivergentHasAny()" style="margin-bottom:12px"
+                       x-text="t(&quot;Some fields are disabled because the rules in this group disagree; saving keeps each rule's own value.&quot;)">Some fields are disabled because the rules in this group disagree; saving keeps each rule's own value.</p>
+
                     <div style="display:grid;grid-template-columns:1fr 1fr;gap:16px">
                         <div class="form-group">
                             <label class="form-label" for="md-record-type" x-text="t(&quot;Record Type&quot;)">Record Type</label>
-                            <select id="md-record-type" class="input" x-model="mForm.record_type">
+                            <select id="md-record-type" class="input" x-model="mForm.record_type" :disabled="!!mDivergent.record_type">
                                 <option value="" x-text="t(&quot;All types&quot;)">All types</option>
                                 <template x-for="type in recordTypes" :key="type">
                                     <option :value="type" x-text="type"></option>
@@ -529,9 +534,9 @@
                         </div>
                         <div class="form-group" x-show="mForm.record_type && mForm.action === &quot;deny&quot;">
                             <label class="form-label" for="md-block-mode" x-text="t(&quot;Response Mode&quot;)">Response Mode</label>
-                            <select id="md-block-mode" class="input" x-model="mForm.block_mode">
-                                <option value="nxdomain" x-text="t(&quot;NXDOMAIN&quot;)">NXDOMAIN</option>
+                            <select id="md-block-mode" class="input" x-model="mForm.block_mode" :disabled="!!mDivergent.block_mode">
                                 <option value="nodata" x-text="t(&quot;NODATA&quot;)">NODATA</option>
+                                <option value="nxdomain" x-text="t(&quot;NXDOMAIN&quot;)">NXDOMAIN</option>
                             </select>
                             <p class="form-hint" x-text="t(&quot;How a blocked query of this type is answered.&quot;)">How a blocked query of this type is answered.</p>
                         </div>
@@ -539,7 +544,7 @@
 
                     <div class="form-group">
                         <label class="form-label"><span x-text="t(&quot;Comment&quot;)">Comment</span> <span class="opt" x-text="t(&quot;(optional)&quot;)">(optional)</span></label>
-                        <textarea class="input" x-model="mForm.comment"
+                        <textarea class="input" x-model="mForm.comment" :disabled="!!mDivergent.comment"
                                   placeholder="Add a description for this rule" :placeholder="t(&quot;Add a description for this rule&quot;)"></textarea>
                     </div>
 
@@ -552,7 +557,7 @@
                     <div x-show="mFormError" x-text="mFormError"
                          class="notice notice-error" style="margin-top:12px"></div>
 
-                    <template x-if="mBulk && mBulkReport">
+                    <template x-if="(mBulk || mEditingDomain) && mBulkReport">
                         <div class="notice" :class="mBulkReport.failed.length ? 'notice-warning' : 'notice-success'"
                              style="margin-top:12px">
                             <div class="md-bulk-report">
@@ -575,7 +580,7 @@
             <div class="filter-bar">
                 <div class="filter-item">
                     <label for="md-page-size" x-text="t(&quot;Show:&quot;)">Show:</label>
-                    <select id="md-page-size" class="input" x-model.number="mPageSize" @change="mPage=1;loadManagedDomains()">
+                    <select id="md-page-size" class="input" x-model.number="mPageSize" @change="mPage=1;loadManagedDomainGroups()">
                         <option value="10">10</option>
                         <option value="25">25</option>
                         <option value="50">50</option>
@@ -584,7 +589,7 @@
                 </div>
                 <div class="filter-item">
                     <label for="md-search" x-text="t(&quot;Search:&quot;)">Search:</label>
-                    <input id="md-search" type="text" class="input" x-model="mSearch" @input.debounce.400ms="mPage=1;loadManagedDomains()"
+                    <input id="md-search" type="text" class="input" x-model="mSearch" @input.debounce.400ms="mPage=1;loadManagedDomainGroups()"
                            placeholder="Domain or name..." :placeholder="t(&quot;Domain or name...&quot;)" style="width:200px">
                 </div>
             </div>
@@ -614,31 +619,36 @@
                             </td>
                             <td>
                                 <span style="font-family:monospace;font-size:12px;color:var(--text-primary)" x-text="rule.domains.slice(0, 3).join(', ')"></span>
-                                <span x-show="rule.rules.length > 3" class="badge badge-neutral" style="margin-left:6px;font-size:11px"
-                                      x-text="t('+{count} more', {count: rule.rules.length - 3})"></span>
+                                <span x-show="rule.rule_count > 3" class="badge badge-neutral" style="margin-left:6px;font-size:11px"
+                                      x-text="t('+{count} more', {count: rule.rule_count - 3})"></span>
                             </td>
                             <td>
                                 <span x-show="rule.record_type" class="badge badge-indigo" style="font-family:monospace;font-size:11px" x-text="rule.record_type"></span>
-                                <span x-show="!rule.record_type" style="color:var(--text-secondary);font-size:13px" x-text="t(&quot;All types&quot;)"></span>
-                                <template x-if="rule.record_type && rule.action === 'deny'">
+                                <span x-show="!rule.record_type && !rule.divergence.record_type" style="color:var(--text-secondary);font-size:13px" x-text="t(&quot;All types&quot;)"></span>
+                                <span x-show="!rule.record_type && rule.divergence.record_type" class="badge badge-warning" style="font-size:11px"
+                                      :title="t(&quot;Rules in this group disagree&quot;)" x-text="t(&quot;Mixed&quot;)"></span>
+                                <template x-if="rule.record_type && rule.block_mode && rule.action === 'deny'">
                                     <span class="badge badge-warning" style="margin-left:6px;font-size:11px"
                                           :title="t(&quot;Response Mode&quot;)"
                                           x-text="rule.block_mode === 'nodata' ? t(&quot;NODATA&quot;) : t(&quot;NXDOMAIN&quot;)"></span>
                                 </template>
                             </td>
                             <td>
-                                <span class="badge"
+                                <span x-show="rule.action" class="badge"
                                       :class="rule.action === 'deny' ? 'badge-danger' : 'badge-success'"
                                       x-text="rule.action === 'deny' ? t(&quot;Deny&quot;) : t(&quot;Allow&quot;)">
                                 </span>
+                                <span x-show="!rule.action" class="badge badge-warning"
+                                      :title="t(&quot;Rules in this group disagree&quot;)" x-text="t(&quot;Mixed&quot;)"></span>
                             </td>
                             <td>
                                 <div style="display:flex;align-items:center">
                                     <button type="button" class="switch switch-sm" role="switch"
-                                            :class="{on: rule.enabled}" :aria-checked="String(rule.enabled)"
+                                            :class="{on: rule.enabled === true}" :aria-checked="String(rule.enabled)"
+                                            :disabled="rule.enabled === null"
                                             aria-label="Enabled" :aria-label="t(&quot;Enabled&quot;)"
                                             @click="mToggleGroup(rule)"
-                                            :title="rule.enabled ? t(&quot;Click to disable&quot;) : t(&quot;Click to enable&quot;)"></button>
+                                            :title="rule.enabled === null ? t(&quot;Rules in this group disagree&quot;) : (rule.enabled ? t(&quot;Click to disable&quot;) : t(&quot;Click to enable&quot;))"></button>
                                     <template x-if="rule.expires_at">
                                         <span class="badge badge-warning" style="margin-left:8px"
                                               :title="t(&quot;Removed at {date}&quot;, {date: new Date(rule.expires_at.replace(' ', 'T') + 'Z').toLocaleString(FerrousI18n.formatLocale())})"
@@ -647,7 +657,9 @@
                                 </div>
                             </td>
                             <td>
-                                <span style="color:var(--text-secondary);font-size:13px" x-text="rule.comment || '-'"></span>
+                                <span x-show="!rule.divergence.comment" style="color:var(--text-secondary);font-size:13px" x-text="rule.comment || '-'"></span>
+                                <span x-show="rule.divergence.comment" class="badge badge-warning" style="font-size:11px"
+                                      :title="t(&quot;Rules in this group disagree&quot;)" x-text="t(&quot;Mixed&quot;)"></span>
                             </td>
                             <td>
                                 <span x-show="rule.service_id" class="badge badge-indigo"
@@ -677,7 +689,7 @@
                             </td>
                         </tr>
                     </template>
-                     <tr x-show="mSources.length === 0 && !mLoading">
+                     <tr x-show="mGroups.length === 0 && !mLoading">
                         <td colspan="9" class="empty-state">
                             <i data-lucide="shield"></i>
                             <p x-text="mSearch.trim() ? t(&quot;No managed domains match this search.&quot;) : t(&quot;No managed domains found. Add one to block or allow a specific domain immediately.&quot;)"></p>
@@ -898,13 +910,14 @@
                 <h3 style="font-size:13px;font-weight:700;margin-bottom:8px;color:var(--text-primary)" x-text="t(&quot;Allow rules (override blocking)&quot;)">Allow rules (override blocking)</h3>
                 <div class="table-scroll">
                     <table class="table">
-                        <thead><tr><th x-text="t(&quot;Rule&quot;)">Rule</th><th x-text="t(&quot;Kind&quot;)">Kind</th><th x-text="t(&quot;Match&quot;)">Match</th></tr></thead>
+                        <thead><tr><th x-text="t(&quot;Rule&quot;)">Rule</th><th x-text="t(&quot;Kind&quot;)">Kind</th><th x-text="t(&quot;Match&quot;)">Match</th><th x-text="t(&quot;Type&quot;)">Type</th></tr></thead>
                         <tbody>
                         <template x-for="(m, i) in (testResult ? testResult.allow_reasons : [])" :key="'allow-' + i">
                             <tr>
                                 <td x-text="m.name"></td>
                                 <td><span class="badge badge-success" x-text="t(m.kind)"></span></td>
                                 <td><span style="color:var(--text-secondary)" x-text="t(m.match_type)"></span></td>
+                                <td style="font-family:monospace;color:var(--text-secondary)" x-text="m.record_type || '—'"></td>
                             </tr>
                         </template>
                         </tbody>
@@ -920,13 +933,14 @@
                 </h3>
                 <div class="table-scroll">
                     <table class="table" x-show="testResult && testResult.block_matches.length > 0">
-                        <thead><tr><th x-text="t(&quot;Source&quot;)">Source</th><th x-text="t(&quot;Kind&quot;)">Kind</th><th x-text="t(&quot;Match&quot;)">Match</th></tr></thead>
+                        <thead><tr><th x-text="t(&quot;Source&quot;)">Source</th><th x-text="t(&quot;Kind&quot;)">Kind</th><th x-text="t(&quot;Match&quot;)">Match</th><th x-text="t(&quot;Type&quot;)">Type</th></tr></thead>
                         <tbody>
                         <template x-for="(m, i) in (testResult ? testResult.block_matches : [])" :key="'block-' + i">
                             <tr>
                                 <td style="font-weight:500;color:var(--text-primary)" x-text="m.name"></td>
                                 <td><span class="badge badge-danger" x-text="t(m.kind)"></span></td>
                                 <td><span style="color:var(--text-secondary)" x-text="t(m.match_type)"></span></td>
+                                <td style="font-family:monospace;color:var(--text-secondary)" x-text="m.record_type || '—'"></td>
                             </tr>
                         </template>
                         </tbody>

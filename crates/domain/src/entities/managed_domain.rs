@@ -40,15 +40,19 @@ impl std::str::FromStr for DomainAction {
     }
 }
 
-/// The answer a record-type-scoped deny gives: `NXDOMAIN`, or `NOERROR` with
-/// an empty answer section (`NODATA`). A type-agnostic deny keeps the global
+/// The answer a record-type-scoped deny gives: `NOERROR` with an empty answer
+/// section (`NODATA`), or `NXDOMAIN`. A type-agnostic deny keeps the global
 /// `[blocking].block_mode` instead, and an allow never answers with one.
+///
+/// `NODATA` is the default: `NXDOMAIN` says the whole name does not exist, so
+/// a cache in between could drop the sibling `A` answer too (RFC 2308 §5),
+/// while `NODATA` only empties the answer section of the queried type.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum RecordTypeBlockMode {
     #[default]
-    Nxdomain,
     NoData,
+    Nxdomain,
 }
 
 impl RecordTypeBlockMode {
@@ -103,7 +107,7 @@ pub struct ManagedDomain {
     /// every other type resolved. `None` keeps the rule type-agnostic.
     pub record_type: Option<RecordType>,
     /// The answer a record-type-scoped deny gives; `None` defaults to
-    /// [`RecordTypeBlockMode::Nxdomain`]. Only meaningful with `record_type`.
+    /// [`RecordTypeBlockMode::NoData`]. Only meaningful with `record_type`.
     pub block_mode: Option<RecordTypeBlockMode>,
 }
 
@@ -176,4 +180,54 @@ impl ManagedDomain {
     pub fn fallback_name(domain: &str, action: DomainAction) -> String {
         format!("{domain} ({})", action.to_str())
     }
+}
+
+/// Which fields the rules one name owns in one group disagree on. A group is
+/// uniform when every rule carries the same value — including the same
+/// absence — and only a direct API write can make one diverge.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct GroupDivergence {
+    pub action: bool,
+    pub enabled: bool,
+    pub comment: bool,
+    pub record_type: bool,
+    pub block_mode: bool,
+    pub expires_at: bool,
+}
+
+impl GroupDivergence {
+    /// Any field of the group's rules differs from its siblings'.
+    pub fn any(&self) -> bool {
+        self.action
+            || self.enabled
+            || self.comment
+            || self.record_type
+            || self.block_mode
+            || self.expires_at
+    }
+}
+
+/// One name's rules in one group, as one row: however many domains the name
+/// owns, the group answers for the whole set at once. A field every rule
+/// shares carries its value; a field they disagree on is `None` and named in
+/// [`Self::divergence`], so a save can leave it alone instead of flattening
+/// it.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ManagedDomainGroup {
+    pub name: String,
+    pub group_id: i64,
+    pub rule_count: i64,
+    pub domains: Vec<String>,
+    pub action: Option<DomainAction>,
+    pub enabled: Option<bool>,
+    pub comment: Option<String>,
+    pub record_type: Option<RecordType>,
+    pub block_mode: Option<RecordTypeBlockMode>,
+    pub expires_at: Option<String>,
+    /// The service the group's rules block, when every rule shares one;
+    /// `null` for hand-written rules or a mixed group.
+    pub service_id: Option<String>,
+    pub created_at: Option<String>,
+    pub updated_at: Option<String>,
+    pub divergence: GroupDivergence,
 }

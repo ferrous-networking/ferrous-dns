@@ -32,6 +32,10 @@ pub struct FilterMatchDto {
     /// exact | wildcard | pattern | regex
     #[schema(value_type = String)]
     pub match_type: &'static str,
+    /// The DNS record type the rule is scoped to, when it is one; absent for a
+    /// rule that applies to every type.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub record_type: Option<String>,
 }
 
 #[derive(Serialize, Debug, Clone, ToSchema)]
@@ -57,6 +61,7 @@ fn block_kind_str(kind: BlockMatchKind) -> &'static str {
 fn allow_kind_str(kind: AllowMatchKind) -> &'static str {
     match kind {
         AllowMatchKind::Allowlist => "allowlist",
+        AllowMatchKind::ManagedDomain => "managed_domain",
         AllowMatchKind::Regex => "regex",
     }
 }
@@ -77,6 +82,7 @@ impl From<&BlockMatch> for FilterMatchDto {
             source_id: m.source_id,
             name: m.name.clone(),
             match_type: match_type_str(m.match_type),
+            record_type: m.record_type.clone(),
         }
     }
 }
@@ -88,6 +94,7 @@ impl From<&AllowMatch> for FilterMatchDto {
             source_id: m.source_id,
             name: m.name.clone(),
             match_type: match_type_str(m.match_type),
+            record_type: m.record_type.clone(),
         }
     }
 }

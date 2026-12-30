@@ -161,7 +161,7 @@ A managed domain rule can be narrowed to a single DNS record type — set **Reco
 
 A type-scoped rule outranks a type-agnostic one in both directions: a typed allow beats a generic deny, and a typed deny beats a generic allow. Within one type and group, an allow still beats a deny. Two typed rules of one domain and group cannot coexist — the second is rejected; type-agnostic rules keep coexisting as they always did, an allow beside a deny with the allow winning.
 
-A scoped `deny` can also choose its own response with **Response Mode** (`block_mode`): `nxdomain` (the default) or `nodata`, answered per [RFC 2308](https://www.rfc-editor.org/rfc/rfc2308) with a synthetic SOA. The global [`block_mode`](../configuration/blocking.md#block-response-mode) does not apply to these; a mode requires a record type. Bulk adds share the form's scope: every domain they add gets the selected record type and mode.
+A scoped `deny` can also choose its own response with **Response Mode** (`block_mode`): `nodata` (the default) or `nxdomain`, answered per [RFC 2308](https://www.rfc-editor.org/rfc/rfc2308) with a synthetic SOA. `nodata` empties only the queried type's answer section; `nxdomain` says the whole name does not exist, which a caching resolver in between may extend to the name's other types (RFC 2308 §5) — hence the default. The global [`block_mode`](../configuration/blocking.md#block-response-mode) does not apply to these; a mode requires a record type. Bulk adds share the form's scope: every domain they add gets the selected record type and mode.
 
 ### What a manual rule outranks
 

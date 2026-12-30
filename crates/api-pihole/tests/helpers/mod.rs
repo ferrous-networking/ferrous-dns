@@ -220,12 +220,14 @@ impl BlockFilterEnginePort for MockBlockFilterEngine {
             source_id,
             name: String::new(),
             match_type,
+            record_type: None,
         };
         let allow = |kind, source_id, match_type| AllowMatch {
             kind,
             source_id,
             name: String::new(),
             match_type,
+            record_type: None,
         };
         let (allow_reasons, block_matches) = match domain {
             "regex.blocked.test" => (

@@ -38,8 +38,12 @@ pub use custom_service::{
 pub use local_record::{CreateLocalRecordRequest, LocalRecordDto};
 pub use managed_domain::{
     BulkCreateManagedDomainsRequest, BulkCreateManagedDomainsResponse, BulkEntryResponse,
-    BulkEntryStatus, CreateManagedDomainRequest, ManagedDomainQuery, ManagedDomainResponse,
-    PaginatedManagedDomains, UpdateManagedDomainRequest,
+    BulkEntryStatus, CreateManagedDomainRequest, DeleteManagedDomainGroupQuery,
+    DeleteManagedDomainGroupResponse, GroupDivergenceResponse, GroupSaveEntryResponse,
+    ManagedDomainGroupQuery, ManagedDomainGroupResponse, ManagedDomainQuery, ManagedDomainResponse,
+    PaginatedManagedDomainGroups, PaginatedManagedDomains, SaveManagedDomainGroupRequest,
+    SaveManagedDomainGroupResponse, UpdateManagedDomainGroupRequest,
+    UpdateManagedDomainGroupResponse, UpdateManagedDomainRequest,
 };
 pub use regex_filter::{CreateRegexFilterRequest, RegexFilterResponse, UpdateRegexFilterRequest};
 

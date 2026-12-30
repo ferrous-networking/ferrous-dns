@@ -17,7 +17,7 @@ const DEFAULT_GROUP_ID: i64 = 1;
 const OTHER_GROUP_ID: i64 = 2;
 
 /// A deny rule scoped to `record_type`, answering with `block_mode` (or the
-/// NXDOMAIN default when `None`).
+/// NODATA default when `None`).
 async fn insert_typed_deny(
     db: &TestDb,
     name: &str,
@@ -82,7 +82,7 @@ backend_tests! {
 
         assert_eq!(
             engine.check("vpn.example.test", Some(RecordType::AAAA), DEFAULT_GROUP_ID),
-            FilterDecision::BlockRecordType(RecordTypeBlockMode::Nxdomain),
+            FilterDecision::BlockRecordType(RecordTypeBlockMode::NoData),
             "the scoped deny must answer its own type with its default mode"
         );
         assert_eq!(
@@ -116,6 +116,26 @@ backend_tests! {
         );
     }
 
+    async fn a_typed_deny_answers_nxdomain_when_configured(db: TestDb) {
+        insert_typed_deny(
+            &db,
+            "no-ipv6-nxdomain",
+            "vpn.example.test",
+            "AAAA",
+            Some("nxdomain"),
+            DEFAULT_GROUP_ID,
+        )
+        .await;
+
+        let engine = engine_for(&db).await;
+
+        assert_eq!(
+            engine.check("vpn.example.test", Some(RecordType::AAAA), DEFAULT_GROUP_ID),
+            FilterDecision::BlockRecordType(RecordTypeBlockMode::Nxdomain),
+            "an explicitly configured NXDOMAIN mode must survive"
+        );
+    }
+
     async fn a_typed_deny_wildcard_covers_subdomains_only(db: TestDb) {
         insert_typed_deny(
             &db,
@@ -131,7 +151,7 @@ backend_tests! {
 
         assert_eq!(
             engine.check("host.example.test", Some(RecordType::AAAA), DEFAULT_GROUP_ID),
-            FilterDecision::BlockRecordType(RecordTypeBlockMode::Nxdomain)
+            FilterDecision::BlockRecordType(RecordTypeBlockMode::NoData)
         );
         assert_eq!(
             engine.check("example.test", Some(RecordType::AAAA), DEFAULT_GROUP_ID),
@@ -166,7 +186,7 @@ backend_tests! {
 
         assert_eq!(
             engine.check("vpn.example.test", Some(RecordType::AAAA), DEFAULT_GROUP_ID),
-            FilterDecision::BlockRecordType(RecordTypeBlockMode::Nxdomain),
+            FilterDecision::BlockRecordType(RecordTypeBlockMode::NoData),
             "the scoped deny must win over the generic allow for its type"
         );
         assert_eq!(
@@ -207,7 +227,7 @@ backend_tests! {
 
         assert_eq!(
             engine.check("vpn.example.test", Some(RecordType::AAAA), OTHER_GROUP_ID),
-            FilterDecision::BlockRecordType(RecordTypeBlockMode::Nxdomain)
+            FilterDecision::BlockRecordType(RecordTypeBlockMode::NoData)
         );
         assert_eq!(
             engine.check("vpn.example.test", Some(RecordType::AAAA), DEFAULT_GROUP_ID),

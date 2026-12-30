@@ -533,6 +533,54 @@ async fn test_cname_cloaking_blocked_then_cached_via_decision_cache() {
 }
 
 #[tokio::test]
+async fn test_typed_cname_block_does_not_leak_to_other_record_types() {
+    use ferrous_dns_domain::RecordTypeBlockMode;
+
+    let resolver = Arc::new(MockDnsResolver::new());
+    let filter = Arc::new(MockBlockFilterEngine::new());
+    let log = Arc::new(MockQueryLogRepository::new());
+
+    // A VPN-bypass rule: the chain's name denies AAAA only.
+    filter.block_record_type(
+        "x.tracker.com",
+        RecordType::AAAA,
+        RecordTypeBlockMode::NoData,
+    );
+
+    let resolution = DnsResolutionBuilder::new()
+        .with_address("1.2.3.4")
+        .with_cname_chain(vec!["x.tracker.com"])
+        .build();
+    resolver
+        .set_response("analytics.seusite.com", resolution)
+        .await;
+
+    let use_case = make_use_case(resolver, filter.clone(), log.clone());
+
+    // The AAAA query is cloaked-blocked through the chain, and logged as such…
+    let aaa = DnsRequest::new("analytics.seusite.com", RecordType::AAAA, CLIENT_IP);
+    assert!(matches!(
+        use_case.execute(&aaa).await,
+        Err(DomainError::Blocked)
+    ));
+    let logs = log.get_sync_logs();
+    assert_eq!(logs[0].block_source, Some(BlockSource::CnameCloaking));
+
+    // …but the verdict came from a typed rule, so it is not memoised: the
+    // memo key carries no record type, and storing it would block the alias's
+    // other types until the TTL runs out.
+    assert!(!filter.is_cname_blocked("analytics.seusite.com"));
+
+    // The alias's A query resolves as usual.
+    let a = DnsRequest::new("analytics.seusite.com", RecordType::A, CLIENT_IP);
+    let second = use_case.execute(&a).await;
+    assert!(
+        second.is_ok(),
+        "an A query was blocked by a typed AAAA block: {second:?}"
+    );
+}
+
+#[tokio::test]
 async fn test_cname_chain_middle_hop_blocked() {
     let resolver = Arc::new(MockDnsResolver::new());
     let filter = Arc::new(MockBlockFilterEngine::new());

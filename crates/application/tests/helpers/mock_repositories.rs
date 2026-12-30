@@ -10,8 +10,8 @@ use ferrous_dns_application::ports::{
 };
 use ferrous_dns_domain::{
     BlockSource, BlocklistSource, Client, ClientStats, DnsQuery, DnssecStats, DomainAction,
-    DomainError, Group, HostnameSource, ManagedDomain, QueryLog, QueryStats, RecordType,
-    WhitelistSource,
+    DomainError, Group, GroupDivergence, HostnameSource, ManagedDomain, ManagedDomainGroup,
+    QueryLog, QueryStats, RecordType, WhitelistSource,
 };
 use std::collections::{HashMap, HashSet};
 use std::net::IpAddr;
@@ -1461,6 +1461,192 @@ impl ManagedDomainRepository for MockManagedDomainRepository {
             .cloned()
             .collect();
         Ok((paged, total))
+    }
+
+    async fn get_groups_paged(
+        &self,
+        limit: u32,
+        offset: u32,
+        search: Option<&str>,
+    ) -> Result<(Vec<ManagedDomainGroup>, u64), DomainError> {
+        use std::collections::BTreeMap;
+
+        let domains = self.domains.read().await;
+        let needle = search.map(str::to_ascii_lowercase);
+        let mut by_key: BTreeMap<(String, i64), Vec<&ManagedDomain>> = BTreeMap::new();
+        for rule in domains.iter() {
+            let matches = needle.as_deref().is_none_or(|n| {
+                rule.name.to_ascii_lowercase().contains(n)
+                    || rule.domain.to_ascii_lowercase().contains(n)
+            });
+            if matches {
+                by_key
+                    .entry((rule.name.to_string(), rule.group_id))
+                    .or_default()
+                    .push(rule);
+            }
+        }
+
+        let mut groups: Vec<ManagedDomainGroup> = by_key
+            .into_iter()
+            .map(|((name, group_id), rules)| {
+                let first = &rules[0];
+                let mut domains: Vec<String> = rules.iter().map(|r| r.domain.to_string()).collect();
+                domains.sort();
+
+                let action_uniform = rules.iter().all(|r| r.action == first.action);
+                let enabled_uniform = rules.iter().all(|r| r.enabled == first.enabled);
+                let comment_uniform = rules.iter().all(|r| r.comment == first.comment);
+                let record_type_uniform = rules.iter().all(|r| r.record_type == first.record_type);
+                let block_mode_uniform = rules.iter().all(|r| r.block_mode == first.block_mode);
+                let expires_uniform = rules.iter().all(|r| r.expires_at == first.expires_at);
+                let service_uniform = rules.iter().all(|r| r.service_id == first.service_id);
+
+                ManagedDomainGroup {
+                    name,
+                    group_id,
+                    rule_count: rules.len() as i64,
+                    domains,
+                    action: action_uniform.then_some(first.action),
+                    enabled: enabled_uniform.then_some(first.enabled),
+                    comment: if comment_uniform {
+                        first.comment.as_deref().map(String::from)
+                    } else {
+                        None
+                    },
+                    record_type: if record_type_uniform {
+                        first.record_type
+                    } else {
+                        None
+                    },
+                    block_mode: if block_mode_uniform {
+                        first.block_mode
+                    } else {
+                        None
+                    },
+                    expires_at: if expires_uniform {
+                        first.expires_at.clone()
+                    } else {
+                        None
+                    },
+                    service_id: if service_uniform {
+                        first.service_id.as_deref().map(String::from)
+                    } else {
+                        None
+                    },
+                    created_at: rules.iter().filter_map(|r| r.created_at.clone()).min(),
+                    updated_at: rules.iter().filter_map(|r| r.updated_at.clone()).max(),
+                    divergence: GroupDivergence {
+                        action: !action_uniform,
+                        enabled: !enabled_uniform,
+                        comment: !comment_uniform,
+                        record_type: !record_type_uniform,
+                        block_mode: !block_mode_uniform,
+                        expires_at: !expires_uniform,
+                    },
+                }
+            })
+            .collect();
+
+        let total = groups.len() as u64;
+        let paged = groups
+            .drain(offset as usize..)
+            .take(limit as usize)
+            .collect();
+        Ok((paged, total))
+    }
+
+    async fn list_by_name_group(
+        &self,
+        name: &str,
+        group_id: i64,
+    ) -> Result<Vec<ManagedDomain>, DomainError> {
+        let domains = self.domains.read().await;
+        let mut matched: Vec<ManagedDomain> = domains
+            .iter()
+            .filter(|d| d.name.as_ref() == name && d.group_id == group_id)
+            .cloned()
+            .collect();
+        matched.sort_by(|a, b| a.domain.cmp(&b.domain));
+        Ok(matched)
+    }
+
+    async fn find_holding(
+        &self,
+        group_id: i64,
+        domains: &[String],
+    ) -> Result<Vec<ManagedDomain>, DomainError> {
+        let held = self.domains.read().await;
+        Ok(held
+            .iter()
+            .filter(|d| {
+                d.group_id == group_id
+                    && d.expires_at.is_none()
+                    && d.service_id.is_none()
+                    && domains
+                        .iter()
+                        .any(|want| d.domain.eq_ignore_ascii_case(want))
+            })
+            .cloned()
+            .collect())
+    }
+
+    async fn update_by_name_group(
+        &self,
+        name: &str,
+        group_id: i64,
+        update: ManagedDomainUpdate,
+    ) -> Result<u64, DomainError> {
+        let ManagedDomainUpdate {
+            name: new_name,
+            domain: new_domain,
+            action,
+            group_id: new_group_id,
+            comment,
+            enabled,
+            record_type,
+            block_mode,
+        } = update;
+        let mut domains = self.domains.write().await;
+        let mut changed = 0;
+        for managed in domains.iter_mut() {
+            if managed.name.as_ref() != name || managed.group_id != group_id {
+                continue;
+            }
+            if let Some(n) = &new_name {
+                managed.name = Arc::from(n.as_str());
+            }
+            if let Some(d) = &new_domain {
+                managed.domain = Arc::from(d.as_str());
+            }
+            if let Some(a) = action {
+                managed.action = a;
+            }
+            if let Some(gid) = new_group_id {
+                managed.group_id = gid;
+            }
+            if let Some(c) = &comment {
+                managed.comment = c.as_deref().map(Arc::from);
+            }
+            if let Some(e) = enabled {
+                managed.enabled = e;
+            }
+            if let Some(rt) = record_type {
+                managed.record_type = rt;
+            }
+            if let Some(m) = block_mode {
+                managed.block_mode = m;
+            }
+            changed += 1;
+        }
+        Ok(changed)
+    }
+
+    async fn delete_by_name_group(&self, name: &str, group_id: i64) -> Result<u64, DomainError> {
+        let mut domains = self.domains.write().await;
+        let len_before = domains.len();
+        domains.retain(|d| !(d.name.as_ref() == name && d.group_id == group_id));
+        Ok((len_before - domains.len()) as u64)
     }
 
     async fn update(

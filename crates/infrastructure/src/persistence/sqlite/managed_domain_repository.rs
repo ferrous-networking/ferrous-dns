@@ -1,5 +1,8 @@
 use crate::persistence::shared::managed_domains::{self, expiry_after, BulkCreateStore};
-use crate::persistence::shared::mappers::{self, row_to_managed_domain, MANAGED_DOMAIN_COLUMNS};
+use crate::persistence::shared::mappers::{
+    self, row_to_managed_domain, row_to_managed_domain_group, MANAGED_DOMAIN_COLUMNS,
+    MANAGED_DOMAIN_GROUP_AGGREGATES,
+};
 use crate::persistence::shared::write_errors;
 use crate::persistence::shared::{contains_pattern, db_err, sql_ts};
 use crate::persistence::sqlite::sql_now;
@@ -8,12 +11,13 @@ use ferrous_dns_application::ports::{
     BulkManagedDomain, CreateManyOutcome, ManagedDomainRepository, ManagedDomainUpdate,
     NewManagedDomain,
 };
-use ferrous_dns_domain::{DomainError, ManagedDomain};
+use ferrous_dns_domain::{DomainError, ManagedDomain, ManagedDomainGroup};
 use jiff::Timestamp;
 use sqlx::{AssertSqlSafe, Sqlite, SqlitePool, Transaction};
 use tracing::instrument;
 
 type ManagedDomainRow = mappers::ManagedDomainRow<String>;
+type ManagedDomainGroupRow = mappers::ManagedDomainGroupRow<String>;
 
 pub struct SqliteManagedDomainRepository {
     pool: SqlitePool,
@@ -220,6 +224,185 @@ impl ManagedDomainRepository for SqliteManagedDomainRepository {
             .map_err(db_err("Failed to query managed domains paged"))?;
 
         Ok((rows.into_iter().map(row_to_managed_domain).collect(), total))
+    }
+
+    #[instrument(skip(self))]
+    async fn get_groups_paged(
+        &self,
+        limit: u32,
+        offset: u32,
+        search: Option<&str>,
+    ) -> Result<(Vec<ManagedDomainGroup>, u64), DomainError> {
+        let pattern = search.map(contains_pattern);
+        // Static SQL either way; the search only ever reaches the query as a bind.
+        let where_clause = if pattern.is_some() {
+            " WHERE name LIKE ? ESCAPE '\\' OR domain LIKE ? ESCAPE '\\'"
+        } else {
+            ""
+        };
+
+        // The page counts groups, not rules: one row per name and group.
+        let count_sql = format!(
+            "SELECT COUNT(*) FROM (SELECT 1 FROM managed_domains{where_clause} GROUP BY name, group_id)"
+        );
+        let mut count_query = sqlx::query_as::<_, (i64,)>(AssertSqlSafe(count_sql));
+        if let Some(pattern) = &pattern {
+            count_query = count_query.bind(pattern).bind(pattern);
+        }
+        let count_row = count_query
+            .fetch_one(&self.pool)
+            .await
+            .map_err(db_err("Failed to count managed domain groups"))?;
+        let total = count_row.0 as u64;
+
+        let page_sql = format!(
+            "SELECT name, group_id, {MANAGED_DOMAIN_GROUP_AGGREGATES}, GROUP_CONCAT(domain) AS domains
+             FROM managed_domains{where_clause}
+             GROUP BY name, group_id
+             ORDER BY name ASC, group_id ASC
+             LIMIT ? OFFSET ?"
+        );
+        let mut page_query = sqlx::query_as::<_, ManagedDomainGroupRow>(AssertSqlSafe(page_sql));
+        if let Some(pattern) = &pattern {
+            page_query = page_query.bind(pattern).bind(pattern);
+        }
+        let rows = page_query
+            .bind(i64::from(limit))
+            .bind(i64::from(offset))
+            .fetch_all(&self.pool)
+            .await
+            .map_err(db_err("Failed to query managed domain groups"))?;
+
+        Ok((
+            rows.into_iter().map(row_to_managed_domain_group).collect(),
+            total,
+        ))
+    }
+
+    #[instrument(skip(self))]
+    async fn list_by_name_group(
+        &self,
+        name: &str,
+        group_id: i64,
+    ) -> Result<Vec<ManagedDomain>, DomainError> {
+        let rows = sqlx::query_as::<_, ManagedDomainRow>(AssertSqlSafe(format!(
+            "SELECT {MANAGED_DOMAIN_COLUMNS}
+             FROM managed_domains
+             WHERE name = ? AND group_id = ?
+             ORDER BY domain ASC"
+        )))
+        .bind(name)
+        .bind(group_id)
+        .fetch_all(&self.pool)
+        .await
+        .map_err(db_err("Failed to query managed domains by name"))?;
+
+        Ok(rows.into_iter().map(row_to_managed_domain).collect())
+    }
+
+    #[instrument(skip(self))]
+    async fn find_holding(
+        &self,
+        group_id: i64,
+        domains: &[String],
+    ) -> Result<Vec<ManagedDomain>, DomainError> {
+        if domains.is_empty() {
+            return Ok(Vec::new());
+        }
+        // Static SQL shape either way; the domain list only ever reaches the
+        // query as binds.
+        let placeholders = vec!["?"; domains.len()].join(", ");
+        let sql = format!(
+            "SELECT {MANAGED_DOMAIN_COLUMNS}
+             FROM managed_domains
+             WHERE group_id = ? AND expires_at IS NULL AND service_id IS NULL
+               AND domain IN ({placeholders})"
+        );
+        let mut query = sqlx::query_as::<_, ManagedDomainRow>(AssertSqlSafe(sql));
+        query = query.bind(group_id);
+        for domain in domains {
+            query = query.bind(domain);
+        }
+        let rows = query
+            .fetch_all(&self.pool)
+            .await
+            .map_err(db_err("Failed to query held managed domains"))?;
+
+        Ok(rows.into_iter().map(row_to_managed_domain).collect())
+    }
+
+    #[instrument(skip(self))]
+    async fn update_by_name_group(
+        &self,
+        name: &str,
+        group_id: i64,
+        update: ManagedDomainUpdate,
+    ) -> Result<u64, DomainError> {
+        let ManagedDomainUpdate {
+            name: set_name,
+            domain: set_domain,
+            action,
+            group_id: set_group_id,
+            comment,
+            enabled,
+            record_type,
+            block_mode,
+        } = update;
+        let replace_comment = comment.is_some();
+        let comment = comment.flatten();
+        let replace_record_type = record_type.is_some();
+        let record_type = record_type.flatten();
+        let replace_block_mode = block_mode.is_some();
+        let block_mode = block_mode.flatten();
+
+        let result = sqlx::query(AssertSqlSafe(
+            "UPDATE managed_domains
+             SET name = COALESCE(?, name),
+                 domain = COALESCE(?, domain),
+                 action = COALESCE(?, action),
+                 group_id = COALESCE(?, group_id),
+                 comment = CASE WHEN ? THEN ? ELSE comment END,
+                 enabled = COALESCE(?, enabled),
+                 record_type = CASE WHEN ? THEN ? ELSE record_type END,
+                 block_mode = CASE WHEN ? THEN ? ELSE block_mode END,
+                 updated_at = ?
+             WHERE name = ? AND group_id = ?",
+        ))
+        .bind(&set_name)
+        .bind(&set_domain)
+        .bind(action.map(|a| a.to_str()))
+        .bind(set_group_id)
+        .bind(replace_comment)
+        .bind(&comment)
+        .bind(enabled)
+        .bind(replace_record_type)
+        .bind(record_type.map(|t| t.as_str().to_string()))
+        .bind(replace_block_mode)
+        .bind(block_mode.map(|m| m.to_str().to_string()))
+        .bind(sql_now())
+        .bind(name)
+        .bind(group_id)
+        .execute(&self.pool)
+        .await
+        .map_err(write_errors::managed_domain_update(
+            "Failed to update managed domain group",
+            Some(name),
+            Some(group_id),
+        ))?;
+
+        Ok(result.rows_affected())
+    }
+
+    #[instrument(skip(self))]
+    async fn delete_by_name_group(&self, name: &str, group_id: i64) -> Result<u64, DomainError> {
+        let result = sqlx::query("DELETE FROM managed_domains WHERE name = ? AND group_id = ?")
+            .bind(name)
+            .bind(group_id)
+            .execute(&self.pool)
+            .await
+            .map_err(db_err("Failed to delete managed domain group"))?;
+
+        Ok(result.rows_affected())
     }
 
     #[instrument(skip(self))]

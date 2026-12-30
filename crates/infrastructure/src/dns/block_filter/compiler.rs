@@ -1,6 +1,6 @@
 use super::block_index::{
-    AllowlistIndex, BlockIndex, ManagedDenyRule, RegexRule, SourceBitSet, SourceDescriptor,
-    SourceMeta, TypedRuleSet, MANUAL_SOURCE_BIT, MANUAL_SOURCE_BIT_INDEX, UNNAMED_ALLOW_BIT,
+    AllowlistIndex, BlockIndex, ManagedRule, RegexRule, SourceBitSet, SourceDescriptor, SourceMeta,
+    TypedRuleSet, MANUAL_SOURCE_BIT, MANUAL_SOURCE_BIT_INDEX, UNNAMED_ALLOW_BIT,
 };
 use super::download::ListDownloader;
 use super::list_cache::ListCache;
@@ -610,7 +610,7 @@ pub(super) async fn compile_block_index(
                     action: parse_action(&row.action)?,
                     group_id: row.group_id,
                     record_type,
-                    // An unreadable mode leaves the scoped deny at its NXDOMAIN
+                    // An unreadable mode leaves the scoped deny at its NODATA
                     // default rather than dropping the rule.
                     block_mode: row
                         .block_mode
@@ -633,7 +633,7 @@ pub(super) async fn compile_block_index(
         let mut managed_denies: HashMap<i64, DashSet<CompactString, FxBuildHasher>> =
             HashMap::new();
         let mut managed_deny_wildcards: HashMap<i64, SuffixTrie> = HashMap::new();
-        let mut managed_deny_rules: HashMap<i64, HashMap<CompactString, Vec<ManagedDenyRule>>> =
+        let mut managed_deny_rules: HashMap<i64, HashMap<CompactString, Vec<ManagedRule>>> =
             HashMap::new();
         let mut managed_typed: HashMap<i64, HashMap<u16, TypedRuleSet>> = HashMap::new();
         for entry in &managed_entries {
@@ -651,6 +651,13 @@ pub(super) async fn compile_block_index(
                             .entry(CompactString::new(&entry.domain))
                             .or_default()
                             .push(entry.block_mode.unwrap_or_default());
+                        sets.deny_identities
+                            .entry(CompactString::new(&entry.domain))
+                            .or_default()
+                            .push(ManagedRule {
+                                id: entry.id,
+                                name: entry.name.clone(),
+                            });
                         if entry.domain.starts_with("*.") {
                             sets.denies.wildcard.insert_wildcard(&entry.domain, 1u64);
                         } else {
@@ -658,6 +665,13 @@ pub(super) async fn compile_block_index(
                         }
                     }
                     DomainAction::Allow => {
+                        sets.allow_identities
+                            .entry(CompactString::new(&entry.domain))
+                            .or_default()
+                            .push(ManagedRule {
+                                id: entry.id,
+                                name: entry.name.clone(),
+                            });
                         if entry.domain.starts_with("*.") {
                             sets.allows.wildcard.insert_wildcard(&entry.domain, 1u64);
                         } else {
@@ -673,7 +687,7 @@ pub(super) async fn compile_block_index(
                     .or_default()
                     .entry(CompactString::new(&entry.domain))
                     .or_default()
-                    .push(ManagedDenyRule {
+                    .push(ManagedRule {
                         id: entry.id,
                         name: entry.name.clone(),
                     });
