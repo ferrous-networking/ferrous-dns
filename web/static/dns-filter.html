@@ -479,7 +479,8 @@
                             <div class="form-group" style="max-width:420px">
                                 <label class="form-label" for="md-rule-name"><span x-text="t(&quot;Name&quot;)">Name</span> <span class="req">*</span></label>
                                 <input id="md-rule-name" type="text" class="input" x-model="mForm.name"
-                                       placeholder="e.g. Block Ads" required :placeholder="t(&quot;e.g. Block Ads&quot;)">
+                                       placeholder="e.g. Block Ads" required :placeholder="t(&quot;e.g. Block Ads&quot;)"
+                                       :disabled="!!mEditingDomain">
                             </div>
                             <div class="form-group">
                                 <label class="form-label" for="md-bulk-domains"><span x-text="t(&quot;Domains&quot;)">Domains</span> <span class="req">*</span></label>

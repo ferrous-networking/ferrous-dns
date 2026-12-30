@@ -632,8 +632,13 @@
                 if (!divergent.enabled) payload.enabled = this.mForm.enabled;
                 if (!divergent.comment) payload.comment = this.mForm.comment.trim() || null;
                 if (!divergent.record_type) payload.record_type = this.mForm.record_type || null;
-                if (!divergent.block_mode) {
-                    payload.block_mode = this.mForm.record_type && this.mForm.action === 'deny'
+                // block_mode only means something on a consistent typed deny, so it
+                // is sent only when the type, the action and the mode itself all
+                // agree. Omitting it — rather than sending null — is what keeps a
+                // comment-only edit from wiping a group's NXDOMAIN mode.
+                if (!divergent.block_mode && !divergent.record_type && !divergent.action
+                    && this.mForm.record_type) {
+                    payload.block_mode = this.mForm.action === 'deny'
                         ? this.mForm.block_mode
                         : null;
                 }
@@ -670,12 +675,13 @@
                     if (invalidCount) parts.push(t("{count} invalid", {count: invalidCount}));
                     if (clashes) parts.push(t("{count} name taken", {count: clashes}));
                     this.mBulkReport = {summary: parts.join(' · '), failed};
-                    // What is left to fix: a name clash does not go away by editing the line.
-                    this.mBulkText = failed.filter(f => f.invalid).map(f => f.text).join('\n');
-                    if (!failed.length) {
-                        await this.loadManagedDomainGroups();
-                        this.mCancelForm();
-                    }
+                    // Reload whatever the save changed so the table matches the
+                    // database. The textarea keeps the full set on a partial
+                    // failure: replacing it with only the failures and leaving the
+                    // form open would make the next save delete everything it
+                    // dropped. A name clash is reported, not edited around.
+                    await this.loadManagedDomainGroups();
+                    if (!failed.length) this.mCancelForm();
                 } catch (e) {
                     console.error('Error saving managed domain group:', e);
                     this.mFormError = t("Network error: ") + e.message;
