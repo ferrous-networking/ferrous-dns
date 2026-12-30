@@ -47,6 +47,22 @@ impl UpdateManagedDomainGroupUseCase {
         }
         if let Some(target) = update.target_group_id {
             require_group(self.group_repo.as_ref(), target).await?;
+            // Moving the name into a group that already owns it would merge two
+            // rules that can no longer be told apart, and deleting the name
+            // afterwards would remove both. Moving within the same group is a
+            // no-op for the name, so it is not a clash.
+            if target != update.group_id
+                && !self
+                    .repo
+                    .list_by_name_group(&update.name, target)
+                    .await?
+                    .is_empty()
+            {
+                return Err(DomainError::AlreadyExists(format!(
+                    "A rule named \"{}\" already exists in the target group",
+                    update.name
+                )));
+            }
         }
 
         let changed = self

@@ -217,6 +217,34 @@ async fn test_save_reports_a_conflict_for_a_domain_another_name_holds() {
 }
 
 #[tokio::test]
+async fn test_save_adds_a_domain_another_name_holds_under_a_different_record_type() {
+    let (repo, groups, engine) = setup();
+    let mut typed = new_domain("Other", "z.example.com", DomainAction::Deny);
+    typed.record_type = Some(RecordType::AAAA);
+    repo.create(typed).await.unwrap();
+    let use_case = SaveManagedDomainGroupUseCase::new(repo.clone(), groups.clone(), engine.clone());
+
+    // "Other" holds z.example.com scoped to AAAA. Adding it under a different
+    // name scoped to A is not a clash: the database keys uniqueness per record
+    // type, so the two rules coexist.
+    let report = use_case
+        .execute(SaveManagedDomainGroup {
+            action: Some(DomainAction::Deny),
+            record_type: Some(Some(RecordType::A)),
+            ..save("My site", &["z.example.com"])
+        })
+        .await
+        .unwrap();
+
+    let (domain, outcome) = &report.results[0];
+    assert_eq!(domain, "z.example.com");
+    assert!(matches!(
+        outcome,
+        ferrous_dns_application::use_cases::GroupSaveOutcome::Added
+    ));
+}
+
+#[tokio::test]
 async fn test_save_reports_an_invalid_domain_per_domain() {
     let (repo, groups, engine) = setup();
     let use_case = SaveManagedDomainGroupUseCase::new(repo.clone(), groups.clone(), engine.clone());
@@ -315,6 +343,44 @@ async fn test_save_gives_added_domains_the_groups_uniform_record_type() {
 }
 
 #[tokio::test]
+async fn test_save_gives_added_domains_the_uniform_type_but_not_a_divergent_mode() {
+    let (repo, groups, engine) = setup();
+    // Both rules are scoped to AAAA, but their modes disagree.
+    let mut a = new_domain("My site", "a.example.com", DomainAction::Deny);
+    a.record_type = Some(RecordType::AAAA);
+    a.block_mode = Some(RecordTypeBlockMode::NoData);
+    repo.create(a).await.unwrap();
+    let mut b = new_domain("My site", "b.example.com", DomainAction::Deny);
+    b.record_type = Some(RecordType::AAAA);
+    b.block_mode = Some(RecordTypeBlockMode::Nxdomain);
+    repo.create(b).await.unwrap();
+    let use_case = SaveManagedDomainGroupUseCase::new(repo.clone(), groups.clone(), engine.clone());
+
+    // The record type and the mode are resolved on their own: the added rule
+    // inherits the group's uniform AAAA, but because the modes diverge it is
+    // left without a mode rather than inheriting one of the two.
+    use_case
+        .execute(save(
+            "My site",
+            &["a.example.com", "b.example.com", "c.example.com"],
+        ))
+        .await
+        .unwrap();
+
+    let rules = repo.list_by_name_group("My site", 1).await.unwrap();
+    let c = rules
+        .iter()
+        .find(|r| r.domain.as_ref() == "c.example.com")
+        .unwrap();
+    assert_eq!(
+        c.record_type,
+        Some(RecordType::AAAA),
+        "the uniform type was inherited"
+    );
+    assert_eq!(c.block_mode, None, "the divergent mode was not inherited");
+}
+
+#[tokio::test]
 async fn test_save_rejects_an_empty_domain_set() {
     let (repo, groups, engine) = setup();
     let use_case = SaveManagedDomainGroupUseCase::new(repo, groups.clone(), engine.clone());
@@ -347,6 +413,43 @@ async fn test_save_clearing_the_record_type_clears_the_mode_with_it() {
     let rules = repo.list_by_name_group("My site", 1).await.unwrap();
     assert_eq!(rules[0].record_type, None);
     assert_eq!(rules[0].block_mode, None);
+}
+
+#[tokio::test]
+async fn test_save_clearing_the_record_type_makes_added_domains_type_agnostic_too() {
+    let (repo, groups, engine) = setup();
+    let mut typed = new_domain("My site", "a.example.com", DomainAction::Deny);
+    typed.record_type = Some(RecordType::AAAA);
+    typed.block_mode = Some(RecordTypeBlockMode::NoData);
+    repo.create(typed).await.unwrap();
+    let use_case = SaveManagedDomainGroupUseCase::new(repo.clone(), groups.clone(), engine.clone());
+
+    // Clearing the scope while adding a domain clears it on the kept rule and
+    // makes the added one type-agnostic too, rather than letting the added
+    // rule inherit the group's former uniform pair.
+    let report = use_case
+        .execute(SaveManagedDomainGroup {
+            record_type: Some(None),
+            ..save("My site", &["a.example.com", "b.example.com"])
+        })
+        .await
+        .unwrap();
+    assert!(matches!(
+        report
+            .results
+            .iter()
+            .find(|(d, _)| d == "b.example.com")
+            .unwrap()
+            .1,
+        ferrous_dns_application::use_cases::GroupSaveOutcome::Added
+    ));
+
+    let rules = repo.list_by_name_group("My site", 1).await.unwrap();
+    for domain in ["a.example.com", "b.example.com"] {
+        let rule = rules.iter().find(|r| r.domain.as_ref() == domain).unwrap();
+        assert_eq!(rule.record_type, None, "{domain} kept a record type");
+        assert_eq!(rule.block_mode, None, "{domain} kept a block mode");
+    }
 }
 
 #[tokio::test]
@@ -493,6 +596,54 @@ async fn test_group_update_rejects_a_missing_target_group() {
 }
 
 #[tokio::test]
+async fn test_group_update_rejects_a_move_into_a_group_that_already_has_the_name() {
+    let (repo, groups, engine) = setup();
+    let target = groups
+        .create("Kids".to_string(), None, true, false)
+        .await
+        .unwrap();
+    let target_id = target.id.unwrap();
+    // "My site" is owned by the source group and by the target group alike.
+    repo.create(new_domain("My site", "a.example.com", DomainAction::Deny))
+        .await
+        .unwrap();
+    repo.create(NewManagedDomain {
+        group_id: target_id,
+        ..new_domain("My site", "b.example.com", DomainAction::Deny)
+    })
+    .await
+    .unwrap();
+
+    let use_case =
+        UpdateManagedDomainGroupUseCase::new(repo.clone(), groups.clone(), engine.clone());
+    let result = use_case
+        .execute(ManagedDomainGroupUpdate {
+            name: "My site".to_string(),
+            group_id: 1,
+            enabled: None,
+            target_group_id: Some(target_id),
+        })
+        .await;
+
+    assert!(
+        matches!(result, Err(DomainError::AlreadyExists(_))),
+        "got {result:?}"
+    );
+    // Neither group changed: the clash was caught before any write.
+    assert_eq!(
+        repo.list_by_name_group("My site", 1).await.unwrap().len(),
+        1
+    );
+    assert_eq!(
+        repo.list_by_name_group("My site", target_id)
+            .await
+            .unwrap()
+            .len(),
+        1
+    );
+}
+
+#[tokio::test]
 async fn test_group_delete_removes_every_rule_of_the_name_and_only_it() {
     let (repo, _groups, engine) = setup();
     repo.create(new_domain("My site", "a.example.com", DomainAction::Deny))
@@ -607,6 +758,29 @@ async fn test_groups_search_matches_name_or_domain() {
         .unwrap();
     assert_eq!(total_none, 0);
     assert!(none.is_empty());
+}
+
+#[tokio::test]
+async fn test_groups_search_returns_every_domain_of_a_matching_group() {
+    let (repo, _groups, _engine) = setup();
+    repo.create(new_domain("Shop", "ads.example.com", DomainAction::Deny))
+        .await
+        .unwrap();
+    repo.create(new_domain("Shop", "track.example.com", DomainAction::Deny))
+        .await
+        .unwrap();
+    let use_case = GetManagedDomainsUseCase::new(repo);
+
+    let (page, total) = use_case
+        .get_groups_paged(100, 0, Some("ads"))
+        .await
+        .unwrap();
+
+    assert_eq!(total, 1);
+    let group = &page[0];
+    assert_eq!(group.name, "Shop");
+    assert_eq!(group.rule_count, 2);
+    assert_eq!(group.domains, vec!["ads.example.com", "track.example.com"]);
 }
 
 #[tokio::test]

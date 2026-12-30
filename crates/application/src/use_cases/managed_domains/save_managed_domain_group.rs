@@ -1,6 +1,6 @@
 use crate::ports::{
-    BlockFilterEnginePort, GroupRepository, ManagedDomainRepository, ManagedDomainUpdate,
-    NewManagedDomain,
+    BlockFilterEnginePort, GroupRepository, GroupSaveUpdate, GroupSaveWrites,
+    ManagedDomainRepository, ManagedDomainUpdate, NewManagedDomain,
 };
 use crate::use_cases::groups::require_group;
 use ferrous_dns_domain::{
@@ -116,9 +116,13 @@ impl SaveManagedDomainGroupUseCase {
             .repo
             .list_by_name_group(&save.name, save.group_id)
             .await?;
+        // Lowercased so the set comparison below still matches rules written
+        // before domains were normalised. Existing rows are not backfilled to
+        // lowercase — the comparison normalises instead, as the conflict scan
+        // does — and the requested set is already lowercase.
         let existing_domains: Vec<String> = existing
             .iter()
-            .map(|rule| rule.domain.to_string())
+            .map(|rule| rule.domain.to_string().to_ascii_lowercase())
             .collect();
         let kept: Vec<String> = requested
             .iter()
@@ -131,14 +135,64 @@ impl SaveManagedDomainGroupUseCase {
             .cloned()
             .collect();
 
+        // The record type and mode the domains this save adds would carry. Each
+        // is resolved on its own: what the save carries when it carries it, else
+        // what the group's rules already share — adding a domain keeps the group
+        // uniform. A mode is dropped when no type is there to scope it to, so
+        // clearing the mode alone leaves added domains on the group's type, and
+        // changing the type alone keeps their mode. Resolved before the conflict
+        // check, which compares the type against the holders, so a domain another
+        // name holds under a different type is not a clash — the database keys
+        // uniqueness per type.
+        let uniform_type: Option<RecordType> = if existing.is_empty() {
+            None
+        } else if existing
+            .iter()
+            .all(|rule| rule.record_type == existing[0].record_type)
+        {
+            existing[0].record_type
+        } else {
+            None
+        };
+        let uniform_mode: Option<RecordTypeBlockMode> = if existing.is_empty() {
+            None
+        } else if existing
+            .iter()
+            .all(|rule| rule.block_mode == existing[0].block_mode)
+        {
+            existing[0].block_mode
+        } else {
+            None
+        };
+        let create_type = match save.record_type {
+            Some(sent) => sent,
+            None => uniform_type,
+        };
+        let create_mode = match save.block_mode {
+            Some(sent) => sent,
+            None => uniform_mode,
+        };
+        let create_mode = if create_type.is_none() {
+            None
+        } else {
+            create_mode
+        };
+
         // Everything that can fail without writing is settled first, so a save
         // that turns out to be impossible leaves the group untouched.
         let holding = self.repo.find_holding(save.group_id, &to_add).await?;
         let mut conflicts: Vec<(String, String)> = Vec::new();
         let mut to_create: Vec<String> = Vec::new();
+        // The scan matches on the record type, not the action: a domain another
+        // rule already holds at the same type is a clash for this editor
+        // whatever the action, and the action is resolved only once a domain
+        // clears the scan. A different type is not a clash — the uniqueness key
+        // is per type, so the two rules coexist.
         for domain in &to_add {
             match holding.iter().find(|rule| {
-                rule.domain.eq_ignore_ascii_case(domain) && rule.name.as_ref() != save.name.as_str()
+                rule.domain.eq_ignore_ascii_case(domain)
+                    && rule.name.as_ref() != save.name.as_str()
+                    && rule.record_type == create_type
             }) {
                 Some(rule) => conflicts.push((
                     domain.clone(),
@@ -148,13 +202,13 @@ impl SaveManagedDomainGroupUseCase {
             }
         }
 
-        // What a created rule takes: what the save carries, else what every
-        // rule of the group already shares — adding a domain to a typed group
-        // keeps it typed — else the field's own default. Nothing is resolved
-        // when every requested domain was kept or conflicted: no rule is
-        // created then, and an action is not required.
-        let (action, enabled, create_comment, create_type, create_mode) = if to_create.is_empty() {
-            (DomainAction::Deny, true, None, None, None)
+        // What a created rule takes beyond its type: what the save carries,
+        // else what every rule of the group already shares — adding a domain
+        // to a group keeps it uniform — else the field's own default. Nothing
+        // is resolved when every requested domain was kept or conflicted: no
+        // rule is created then, and an action is not required.
+        let (action, enabled, create_comment) = if to_create.is_empty() {
+            (DomainAction::Deny, true, None)
         } else {
             let uniform_action = existing
                 .first()
@@ -180,12 +234,6 @@ impl SaveManagedDomainGroupUseCase {
                         .all(|rule| rule.comment == existing[0].comment)
                 })
                 .and_then(|first| first.comment.clone().map(|c| c.to_string()));
-            let uniform_pair = existing.first().filter(|_| {
-                existing.iter().all(|rule| {
-                    (rule.record_type, rule.block_mode)
-                        == (existing[0].record_type, existing[0].block_mode)
-                })
-            });
             let action = match save.action {
                 Some(action) => action,
                 None => match uniform_action {
@@ -203,26 +251,24 @@ impl SaveManagedDomainGroupUseCase {
                 Some(comment) => comment.clone(),
                 None => uniform_comment,
             };
-            let (create_type, create_mode) = if record_type.is_none() && block_mode.is_none() {
-                match uniform_pair {
-                    Some(first) => (first.record_type, first.block_mode),
-                    None => (None, None),
-                }
-            } else {
-                (record_type, block_mode)
-            };
-            (action, enabled, create_comment, create_type, create_mode)
+            (action, enabled, create_comment)
         };
 
-        // The domains that left the set are deleted, so the update below only
-        // ever meets the kept ones.
+        // The domains that left the set are deleted, the kept rules take the
+        // carried fields and the new domains are added — all in one
+        // transaction, so a save that fails part-way (a re-type that clashes
+        // with another name's rule, say) leaves the group exactly as it was.
+        let mut remove_ids: Vec<i64> = Vec::new();
         let mut removed: Vec<String> = Vec::new();
         for rule in &existing {
-            if requested.contains(&rule.domain.to_string()) {
+            if requested
+                .iter()
+                .any(|kept_domain| kept_domain.eq_ignore_ascii_case(&rule.domain))
+            {
                 continue;
             }
             if let Some(id) = rule.id {
-                self.repo.delete(id).await?;
+                remove_ids.push(id);
                 removed.push(rule.domain.to_string());
             }
         }
@@ -234,28 +280,26 @@ impl SaveManagedDomainGroupUseCase {
             || save.comment.is_some()
             || save.record_type.is_some()
             || save.block_mode.is_some();
-        let updated = if carries_fields && !kept.is_empty() {
-            self.repo
-                .update_by_name_group(
-                    &save.name,
-                    save.group_id,
-                    ManagedDomainUpdate {
-                        action: save.action,
-                        enabled: save.enabled,
-                        comment: save.comment,
-                        record_type: save.record_type,
-                        block_mode: save.block_mode,
-                        ..Default::default()
-                    },
-                )
-                .await?
+        let update = if carries_fields && !kept.is_empty() {
+            Some(GroupSaveUpdate {
+                name: save.name.clone(),
+                group_id: save.group_id,
+                update: ManagedDomainUpdate {
+                    action: save.action,
+                    enabled: save.enabled,
+                    comment: save.comment,
+                    record_type: save.record_type,
+                    block_mode: save.block_mode,
+                    ..Default::default()
+                },
+            })
         } else {
-            0
+            None
         };
 
-        let mut created: Vec<String> = Vec::new();
-        for domain in &to_create {
-            let new_rule = NewManagedDomain {
+        let creates: Vec<NewManagedDomain> = to_create
+            .iter()
+            .map(|domain| NewManagedDomain {
                 name: save.name.clone(),
                 domain: domain.clone(),
                 action,
@@ -265,12 +309,20 @@ impl SaveManagedDomainGroupUseCase {
                 expires_in: None,
                 record_type: create_type,
                 block_mode: create_mode,
-            };
-            match self.repo.create(new_rule).await {
-                Ok(_) => created.push(domain.clone()),
-                Err(e) => conflicts.push((domain.clone(), e.to_string())),
-            }
-        }
+            })
+            .collect();
+
+        let updated = self
+            .repo
+            .apply_group_save(GroupSaveWrites {
+                remove_ids,
+                update,
+                creates,
+            })
+            .await?;
+        // The adds are pre-checked above and land atomically with the deletes
+        // and the update, so every domain this save meant to add was added.
+        let created: Vec<String> = to_create;
 
         for domain in &requested {
             let outcome = if existing_domains.contains(domain) {

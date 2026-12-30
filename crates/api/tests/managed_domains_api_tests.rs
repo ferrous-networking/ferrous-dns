@@ -884,7 +884,7 @@ async fn test_bulk_create_accepts_a_full_list_of_long_domains() {
 }
 
 #[tokio::test]
-async fn test_bulk_create_names_the_rules_an_entry_clashed_with() {
+async fn test_bulk_create_lets_a_typed_allow_sit_beside_a_typed_deny() {
     let app = test_app().await.router;
     // A typed rule holds the domain under the name the bulk entry would take.
     let (status, _) = post_bulk(
@@ -898,6 +898,9 @@ async fn test_bulk_create_names_the_rules_an_entry_clashed_with() {
     .await;
     assert_eq!(status, StatusCode::OK);
 
+    // The allow is scoped to the other action, so the unique key lets it in
+    // beside the deny; it takes its fallback name, as the deny holds the
+    // domain-named one.
     let (status, json) = post_bulk(
         &app,
         json!({
@@ -911,11 +914,7 @@ async fn test_bulk_create_names_the_rules_an_entry_clashed_with() {
     assert_eq!(status, StatusCode::OK, "{json}");
     assert_eq!(
         json["results"][0],
-        json!({
-            "domain": "clash.example.com",
-            "status": "existing",
-            "error": "Other rules in this group already cover this domain or take the names 'clash.example.com' and 'clash.example.com (allow)'"
-        })
+        json!({"domain": "clash.example.com", "status": "added"})
     );
 }
 
@@ -1034,7 +1033,7 @@ async fn test_create_managed_domain_rejects_a_mode_without_a_record_type() {
 }
 
 #[tokio::test]
-async fn test_create_managed_domain_rejects_two_rules_on_one_domain_and_type() {
+async fn test_create_managed_domain_allows_a_typed_allow_beside_a_typed_deny() {
     let app = test_app().await.router;
 
     let (status, _) = post_domain(
@@ -1050,7 +1049,9 @@ async fn test_create_managed_domain_rejects_two_rules_on_one_domain_and_type() {
     .await;
     assert_eq!(status, StatusCode::CREATED);
 
-    // The same domain and type with the other action contradicts it.
+    // The unique key is scoped to the action, so a typed allow for the same
+    // domain and type sits beside the deny; the engine checks an allow before
+    // a deny, so the allow decides. This is the Query Log's unblock.
     let (status, _) = post_domain(
         app,
         json!({
@@ -1062,7 +1063,7 @@ async fn test_create_managed_domain_rejects_two_rules_on_one_domain_and_type() {
         }),
     )
     .await;
-    assert_eq!(status, StatusCode::CONFLICT);
+    assert_eq!(status, StatusCode::CREATED);
 }
 
 #[tokio::test]

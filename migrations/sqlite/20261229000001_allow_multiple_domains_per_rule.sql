@@ -46,10 +46,13 @@ CREATE INDEX idx_managed_domains_domain ON managed_domains(domain, enabled, acti
 -- each other, which is what keeps type-agnostic rules (record_type NULL) able
 -- to coexist — an allow beside a deny of one domain, as gravity.db's
 -- UNIQUE(domain, type) does, and two hand-written denies of one domain, as
--- explain reports. A typed rule, in contrast, is unique per domain and type.
+-- explain reports. A typed rule, in contrast, is unique per domain, type
+-- and action: the engine checks an allow before a deny, so the Query Log's
+-- unblock can place a typed allow beside the typed deny it overrides, and
+-- two typed denies of one domain and type still cannot pile up.
 -- The partial index leaves temporary rules and blocked services' rules out,
 -- as the bulk import's already-present check does: an allow for 15 minutes
 -- sits beside a permanent one, and a service's rule goes when it is unblocked.
 CREATE UNIQUE INDEX idx_managed_domains_domain_group_type
-    ON managed_domains(domain, group_id, record_type)
+    ON managed_domains(domain, group_id, record_type, action)
     WHERE expires_at IS NULL AND service_id IS NULL;

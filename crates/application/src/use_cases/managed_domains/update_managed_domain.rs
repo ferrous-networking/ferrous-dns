@@ -39,6 +39,12 @@ impl UpdateManagedDomainUseCase {
             .await?
             .ok_or(DomainError::ManagedDomainNotFound(id))?;
 
+        let mut update = update;
+        // Domains are case-insensitive: normalise to lowercase on every write so
+        // one name never ends up holding two rules that differ only in case.
+        if let Some(domain) = update.domain.as_mut() {
+            *domain = domain.trim().to_ascii_lowercase();
+        }
         if let Some(ref n) = update.name {
             ManagedDomain::validate_name(n).map_err(DomainError::InvalidManagedDomain)?;
         }
@@ -58,7 +64,6 @@ impl UpdateManagedDomainUseCase {
         // outlive the type it belongs to. Unspecified fields keep the stored
         // value; clearing the scope without saying anything about the mode
         // clears the mode with it.
-        let mut update = update;
         if update.record_type == Some(None) && update.block_mode.is_none() {
             update.block_mode = Some(None);
         }

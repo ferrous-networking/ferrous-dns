@@ -124,6 +124,59 @@ async fn test_create_deny_success() {
 }
 
 #[tokio::test]
+async fn test_create_normalises_the_domain_to_lowercase() {
+    let repo = Arc::new(MockManagedDomainRepository::new());
+    let group_repo = Arc::new(MockGroupRepository::new());
+    let engine = Arc::new(MockBlockFilterEngine::new());
+    let use_case = CreateManagedDomainUseCase::new(repo.clone(), group_repo, engine);
+
+    // Domains are case-insensitive, so a padded, mixed-case domain is stored
+    // trimmed and lowercased.
+    let domain = use_case
+        .execute(new_domain(
+            "Block Ads",
+            "  Ads.Example.COM ",
+            DomainAction::Deny,
+        ))
+        .await
+        .unwrap();
+
+    assert_eq!(domain.domain.as_ref(), "ads.example.com");
+}
+
+#[tokio::test]
+async fn test_create_does_not_duplicate_a_domain_differing_only_in_case() {
+    let repo = Arc::new(MockManagedDomainRepository::new());
+    let group_repo = Arc::new(MockGroupRepository::new());
+    let engine = Arc::new(MockBlockFilterEngine::new());
+    let use_case = CreateManagedDomainUseCase::new(repo.clone(), group_repo, engine);
+
+    use_case
+        .execute(new_domain(
+            "Block Ads",
+            "ads.example.com",
+            DomainAction::Deny,
+        ))
+        .await
+        .unwrap();
+    let result = use_case
+        .execute(new_domain(
+            "Block Ads",
+            "ADS.example.com",
+            DomainAction::Deny,
+        ))
+        .await;
+
+    // Normalising first means the uppercase form clashes with the stored
+    // lowercase rule instead of becoming a second, case-only twin.
+    assert!(
+        matches!(result, Err(DomainError::AlreadyExists(_))),
+        "got {result:?}"
+    );
+    assert_eq!(repo.count().await, 1);
+}
+
+#[tokio::test]
 async fn test_create_with_expiry_stores_expires_at() {
     let repo = Arc::new(MockManagedDomainRepository::new());
     let group_repo = Arc::new(MockGroupRepository::new());

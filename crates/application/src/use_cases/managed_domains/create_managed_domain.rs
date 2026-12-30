@@ -28,7 +28,11 @@ impl CreateManagedDomainUseCase {
     }
 
     #[instrument(skip(self))]
-    pub async fn execute(&self, new: NewManagedDomain) -> Result<ManagedDomain, DomainError> {
+    pub async fn execute(&self, mut new: NewManagedDomain) -> Result<ManagedDomain, DomainError> {
+        // Domains are case-insensitive: normalise to lowercase on every write so
+        // one name never ends up holding two rules that differ only in case, and
+        // a group save's set comparison still matches them.
+        new.domain = new.domain.trim().to_ascii_lowercase();
         ManagedDomain::validate_name(&new.name).map_err(DomainError::InvalidManagedDomain)?;
         ManagedDomain::validate_domain(&new.domain).map_err(DomainError::InvalidManagedDomain)?;
         validate_comment(new.comment.as_deref()).map_err(DomainError::InvalidManagedDomain)?;

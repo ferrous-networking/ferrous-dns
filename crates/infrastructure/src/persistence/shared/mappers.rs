@@ -379,12 +379,13 @@ pub(crate) fn row_to_managed_domain<T: StoredTime>(
 /// group's first and last write. A field every rule agrees on — including on
 /// being empty — carries its value; a field they disagree on reads as NULL and
 /// its `*_diverges` flag says so. SQLite and PostgreSQL share every expression
-/// here; only the domain aggregation differs (see the two repositories).
+/// here; the domain aggregation and the `enabled` value differ — Postgres has
+/// no `MIN(boolean)` — so each repository supplies those two (see the two
+/// repositories).
 pub(crate) const MANAGED_DOMAIN_GROUP_AGGREGATES: &str = "
        COUNT(*) AS rule_count,
        CASE WHEN COUNT(DISTINCT action) = 1 THEN MIN(action) END AS action,
        CASE WHEN COUNT(DISTINCT action) > 1 THEN 1 ELSE 0 END AS action_diverges,
-       CASE WHEN COUNT(DISTINCT enabled) = 1 THEN MIN(enabled) END AS enabled,
        CASE WHEN COUNT(DISTINCT enabled) > 1 THEN 1 ELSE 0 END AS enabled_diverges,
        CASE WHEN COUNT(DISTINCT comment) = 1 AND (COUNT(comment) = COUNT(*) OR COUNT(comment) = 0) THEN MIN(comment) END AS comment,
        CASE WHEN COUNT(DISTINCT comment) > 1 OR (COUNT(comment) < COUNT(*) AND COUNT(comment) > 0) THEN 1 ELSE 0 END AS comment_diverges,
@@ -405,17 +406,17 @@ pub(crate) struct ManagedDomainGroupRow<T> {
     pub rule_count: i64,
     pub domains: String,
     pub action: Option<String>,
-    pub action_diverges: i64,
+    pub action_diverges: i32,
     pub enabled: Option<bool>,
-    pub enabled_diverges: i64,
+    pub enabled_diverges: i32,
     pub comment: Option<String>,
-    pub comment_diverges: i64,
+    pub comment_diverges: i32,
     pub record_type: Option<String>,
-    pub record_type_diverges: i64,
+    pub record_type_diverges: i32,
     pub block_mode: Option<String>,
-    pub block_mode_diverges: i64,
+    pub block_mode_diverges: i32,
     pub expires_at: Option<T>,
-    pub expires_diverges: i64,
+    pub expires_diverges: i32,
     pub service_id: Option<String>,
     pub created_at: T,
     pub updated_at: T,

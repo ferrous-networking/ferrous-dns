@@ -34,7 +34,8 @@ pub(crate) trait BulkCreateStore {
 
     /// Inserts `rule` under `name`, or returns `None` when the group already
     /// holds a rule under that name for that domain, or a rule for the same
-    /// domain and record type — either unique key ends the fallback chain.
+    /// domain, record type and action — either unique key ends the fallback
+    /// chain.
     async fn insert_unless_named(
         &mut self,
         rule: &NewManagedDomain,

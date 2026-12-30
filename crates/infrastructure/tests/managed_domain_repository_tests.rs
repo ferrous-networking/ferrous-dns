@@ -6,8 +6,8 @@ use backend::TestDb;
 use jiff::{civil::DateTime, tz::TimeZone, SignedDuration, Timestamp};
 
 use ferrous_dns_application::ports::{
-    BulkManagedDomain, CreateManyOutcome, ManagedDomainRepository, ManagedDomainUpdate,
-    NewManagedDomain,
+    BulkManagedDomain, CreateManyOutcome, GroupSaveUpdate, GroupSaveWrites,
+    ManagedDomainRepository, ManagedDomainUpdate, NewManagedDomain,
 };
 use ferrous_dns_domain::config::DatabaseConfig;
 use ferrous_dns_domain::{DomainAction, DomainError, ManagedDomain, RecordType};
@@ -343,6 +343,27 @@ backend_tests! {
         assert_eq!(second[0].group_id, 2);
     }
 
+    async fn test_get_groups_paged_search_returns_every_rule_of_a_group(db: TestDb) {
+        let repo = db.stores().managed_domain;
+        repo.create(new_domain("Shop", "ads.example.com", DomainAction::Deny))
+            .await
+            .unwrap();
+        repo.create(new_domain("Shop", "track.example.com", DomainAction::Deny))
+            .await
+            .unwrap();
+        repo.create(new_domain("Other", "ads.other.org", DomainAction::Deny))
+            .await
+            .unwrap();
+
+        let (page, total) = repo.get_groups_paged(100, 0, Some("ads.example")).await.unwrap();
+
+        assert_eq!(total, 1);
+        let group = &page[0];
+        assert_eq!(group.name, "Shop");
+        assert_eq!(group.rule_count, 2);
+        assert_eq!(group.domains, vec!["ads.example.com", "track.example.com"]);
+    }
+
     async fn test_update_name_keeps_other_fields(db: TestDb) {
         let repo = db.stores().managed_domain;
         let id = repo
@@ -584,9 +605,7 @@ backend_tests! {
         assert!(created(&outcomes[0]).expires_at.is_none());
     }
 
-    async fn test_create_many_reports_name_taken_when_a_typed_rule_holds_the_slot(
-        db: TestDb,
-    ) {
+    async fn test_create_many_adds_a_typed_allow_beside_a_typed_deny(db: TestDb) {
         let repo = db.stores().managed_domain;
         repo.create(NewManagedDomain {
             record_type: Some(RecordType::AAAA),
@@ -595,8 +614,9 @@ backend_tests! {
         .await
         .unwrap();
 
-        // A typed rule is unique per domain and type: the bulk allow clashes on
-        // the name key and, through its fallback, on the AAAA slot.
+        // The unique key is scoped to the action, so a bulk allow for the same
+        // domain and type lands beside the deny; the engine checks an allow
+        // before a deny, so the allow decides.
         let outcomes = repo
             .create_many(vec![BulkManagedDomain {
                 rule: NewManagedDomain {
@@ -608,12 +628,11 @@ backend_tests! {
             .await
             .unwrap();
 
-        match &outcomes[0] {
-            CreateManyOutcome::NameTaken(names) => {
-                assert_eq!(names, &["b.com", "b.com (allow)"]);
-            }
-            other => panic!("expected a clash, got {other:?}"),
-        }
+        let rule = created(&outcomes[0]);
+        assert_eq!(rule.name.as_ref(), "b.com");
+        assert_eq!(rule.action, DomainAction::Allow);
+        assert_eq!(rule.record_type, Some(RecordType::AAAA));
+        assert_eq!(repo.get_all().await.unwrap().len(), 2);
     }
 
     async fn test_create_many_treats_a_repeat_in_the_batch_as_already_present(db: TestDb) {
@@ -690,9 +709,9 @@ backend_tests! {
         assert_eq!(repo.get_all().await.unwrap().len(), 2);
     }
 
-    async fn test_create_many_reports_name_taken_when_both_names_are_taken(db: TestDb) {
+    async fn test_create_many_reports_name_taken_when_the_name_is_held(db: TestDb) {
         let repo = db.stores().managed_domain;
-        // A typed rule holds the domain under the name the entries would take.
+        // A typed rule holds the name both.com for its domain.
         repo.create(NewManagedDomain {
             record_type: Some(RecordType::AAAA),
             ..new_domain("both.com", "both.com", DomainAction::Deny)
@@ -700,29 +719,22 @@ backend_tests! {
         .await
         .unwrap();
 
+        // The action-scoped index would let the allow beside the deny, but this
+        // entry has no fallback name and the name itself is taken, so the name
+        // key ends it.
         let outcomes = repo
-            .create_many(vec![
-                BulkManagedDomain {
-                    rule: NewManagedDomain {
-                        record_type: Some(RecordType::AAAA),
-                        ..new_domain("both.com", "both.com", DomainAction::Allow)
-                    },
-                    fallback_name: Some("both.com (allow)".to_string()),
-                },
-                bulk(NewManagedDomain {
-                    record_type: Some(RecordType::AAAA),
-                    ..new_domain("both.com", "both.com", DomainAction::Allow)
-                }),
-            ])
+            .create_many(vec![bulk(NewManagedDomain {
+                record_type: Some(RecordType::AAAA),
+                ..new_domain("both.com", "both.com", DomainAction::Allow)
+            })])
             .await
             .unwrap();
 
-        match (&outcomes[0], &outcomes[1]) {
-            (CreateManyOutcome::NameTaken(both), CreateManyOutcome::NameTaken(one)) => {
-                assert_eq!(both, &["both.com", "both.com (allow)"]);
-                assert_eq!(one, &["both.com"], "no fallback name to try");
+        match &outcomes[0] {
+            CreateManyOutcome::NameTaken(names) => {
+                assert_eq!(names, &["both.com"], "no fallback name to try");
             }
-            other => panic!("expected two name clashes, got {other:?}"),
+            other => panic!("expected a name clash, got {other:?}"),
         }
         assert_eq!(repo.get_all().await.unwrap().len(), 1);
     }
@@ -797,6 +809,96 @@ backend_tests! {
             repo.get_all().await.unwrap().len(),
             1,
             "the user's deny outlives the service"
+        );
+    }
+
+    async fn test_apply_group_save_applies_the_delete_update_and_create(db: TestDb) {
+        let repo = db.stores().managed_domain;
+        let x = repo
+            .create(new_domain("Mine", "x.com", DomainAction::Deny))
+            .await
+            .unwrap();
+        let y = repo
+            .create(new_domain("Mine", "y.com", DomainAction::Deny))
+            .await
+            .unwrap();
+
+        // The save drops y.com, carries the action onto what it keeps and adds
+        // z.com. The update runs after the delete, so it meets only the kept
+        // x.com — not the rule being dropped, and not the one being added.
+        let updated = repo
+            .apply_group_save(GroupSaveWrites {
+                remove_ids: vec![y.id.unwrap()],
+                update: Some(GroupSaveUpdate {
+                    name: "Mine".to_string(),
+                    group_id: 1,
+                    update: ManagedDomainUpdate {
+                        action: Some(DomainAction::Allow),
+                        ..Default::default()
+                    },
+                }),
+                creates: vec![new_domain("Mine", "z.com", DomainAction::Allow)],
+            })
+            .await
+            .unwrap();
+
+        assert_eq!(updated, 1, "only the kept x.com was updated");
+        let mine = repo.list_by_name_group("Mine", 1).await.unwrap();
+        let domains: Vec<&str> = mine.iter().map(|rule| rule.domain.as_ref()).collect();
+        assert_eq!(domains, vec!["x.com", "z.com"]);
+        assert!(
+            mine.iter().all(|rule| rule.action == DomainAction::Allow),
+            "the carried action reached both kept and added rules"
+        );
+        assert!(x.id.is_some() && y.id.is_some());
+    }
+
+    async fn test_apply_group_save_rolls_back_when_the_update_clashes(db: TestDb) {
+        let repo = db.stores().managed_domain;
+        // "Mine" holds x.com and y.com type-agnostic; "Other" already holds
+        // x.com as an AAAA deny. Re-typing Mine's x.com to AAAA lands on the
+        // (domain, group, record type, action) key Other's rule owns.
+        repo.create(new_domain("Mine", "x.com", DomainAction::Deny))
+            .await
+            .unwrap();
+        let y = repo
+            .create(new_domain("Mine", "y.com", DomainAction::Deny))
+            .await
+            .unwrap();
+        repo.create(NewManagedDomain {
+            record_type: Some(RecordType::AAAA),
+            ..new_domain("Other", "x.com", DomainAction::Deny)
+        })
+        .await
+        .unwrap();
+
+        // The save drops y.com and re-types what it keeps to AAAA.
+        let result = repo
+            .apply_group_save(GroupSaveWrites {
+                remove_ids: vec![y.id.unwrap()],
+                update: Some(GroupSaveUpdate {
+                    name: "Mine".to_string(),
+                    group_id: 1,
+                    update: ManagedDomainUpdate {
+                        record_type: Some(Some(RecordType::AAAA)),
+                        ..Default::default()
+                    },
+                }),
+                creates: vec![],
+            })
+            .await;
+
+        assert!(
+            matches!(result, Err(DomainError::AlreadyExists(_))),
+            "got {result:?}"
+        );
+        // The whole save rolled back: y.com was not deleted and x.com kept its
+        // type-agnostic scope.
+        let mine = repo.list_by_name_group("Mine", 1).await.unwrap();
+        assert_eq!(mine.len(), 2, "y.com survived the rollback");
+        assert!(
+            mine.iter().all(|rule| rule.record_type.is_none()),
+            "x.com was not re-typed"
         );
     }
 }

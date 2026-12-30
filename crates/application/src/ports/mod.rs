@@ -96,8 +96,8 @@ pub use list_sync_status_store::{ListSourceKind, ListSyncStatusStore};
 pub use local_record_creator::LocalRecordCreator;
 pub use malware_exemption_port::MalwareExemptionPort;
 pub use managed_domain_repository::{
-    BulkManagedDomain, CreateManyOutcome, ManagedDomainRepository, ManagedDomainUpdate,
-    NewManagedDomain,
+    BulkManagedDomain, CreateManyOutcome, GroupSaveUpdate, GroupSaveWrites,
+    ManagedDomainRepository, ManagedDomainUpdate, NewManagedDomain,
 };
 pub use mfa_repository::MfaRepository;
 pub use nxdomain_hijack_probe_target::NxdomainHijackProbeTarget;

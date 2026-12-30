@@ -60,6 +60,29 @@ pub enum CreateManyOutcome {
     NameTaken(Vec<String>),
 }
 
+/// The fields a group save carries across its kept rules, applied to the rules
+/// the name owns in `group_id` in one statement.
+#[derive(Debug, Clone)]
+pub struct GroupSaveUpdate {
+    pub name: String,
+    pub group_id: i64,
+    pub update: ManagedDomainUpdate,
+}
+
+/// Every write a single group save performs, applied in one transaction so a
+/// save that fails part-way — a re-type that clashes with another name's rule,
+/// say — never leaves the group half-changed.
+#[derive(Debug, Clone, Default)]
+pub struct GroupSaveWrites {
+    /// Rule ids to delete: the domains that dropped out of the set.
+    pub remove_ids: Vec<i64>,
+    /// The carried fields for the kept rules; `None` when the save carries no
+    /// fields or kept nothing.
+    pub update: Option<GroupSaveUpdate>,
+    /// The rules the save adds, under the save's name.
+    pub creates: Vec<NewManagedDomain>,
+}
+
 #[async_trait]
 pub trait ManagedDomainRepository: Send + Sync {
     async fn create(&self, new: NewManagedDomain) -> Result<ManagedDomain, DomainError>;
@@ -70,6 +93,12 @@ pub trait ManagedDomainRepository: Send + Sync {
         &self,
         entries: Vec<BulkManagedDomain>,
     ) -> Result<Vec<CreateManyOutcome>, DomainError>;
+
+    /// Applies a whole group save — the deletes, the carried-field update and
+    /// the adds — in a single transaction, returning how many kept rules the
+    /// update changed. If any statement fails, none of them land, so a save
+    /// that turns out to be impossible leaves the group exactly as it was.
+    async fn apply_group_save(&self, writes: GroupSaveWrites) -> Result<u64, DomainError>;
 
     async fn get_by_id(&self, id: i64) -> Result<Option<ManagedDomain>, DomainError>;
 

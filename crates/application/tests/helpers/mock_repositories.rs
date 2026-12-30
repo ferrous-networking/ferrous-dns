@@ -5,8 +5,9 @@ use async_trait::async_trait;
 use ferrous_dns_application::ports::{
     BlockFilterEnginePort, BlocklistSourceRepository, BulkManagedDomain, ClientRepository,
     CreateManyOutcome, DnsResolution, DnsResolver, FilterDecision, GroupRepository,
-    MalwareExemptionPort, ManagedDomainRepository, ManagedDomainUpdate, NewManagedDomain,
-    QueryLogRepository, TimeGranularity, WhitelistSourceRepository,
+    GroupSaveUpdate, GroupSaveWrites, MalwareExemptionPort, ManagedDomainRepository,
+    ManagedDomainUpdate, NewManagedDomain, QueryLogRepository, TimeGranularity,
+    WhitelistSourceRepository,
 };
 use ferrous_dns_domain::{
     BlockSource, BlocklistSource, Client, ClientStats, DnsQuery, DnssecStats, DomainAction,
@@ -1317,9 +1318,9 @@ impl ManagedDomainRepository for MockManagedDomainRepository {
         let mut domains = self.domains.write().await;
 
         // The schema's two uniqueness keys: one rule per name and domain, and
-        // one typed rule per domain, group and record type. The domain key is
-        // partial and treats NULLs as distinct, as the real index does: an
-        // untyped rule never clashes with another, temporary rules and
+        // one typed rule per domain, group, record type and action. The domain
+        // key is partial and treats NULLs as distinct, as the real index does:
+        // an untyped rule never clashes with another, temporary rules and
         // blocked services' rules sit outside it.
         if domains.iter().any(|d| {
             d.name.as_ref() == name.as_str()
@@ -1336,6 +1337,7 @@ impl ManagedDomainRepository for MockManagedDomainRepository {
                 d.group_id == group_id
                     && d.domain.as_ref() == domain.as_str()
                     && d.record_type == record_type
+                    && d.action == action
                     && d.expires_at.is_none()
                     && d.service_id.is_none()
             })
@@ -1374,6 +1376,114 @@ impl ManagedDomainRepository for MockManagedDomainRepository {
 
         domains.push(managed.clone());
         Ok(managed)
+    }
+
+    async fn apply_group_save(&self, writes: GroupSaveWrites) -> Result<u64, DomainError> {
+        let GroupSaveWrites {
+            remove_ids,
+            update,
+            creates,
+        } = writes;
+        // The mock applies the whole save under a single write lock, the
+        // closest it comes to the real stores' transaction. It cannot reproduce
+        // a mid-save failure and rollback — which is why the atomicity tests
+        // run against the real SQLite store, not this mock. The adds are
+        // pre-checked by the use case, so they are inserted without re-checking
+        // the uniqueness keys.
+        let mut domains = self.domains.write().await;
+
+        domains.retain(|d| !remove_ids.contains(&d.id.unwrap_or_default()));
+
+        let mut updated = 0;
+        if let Some(GroupSaveUpdate {
+            name,
+            group_id,
+            update,
+        }) = update
+        {
+            let ManagedDomainUpdate {
+                name: new_name,
+                domain: new_domain,
+                action,
+                group_id: new_group_id,
+                comment,
+                enabled,
+                record_type,
+                block_mode,
+            } = update;
+            for managed in domains.iter_mut() {
+                if managed.name.as_ref() != name.as_str() || managed.group_id != group_id {
+                    continue;
+                }
+                if let Some(n) = &new_name {
+                    managed.name = Arc::from(n.as_str());
+                }
+                if let Some(d) = &new_domain {
+                    managed.domain = Arc::from(d.as_str());
+                }
+                if let Some(a) = action {
+                    managed.action = a;
+                }
+                if let Some(gid) = new_group_id {
+                    managed.group_id = gid;
+                }
+                if let Some(c) = &comment {
+                    managed.comment = c.as_deref().map(Arc::from);
+                }
+                if let Some(e) = enabled {
+                    managed.enabled = e;
+                }
+                if let Some(rt) = record_type {
+                    managed.record_type = rt;
+                }
+                if let Some(m) = block_mode {
+                    managed.block_mode = m;
+                }
+                updated += 1;
+            }
+        }
+
+        let mut next_id = self.next_id.write().await;
+        for new in creates {
+            let NewManagedDomain {
+                name,
+                domain,
+                action,
+                group_id,
+                comment,
+                enabled,
+                expires_in,
+                record_type,
+                block_mode,
+            } = new;
+            let id = *next_id;
+            *next_id += 1;
+
+            domains.push(ManagedDomain {
+                id: Some(id),
+                name: Arc::from(name.as_str()),
+                domain: Arc::from(domain.as_str()),
+                action,
+                group_id,
+                comment: comment.as_deref().map(Arc::from),
+                enabled,
+                service_id: None,
+                created_at: Some("2026-01-01 00:00:00".to_string()),
+                updated_at: Some("2026-01-01 00:00:00".to_string()),
+                expires_at: expires_in.map(|d| {
+                    jiff::Timestamp::now()
+                        .checked_add(d)
+                        .unwrap()
+                        .to_zoned_datetime(jiff::tz::TimeZone::UTC)
+                        .strftime("%Y-%m-%d %H:%M:%S")
+                        .to_string()
+                }),
+                record_type,
+                block_mode,
+            });
+        }
+
+        Ok(updated as u64)
     }
 
     async fn create_many(
@@ -1475,20 +1585,24 @@ impl ManagedDomainRepository for MockManagedDomainRepository {
         let needle = search.map(str::to_ascii_lowercase);
         let mut by_key: BTreeMap<(String, i64), Vec<&ManagedDomain>> = BTreeMap::new();
         for rule in domains.iter() {
-            let matches = needle.as_deref().is_none_or(|n| {
-                rule.name.to_ascii_lowercase().contains(n)
-                    || rule.domain.to_ascii_lowercase().contains(n)
-            });
-            if matches {
-                by_key
-                    .entry((rule.name.to_string(), rule.group_id))
-                    .or_default()
-                    .push(rule);
-            }
+            by_key
+                .entry((rule.name.to_string(), rule.group_id))
+                .or_default()
+                .push(rule);
         }
 
         let mut groups: Vec<ManagedDomainGroup> = by_key
             .into_iter()
+            // A group appears when any of its rules matches, and then carries
+            // every rule it owns, not only the matched ones.
+            .filter(|(_, rules)| {
+                needle.as_deref().is_none_or(|n| {
+                    rules.iter().any(|r| {
+                        r.name.to_ascii_lowercase().contains(n)
+                            || r.domain.to_ascii_lowercase().contains(n)
+                    })
+                })
+            })
             .map(|((name, group_id), rules)| {
                 let first = &rules[0];
                 let mut domains: Vec<String> = rules.iter().map(|r| r.domain.to_string()).collect();
