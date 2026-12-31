@@ -1,8 +1,11 @@
 use crate::errors::domain_error::DomainError;
+use serde::{Deserialize, Serialize};
 use std::fmt;
 use std::str::FromStr;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+/// Every variant name is its [`RecordType::as_str`], so the serde representation
+/// is the canonical wire text ("AAAA", "HTTPS", …).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum RecordType {
     A,
     AAAA,

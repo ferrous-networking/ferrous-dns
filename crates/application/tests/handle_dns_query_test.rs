@@ -533,6 +533,94 @@ async fn test_cname_cloaking_blocked_then_cached_via_decision_cache() {
 }
 
 #[tokio::test]
+async fn test_typed_cname_block_does_not_leak_to_other_record_types() {
+    use ferrous_dns_domain::RecordTypeBlockMode;
+
+    let resolver = Arc::new(MockDnsResolver::new());
+    let filter = Arc::new(MockBlockFilterEngine::new());
+    let log = Arc::new(MockQueryLogRepository::new());
+
+    // A VPN-bypass rule: the chain's name denies AAAA only.
+    filter.block_record_type(
+        "x.tracker.com",
+        RecordType::AAAA,
+        RecordTypeBlockMode::NoData,
+    );
+
+    let resolution = DnsResolutionBuilder::new()
+        .with_address("1.2.3.4")
+        .with_cname_chain(vec!["x.tracker.com"])
+        .build();
+    resolver
+        .set_response("analytics.seusite.com", resolution)
+        .await;
+
+    let use_case = make_use_case(resolver, filter.clone(), log.clone());
+
+    // The AAAA query is cloaked-blocked through the chain, and answered with
+    // the rule's own mode — NODATA here — not the generic block, and logged as
+    // such…
+    let aaa = DnsRequest::new("analytics.seusite.com", RecordType::AAAA, CLIENT_IP);
+    assert!(matches!(
+        use_case.execute(&aaa).await,
+        Err(DomainError::RecordTypeBlocked(RecordTypeBlockMode::NoData))
+    ));
+    let logs = log.get_sync_logs();
+    assert_eq!(logs[0].response_status, Some("NODATA"));
+    assert_eq!(logs[0].block_source, Some(BlockSource::CnameCloaking));
+
+    // …but the verdict came from a typed rule, so it is not memoised: the
+    // memo key carries no record type, and storing it would block the alias's
+    // other types until the TTL runs out.
+    assert!(!filter.is_cname_blocked("analytics.seusite.com"));
+
+    // The alias's A query resolves as usual.
+    let a = DnsRequest::new("analytics.seusite.com", RecordType::A, CLIENT_IP);
+    let second = use_case.execute(&a).await;
+    assert!(
+        second.is_ok(),
+        "an A query was blocked by a typed AAAA block: {second:?}"
+    );
+}
+
+#[tokio::test]
+async fn test_typed_cname_block_answers_with_the_rules_nxdomain_mode() {
+    use ferrous_dns_domain::RecordTypeBlockMode;
+
+    let resolver = Arc::new(MockDnsResolver::new());
+    let filter = Arc::new(MockBlockFilterEngine::new());
+    let log = Arc::new(MockQueryLogRepository::new());
+
+    filter.block_record_type(
+        "x.tracker.com",
+        RecordType::AAAA,
+        RecordTypeBlockMode::Nxdomain,
+    );
+    let resolution = DnsResolutionBuilder::new()
+        .with_address("1.2.3.4")
+        .with_cname_chain(vec!["x.tracker.com"])
+        .build();
+    resolver
+        .set_response("analytics.seusite.com", resolution)
+        .await;
+
+    let use_case = make_use_case(resolver, filter, log.clone());
+    let aaa = DnsRequest::new("analytics.seusite.com", RecordType::AAAA, CLIENT_IP);
+
+    // The block carries the rule's NXDOMAIN mode through to the answer and the
+    // log, rather than defaulting to NODATA or the generic block.
+    assert!(matches!(
+        use_case.execute(&aaa).await,
+        Err(DomainError::RecordTypeBlocked(
+            RecordTypeBlockMode::Nxdomain
+        ))
+    ));
+    let logs = log.get_sync_logs();
+    assert_eq!(logs[0].response_status, Some("NXDOMAIN"));
+    assert_eq!(logs[0].block_source, Some(BlockSource::CnameCloaking));
+}
+
+#[tokio::test]
 async fn test_cname_chain_middle_hop_blocked() {
     let resolver = Arc::new(MockDnsResolver::new());
     let filter = Arc::new(MockBlockFilterEngine::new());
@@ -1036,4 +1124,119 @@ async fn test_safe_search_target_resolves_on_a_miss_or_a_negative_entry() {
     assert!(!safe_search(None, upstream()).await.cache_hit);
     let negative = Some(DnsResolution::new(Vec::new(), true));
     assert!(!safe_search(negative, upstream()).await.cache_hit);
+}
+
+// ── Record-type-scoped managed rules ─────────────────────────────────────
+
+#[tokio::test]
+async fn test_execute_record_type_block_returns_error_and_logs_it() {
+    let resolver = Arc::new(MockDnsResolver::new());
+    let filter = Arc::new(MockBlockFilterEngine::new());
+    let log = Arc::new(MockQueryLogRepository::new());
+
+    filter.block_record_type(
+        "vpn.example.com",
+        RecordType::AAAA,
+        ferrous_dns_domain::RecordTypeBlockMode::Nxdomain,
+    );
+
+    let use_case = make_use_case(resolver, filter, log.clone());
+    let request = DnsRequest::new("vpn.example.com", RecordType::AAAA, CLIENT_IP);
+
+    let result = use_case.execute(&request).await;
+
+    assert!(matches!(
+        result,
+        Err(DomainError::RecordTypeBlocked(
+            ferrous_dns_domain::RecordTypeBlockMode::Nxdomain
+        ))
+    ));
+    let logs = log.get_sync_logs();
+    assert_eq!(logs.len(), 1);
+    assert!(logs[0].blocked);
+    assert_eq!(logs[0].response_status, Some("NXDOMAIN"));
+    assert_eq!(logs[0].block_source, Some(BlockSource::ManagedDomain));
+}
+
+#[tokio::test]
+async fn test_execute_record_type_block_logs_nodata_status_for_nodata_mode() {
+    let resolver = Arc::new(MockDnsResolver::new());
+    let filter = Arc::new(MockBlockFilterEngine::new());
+    let log = Arc::new(MockQueryLogRepository::new());
+
+    filter.block_record_type(
+        "vpn.example.com",
+        RecordType::AAAA,
+        ferrous_dns_domain::RecordTypeBlockMode::NoData,
+    );
+
+    let use_case = make_use_case(resolver, filter, log.clone());
+    let request = DnsRequest::new("vpn.example.com", RecordType::AAAA, CLIENT_IP);
+
+    let result = use_case.execute(&request).await;
+
+    assert!(matches!(
+        result,
+        Err(DomainError::RecordTypeBlocked(
+            ferrous_dns_domain::RecordTypeBlockMode::NoData
+        ))
+    ));
+    assert_eq!(log.get_sync_logs()[0].response_status, Some("NODATA"));
+}
+
+#[tokio::test]
+async fn test_execute_other_record_types_still_resolve_when_one_is_blocked() {
+    let resolver = Arc::new(MockDnsResolver::new());
+    let filter = Arc::new(MockBlockFilterEngine::new());
+    let log = Arc::new(MockQueryLogRepository::new());
+
+    filter.block_record_type(
+        "vpn.example.com",
+        RecordType::AAAA,
+        ferrous_dns_domain::RecordTypeBlockMode::Nxdomain,
+    );
+    resolver
+        .set_response("vpn.example.com", upstream_resolution("93.184.216.34"))
+        .await;
+
+    let use_case = make_use_case(resolver, filter, log.clone());
+    let request = DnsRequest::new("vpn.example.com", RecordType::A, CLIENT_IP);
+
+    let result = use_case.execute(&request).await;
+
+    assert!(result.is_ok(), "the A query was blocked: {result:?}");
+    let logs = log.get_sync_logs();
+    assert_eq!(logs.len(), 1);
+    assert!(
+        !logs[0].blocked,
+        "the resolved A query must not log as blocked"
+    );
+}
+
+#[tokio::test]
+async fn test_try_cache_direct_declines_a_record_type_blocked_answer() {
+    let resolver = Arc::new(MockDnsResolver::new());
+    let filter = Arc::new(MockBlockFilterEngine::new());
+    let log = Arc::new(MockQueryLogRepository::new());
+
+    filter.block_record_type(
+        "vpn.example.com",
+        RecordType::AAAA,
+        ferrous_dns_domain::RecordTypeBlockMode::Nxdomain,
+    );
+    resolver.set_cached_response("vpn.example.com", cached_resolution("2001:db8::1"));
+
+    let use_case = make_use_case(resolver, filter, log.clone());
+
+    let result = use_case.try_cache_direct(
+        "vpn.example.com",
+        RecordType::AAAA,
+        CLIENT_IP,
+        ClientProtocol::Udp,
+        None,
+        served,
+    );
+
+    assert!(result.is_none(), "the fast path served it: {result:?}");
+    assert_eq!(log.sync_log_count(), 0);
 }

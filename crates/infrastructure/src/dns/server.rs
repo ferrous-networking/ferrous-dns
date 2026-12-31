@@ -9,7 +9,7 @@ use ferrous_dns_application::response_counter::ResponseCounters;
 use ferrous_dns_application::use_cases::HandleDnsQueryUseCase;
 use ferrous_dns_domain::{
     BlockResponseMode, ClientProtocol, DnsRequest, DnssecStatus, DomainError, EdnsCookie,
-    RecordType,
+    RecordType, RecordTypeBlockMode,
 };
 use hickory_proto::op::{Message, MessageType, OpCode};
 use hickory_proto::rr::rdata::opt::EdnsOption;
@@ -291,6 +291,16 @@ impl DnsServerHandler {
             | DomainError::FilteredQuery(_) => {
                 return build_blocked_wire(query, record_type, self.block_policy, ede.as_ref());
             }
+            // A managed rule scoped to this record type answered it itself:
+            // the rule's mode, not the global one, builds the response.
+            DomainError::RecordTypeBlocked(mode) => {
+                return build_record_type_blocked_wire(
+                    query,
+                    self.block_policy,
+                    *mode,
+                    ede.as_ref(),
+                );
+            }
             DomainError::DnsRateLimitedSlip => return query.truncated(),
             DomainError::DnsRateLimited => Rcode::Refused,
             // RFC 7873 §5.2.3: a client cookie gets BADCOOKIE and ours to
@@ -552,6 +562,29 @@ pub fn build_blocked_wire(
         None => negative,
     };
     query.respond(rcode, false, body, ede)
+}
+
+/// Builds the response for a deny a managed rule scoped it to the queried
+/// record type: the rule's own [`RecordTypeBlockMode`], at the configured
+/// block TTL. Both answers are negative and carry a synthetic SOA, so they
+/// are negatively cached per record type — the blocked AAAA of a VPN IPv6
+/// rule never touches the domain's A entry.
+pub fn build_record_type_blocked_wire(
+    query: &ClientQuery<'_>,
+    policy: BlockPolicy,
+    mode: RecordTypeBlockMode,
+    ede: Option<&ExtendedDnsError>,
+) -> Vec<u8> {
+    let rcode = match mode {
+        RecordTypeBlockMode::Nxdomain => Rcode::NxDomain,
+        RecordTypeBlockMode::NoData => Rcode::NoError,
+    };
+    query.respond(
+        rcode,
+        false,
+        ResponseBody::NegativeSoa { ttl: policy.ttl },
+        ede,
+    )
 }
 
 #[cfg(test)]

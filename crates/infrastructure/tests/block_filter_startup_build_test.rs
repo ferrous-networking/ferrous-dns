@@ -56,7 +56,7 @@ async fn start(pool: &SqlitePool, dir: &Path) -> (Arc<BlockFilterEngine>, Startu
 
 fn is_blocked(engine: &BlockFilterEngine, domain: &str) -> bool {
     matches!(
-        engine.check(domain, DEFAULT_GROUP_ID),
+        engine.check(domain, None, DEFAULT_GROUP_ID),
         FilterDecision::Block(_)
     )
 }

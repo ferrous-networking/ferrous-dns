@@ -33,11 +33,18 @@ impl UpdateManagedDomainUseCase {
         id: i64,
         update: ManagedDomainUpdate,
     ) -> Result<ManagedDomain, DomainError> {
-        self.repo
+        let existing = self
+            .repo
             .get_by_id(id)
             .await?
             .ok_or(DomainError::ManagedDomainNotFound(id))?;
 
+        let mut update = update;
+        // Domains are case-insensitive: normalise to lowercase on every write so
+        // one name never ends up holding two rules that differ only in case.
+        if let Some(domain) = update.domain.as_mut() {
+            *domain = domain.trim().to_ascii_lowercase();
+        }
         if let Some(ref n) = update.name {
             ManagedDomain::validate_name(n).map_err(DomainError::InvalidManagedDomain)?;
         }
@@ -47,6 +54,28 @@ impl UpdateManagedDomainUseCase {
         }
 
         validate_comment(update.comment.as_ref().and_then(Option::as_deref))
+            .map_err(DomainError::InvalidManagedDomain)?;
+
+        // The record-type fields validate as a pair once the update is applied:
+        // a block mode needs the record type to scope it to, whichever side
+        // each comes from. A field the request carries — including an explicit
+        // `null` that clears it — wins over the stored value, so clearing the
+        // type beside a mode is the 400 it is, and a stale mode can never
+        // outlive the type it belongs to. Unspecified fields keep the stored
+        // value; clearing the scope without saying anything about the mode
+        // clears the mode with it.
+        if update.record_type == Some(None) && update.block_mode.is_none() {
+            update.block_mode = Some(None);
+        }
+        let record_type = match update.record_type {
+            Some(sent) => sent,
+            None => existing.record_type,
+        };
+        let block_mode = match update.block_mode {
+            Some(sent) => sent,
+            None => existing.block_mode,
+        };
+        ManagedDomain::validate_rule_fields(record_type, block_mode)
             .map_err(DomainError::InvalidManagedDomain)?;
 
         if let Some(gid) = update.group_id {

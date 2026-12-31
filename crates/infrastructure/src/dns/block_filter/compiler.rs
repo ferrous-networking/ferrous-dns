@@ -1,6 +1,6 @@
 use super::block_index::{
-    AllowlistIndex, BlockIndex, ManagedDenyRule, RegexRule, SourceBitSet, SourceDescriptor,
-    SourceMeta, MANUAL_SOURCE_BIT, MANUAL_SOURCE_BIT_INDEX, UNNAMED_ALLOW_BIT,
+    AllowlistIndex, BlockIndex, ManagedRule, RegexRule, SourceBitSet, SourceDescriptor, SourceMeta,
+    TypedRuleSet, MANUAL_SOURCE_BIT, MANUAL_SOURCE_BIT_INDEX, UNNAMED_ALLOW_BIT,
 };
 use super::download::ListDownloader;
 use super::list_cache::ListCache;
@@ -14,12 +14,15 @@ use ferrous_dns_application::ports::{
     AllowlistAssignment, BlockFilterRuleSource, ClientGroupAssignments, FilterRuleRecord,
     ListSourceKind, ListSyncStatusStore,
 };
-use ferrous_dns_domain::{DomainAction, DomainError, ListSyncStatus};
+use ferrous_dns_domain::{
+    DomainAction, DomainError, ListSyncStatus, RecordType, RecordTypeBlockMode,
+};
 use futures::{stream, StreamExt};
 use jiff::Timestamp;
 use rayon::prelude::*;
 use rustc_hash::FxBuildHasher;
 use std::collections::{HashMap, HashSet};
+use std::str::FromStr;
 use std::sync::{Arc, LazyLock};
 use tracing::{info, warn};
 
@@ -329,6 +332,10 @@ struct ManagedDomainEntry {
     domain: String,
     action: DomainAction,
     group_id: i64,
+    /// `None` keeps the rule type-agnostic; `Some` scopes it to one record type.
+    record_type: Option<RecordType>,
+    /// The answer a scoped deny gives; `None` defaults to NXDOMAIN.
+    block_mode: Option<RecordTypeBlockMode>,
 }
 
 struct BlockIndexData {
@@ -584,12 +591,31 @@ pub(super) async fn compile_block_index(
         let managed_entries: Vec<ManagedDomainEntry> = managed_rows
             .iter()
             .filter_map(|row| {
+                // A record type the build cannot read would silently widen a
+                // scoped rule to every type, so the rule is dropped instead.
+                let record_type = match row.record_type.as_deref() {
+                    None => None,
+                    Some(text) => match RecordType::from_str(text) {
+                        Ok(record_type) => Some(record_type),
+                        Err(e) => {
+                            warn!(rule_id = row.id, error = %e, "Skipping rule with an unknown record type");
+                            return None;
+                        }
+                    },
+                };
                 Some(ManagedDomainEntry {
                     id: row.id,
                     name: row.name.clone(),
                     domain: row.value.to_ascii_lowercase(),
                     action: parse_action(&row.action)?,
                     group_id: row.group_id,
+                    record_type,
+                    // An unreadable mode leaves the scoped deny at its NODATA
+                    // default rather than dropping the rule.
+                    block_mode: row
+                        .block_mode
+                        .as_deref()
+                        .and_then(|text| RecordTypeBlockMode::from_str(text).ok()),
                 })
             })
             .collect();
@@ -607,16 +633,61 @@ pub(super) async fn compile_block_index(
         let mut managed_denies: HashMap<i64, DashSet<CompactString, FxBuildHasher>> =
             HashMap::new();
         let mut managed_deny_wildcards: HashMap<i64, SuffixTrie> = HashMap::new();
-        let mut managed_deny_rules: HashMap<i64, HashMap<CompactString, Vec<ManagedDenyRule>>> =
+        let mut managed_deny_rules: HashMap<i64, HashMap<CompactString, Vec<ManagedRule>>> =
             HashMap::new();
+        let mut managed_typed: HashMap<i64, HashMap<u16, TypedRuleSet>> = HashMap::new();
         for entry in &managed_entries {
+            // A typed rule lives only in `managed_typed`: the generic structures
+            // would apply it to every record type.
+            if let Some(record_type) = entry.record_type {
+                let sets = managed_typed
+                    .entry(entry.group_id)
+                    .or_default()
+                    .entry(record_type.to_u16())
+                    .or_default();
+                match entry.action {
+                    DomainAction::Deny => {
+                        sets.deny_rules
+                            .entry(CompactString::new(&entry.domain))
+                            .or_default()
+                            .push(entry.block_mode.unwrap_or_default());
+                        sets.deny_identities
+                            .entry(CompactString::new(&entry.domain))
+                            .or_default()
+                            .push(ManagedRule {
+                                id: entry.id,
+                                name: entry.name.clone(),
+                            });
+                        if entry.domain.starts_with("*.") {
+                            sets.denies.wildcard.insert_wildcard(&entry.domain, 1u64);
+                        } else {
+                            sets.denies.exact.insert(CompactString::new(&entry.domain));
+                        }
+                    }
+                    DomainAction::Allow => {
+                        sets.allow_identities
+                            .entry(CompactString::new(&entry.domain))
+                            .or_default()
+                            .push(ManagedRule {
+                                id: entry.id,
+                                name: entry.name.clone(),
+                            });
+                        if entry.domain.starts_with("*.") {
+                            sets.allows.wildcard.insert_wildcard(&entry.domain, 1u64);
+                        } else {
+                            sets.allows.exact.insert(CompactString::new(&entry.domain));
+                        }
+                    }
+                }
+                continue;
+            }
             if entry.action == DomainAction::Deny {
                 managed_deny_rules
                     .entry(entry.group_id)
                     .or_default()
                     .entry(CompactString::new(&entry.domain))
                     .or_default()
-                    .push(ManagedDenyRule {
+                    .push(ManagedRule {
                         id: entry.id,
                         name: entry.name.clone(),
                     });
@@ -663,6 +734,7 @@ pub(super) async fn compile_block_index(
             managed_denies,
             managed_deny_wildcards,
             managed_deny_rules,
+            managed_typed,
             allow_regex_patterns: regex_filters.allow_patterns,
             block_regex_patterns: regex_filters.block_patterns,
             groups_with_advanced_rules,
@@ -782,15 +854,17 @@ fn build_allowlist_index(
     }
 
     for entry in managed_entries {
-        match entry.action {
-            DomainAction::Allow if entry.domain.starts_with("*.") => {
+        // A typed allow is scoped by `managed_typed`; the generic allowlist
+        // would let it through for every record type.
+        match (entry.action, entry.record_type) {
+            (DomainAction::Allow, None) if entry.domain.starts_with("*.") => {
                 allowlists
                     .group_wildcard
                     .entry(entry.group_id)
                     .or_default()
                     .insert_wildcard(&entry.domain, UNNAMED_ALLOW_BIT);
             }
-            DomainAction::Allow => {
+            (DomainAction::Allow, None) => {
                 insert_allow(
                     &mut allowlists,
                     entry.group_id,
@@ -798,7 +872,7 @@ fn build_allowlist_index(
                     UNNAMED_ALLOW_BIT,
                 );
             }
-            DomainAction::Deny => {}
+            _ => {}
         }
     }
 

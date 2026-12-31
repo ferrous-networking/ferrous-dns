@@ -1,4 +1,4 @@
-use ferrous_dns_domain::{DomainError, ManagedDomain};
+use ferrous_dns_domain::{DomainError, ManagedDomain, ManagedDomainGroup};
 use std::sync::Arc;
 use tracing::instrument;
 
@@ -26,6 +26,18 @@ impl GetManagedDomainsUseCase {
         search: Option<&str>,
     ) -> Result<(Vec<ManagedDomain>, u64), DomainError> {
         self.repo.get_all_paged(limit, offset, search).await
+    }
+
+    /// One page of rule names: every rule a name owns in one group collapses
+    /// into a single row, and `total` counts groups, not rules.
+    #[instrument(skip(self))]
+    pub async fn get_groups_paged(
+        &self,
+        limit: u32,
+        offset: u32,
+        search: Option<&str>,
+    ) -> Result<(Vec<ManagedDomainGroup>, u64), DomainError> {
+        self.repo.get_groups_paged(limit, offset, search).await
     }
 
     #[instrument(skip(self))]

@@ -125,6 +125,7 @@ fn pihole_status_and_key(err: &DomainError) -> (StatusCode, &'static str) {
         | DomainError::DatabaseError(_)
         | DomainError::IoError(_)
         | DomainError::Blocked
+        | DomainError::RecordTypeBlocked(_)
         | DomainError::NxDomain
         | DomainError::LocalNxDomain
         | DomainError::QueryTimeout

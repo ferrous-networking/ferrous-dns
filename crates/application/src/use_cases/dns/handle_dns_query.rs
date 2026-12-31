@@ -18,7 +18,8 @@ use ferrous_dns_domain::{
     is_mozilla_canary, BlockSource, ClientProtocol, CookieStatus, DgaDetectionAction,
     DgaDetectionConfig, DnsQuery, DnsRequest, DnssecStatus, DomainError, EdnsCookie, Nat64Prefix,
     NxdomainHijackAction, NxdomainHijackConfig, QueryLog, QuerySource, RecordType,
-    ResponseIpFilterAction, ResponseIpFilterConfig, TunnelingAction, TunnelingDetectionConfig,
+    RecordTypeBlockMode, ResponseIpFilterAction, ResponseIpFilterConfig, TunnelingAction,
+    TunnelingDetectionConfig,
 };
 use lru::LruCache;
 use std::cell::RefCell;
@@ -56,6 +57,20 @@ struct Screening {
 enum NameHit {
     Tunneling(&'static str),
     Dga(&'static str),
+}
+
+/// How a CNAME chain hit the block filter for the queried record type.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum CnameCloakKind {
+    /// The chain holds no blocked name for this type.
+    No,
+    /// A record-type-scoped rule blocked a chain name: the verdict belongs to
+    /// the queried type alone, and carries the rule's block mode so the answer
+    /// is `nodata` or `nxdomain` as the rule chose.
+    Typed(RecordTypeBlockMode),
+    /// A type-agnostic rule blocked a chain name: it covers every type, so the
+    /// verdict may be memoised without one.
+    Generic,
 }
 
 pub struct HandleDnsQueryUseCase {
@@ -468,13 +483,36 @@ impl HandleDnsQueryUseCase {
         }
     }
 
-    fn is_cname_cloaked(&self, cname_chain: &[Arc<str>], group_id: i64) -> bool {
-        cname_chain.iter().any(|domain| {
-            matches!(
-                self.block_filter.check(domain, group_id),
-                FilterDecision::Block(_)
-            )
-        })
+    /// The verdict the chain gives for `record_type`. A type-agnostic block
+    /// anywhere in the chain wins: it covers every type, while a
+    /// type-scoped one only covers the queried type.
+    fn cname_cloak_kind(
+        &self,
+        cname_chain: &[Arc<str>],
+        record_type: RecordType,
+        group_id: i64,
+    ) -> CnameCloakKind {
+        let mut kind = CnameCloakKind::No;
+        for domain in cname_chain {
+            match self.block_filter.check(domain, Some(record_type), group_id) {
+                FilterDecision::Block(_) => return CnameCloakKind::Generic,
+                FilterDecision::BlockRecordType(mode) => kind = CnameCloakKind::Typed(mode),
+                _ => {}
+            }
+        }
+        kind
+    }
+
+    fn is_cname_cloaked(
+        &self,
+        cname_chain: &[Arc<str>],
+        record_type: RecordType,
+        group_id: i64,
+    ) -> bool {
+        !matches!(
+            self.cname_cloak_kind(cname_chain, record_type, group_id),
+            CnameCloakKind::No
+        )
     }
 
     #[inline]
@@ -575,8 +613,8 @@ impl HandleDnsQueryUseCase {
 
         let group_id = self.block_filter.resolve_group(client_ip);
 
-        let filter_decision = self.block_filter.check(domain, group_id);
-        if let FilterDecision::Block(_) = filter_decision {
+        let filter_decision = self.block_filter.check(domain, Some(record_type), group_id);
+        if let FilterDecision::Block(_) | FilterDecision::BlockRecordType(_) = filter_decision {
             return None;
         }
 
@@ -661,7 +699,9 @@ impl HandleDnsQueryUseCase {
             return None;
         }
         // Fall through to execute() so it logs and blocks it.
-        if screening.cloaking && self.is_cname_cloaked(&resolution.cname_chain, group_id) {
+        if screening.cloaking
+            && self.is_cname_cloaked(&resolution.cname_chain, record_type, group_id)
+        {
             return None;
         }
         let wire = resolution.upstream_wire_data.as_deref()?;
@@ -722,7 +762,8 @@ impl HandleDnsQueryUseCase {
             return None;
         }
         // Fall through to execute() so it logs and applies the configured action.
-        if (screening.cloaking && self.is_cname_cloaked(&resolution.cname_chain, group_id))
+        if (screening.cloaking
+            && self.is_cname_cloaked(&resolution.cname_chain, record_type, group_id))
             || (screening.detectors && self.is_suspicious_cached_answer(domain, &resolution))
         {
             return None;
@@ -779,23 +820,50 @@ impl HandleDnsQueryUseCase {
     /// Blocks `request` for an answer whose CNAME chain goes through a blocked
     /// name, and remembers the verdict for the chain's TTL so the next query is
     /// refused before any lookup.
+    ///
+    /// Only a type-agnostic verdict is remembered: the memoised key carries no
+    /// record type, so a verdict that came from a type-scoped rule would block
+    /// the alias's other types until the TTL runs out. Those queries re-derive
+    /// the verdict from the chain instead — an O(1) typed lookup over an answer
+    /// the DNS cache already holds.
     fn block_cname_cloaking(
         &self,
         request: &DnsRequest,
         resolution: &DnsResolution,
         group_id: i64,
         response_time_us: u64,
+        kind: CnameCloakKind,
     ) -> DomainError {
-        let ttl = resolution.min_ttl.map(|t| t as u64).unwrap_or(60).max(5);
-        self.block_filter
-            .store_cname_decision(&request.domain, group_id, ttl);
-        self.log(&QueryLog {
-            blocked: true,
-            response_status: Some("BLOCKED"),
-            block_source: Some(BlockSource::CnameCloaking),
-            ..self.base_query_log(request, response_time_us, group_id)
-        });
-        DomainError::Blocked
+        match kind {
+            // A type-agnostic block covers every type, so its verdict may be
+            // memoised without one; the answer is the generic block.
+            CnameCloakKind::Generic => {
+                let ttl = resolution.min_ttl.map(|t| t as u64).unwrap_or(60).max(5);
+                self.block_filter
+                    .store_cname_decision(&request.domain, group_id, ttl);
+                self.log(&QueryLog {
+                    blocked: true,
+                    response_status: Some("BLOCKED"),
+                    block_source: Some(BlockSource::CnameCloaking),
+                    ..self.base_query_log(request, response_time_us, group_id)
+                });
+                DomainError::Blocked
+            }
+            // A record-type-scoped block answers with the rule's own mode, like
+            // a direct typed deny, and is not memoised because the key carries
+            // no type.
+            CnameCloakKind::Typed(mode) => {
+                self.log(&QueryLog {
+                    blocked: true,
+                    response_status: Some(mode.response_status()),
+                    block_source: Some(BlockSource::CnameCloaking),
+                    ..self.base_query_log(request, response_time_us, group_id)
+                });
+                DomainError::RecordTypeBlocked(mode)
+            }
+            // The call sites only get here when the chain hit a blocked name.
+            CnameCloakKind::No => unreachable!("a CNAME cloak verdict is never No"),
+        }
     }
 
     #[inline]
@@ -928,15 +996,31 @@ impl HandleDnsQueryUseCase {
         // explicit allow has to be able to clear their false positives, and a
         // domain that is both blocklisted and DGA-shaped should be attributed to
         // the list that names it rather than to the heuristic.
-        let filter_decision = self.block_filter.check(&request.domain, group_id);
-        if let FilterDecision::Block(block_source) = filter_decision {
-            self.log(&QueryLog {
-                blocked: true,
-                response_status: Some("BLOCKED"),
-                block_source: Some(block_source),
-                ..self.base_query_log(request, elapsed_us(), group_id)
-            });
-            return Err(DomainError::Blocked);
+        let filter_decision =
+            self.block_filter
+                .check(&request.domain, Some(request.record_type), group_id);
+        match filter_decision {
+            FilterDecision::Block(block_source) => {
+                self.log(&QueryLog {
+                    blocked: true,
+                    response_status: Some("BLOCKED"),
+                    block_source: Some(block_source),
+                    ..self.base_query_log(request, elapsed_us(), group_id)
+                });
+                return Err(DomainError::Blocked);
+            }
+            // A managed rule scoped to this query's record type: the answer
+            // follows the rule's mode, not the global block mode.
+            FilterDecision::BlockRecordType(mode) => {
+                self.log(&QueryLog {
+                    blocked: true,
+                    response_status: Some(mode.response_status()),
+                    block_source: Some(BlockSource::ManagedDomain),
+                    ..self.base_query_log(request, elapsed_us(), group_id)
+                });
+                return Err(DomainError::RecordTypeBlocked(mode));
+            }
+            FilterDecision::Allow | FilterDecision::ExplicitAllow => {}
         }
         let screening = self.screen_query(group_id, filter_decision);
 
@@ -991,13 +1075,18 @@ impl HandleDnsQueryUseCase {
 
         if let Some(cached) = self.resolver.try_cache(&dns_query) {
             if cached.has_response_data() {
-                if screening.cloaking && self.is_cname_cloaked(&cached.cname_chain, group_id) {
-                    return Err(self.block_cname_cloaking(
-                        request,
-                        &cached,
-                        group_id,
-                        elapsed_us(),
-                    ));
+                if screening.cloaking {
+                    let kind =
+                        self.cname_cloak_kind(&cached.cname_chain, request.record_type, group_id);
+                    if !matches!(kind, CnameCloakKind::No) {
+                        return Err(self.block_cname_cloaking(
+                            request,
+                            &cached,
+                            group_id,
+                            elapsed_us(),
+                            kind,
+                        ));
+                    }
                 }
                 if screening.detectors && self.is_suspicious_cached_answer(&request.domain, &cached)
                 {
@@ -1032,13 +1121,21 @@ impl HandleDnsQueryUseCase {
         let _upstream_slot = self.admit_upstream()?;
         match self.resolver.resolve(&dns_query).await {
             Ok(resolution) => {
-                if screening.cloaking && self.is_cname_cloaked(&resolution.cname_chain, group_id) {
-                    return Err(self.block_cname_cloaking(
-                        request,
-                        &resolution,
+                if screening.cloaking {
+                    let kind = self.cname_cloak_kind(
+                        &resolution.cname_chain,
+                        request.record_type,
                         group_id,
-                        elapsed_us(),
-                    ));
+                    );
+                    if !matches!(kind, CnameCloakKind::No) {
+                        return Err(self.block_cname_cloaking(
+                            request,
+                            &resolution,
+                            group_id,
+                            elapsed_us(),
+                            kind,
+                        ));
+                    }
                 }
                 if screening.detectors && self.is_rebinding_attempt(&request.domain, &resolution) {
                     self.log(&QueryLog {

@@ -108,7 +108,12 @@ impl BlockFilterEnginePort for FakeEngine {
     fn resolve_group(&self, _ip: IpAddr) -> i64 {
         1
     }
-    fn check(&self, _d: &str, _g: i64) -> FilterDecision {
+    fn check(
+        &self,
+        _d: &str,
+        _rt: Option<ferrous_dns_domain::RecordType>,
+        _g: i64,
+    ) -> FilterDecision {
         FilterDecision::Allow
     }
     fn explain(&self, domain: &str, group_id: i64) -> FilterExplanation {
@@ -118,6 +123,7 @@ impl BlockFilterEnginePort for FakeEngine {
                 source_id: None,
                 name: "TestAllow".to_string(),
                 match_type: MatchType::Exact,
+                record_type: None,
             }]
         } else {
             Vec::new()
@@ -128,6 +134,7 @@ impl BlockFilterEnginePort for FakeEngine {
                 source_id: Some(1),
                 name: "TestList".to_string(),
                 match_type: MatchType::Exact,
+                record_type: None,
             }]
         } else {
             Vec::new()

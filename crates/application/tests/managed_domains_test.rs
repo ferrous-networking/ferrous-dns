@@ -22,6 +22,8 @@ fn new_domain(name: &str, domain: &str, action: DomainAction) -> NewManagedDomai
         comment: None,
         enabled: true,
         expires_in: None,
+        record_type: None,
+        block_mode: None,
     }
 }
 
@@ -119,6 +121,59 @@ async fn test_create_deny_success() {
     assert!(domain.expires_at.is_none());
     assert_eq!(repo.count().await, 1);
     assert_eq!(engine.reload_count().await, 1);
+}
+
+#[tokio::test]
+async fn test_create_normalises_the_domain_to_lowercase() {
+    let repo = Arc::new(MockManagedDomainRepository::new());
+    let group_repo = Arc::new(MockGroupRepository::new());
+    let engine = Arc::new(MockBlockFilterEngine::new());
+    let use_case = CreateManagedDomainUseCase::new(repo.clone(), group_repo, engine);
+
+    // Domains are case-insensitive, so a padded, mixed-case domain is stored
+    // trimmed and lowercased.
+    let domain = use_case
+        .execute(new_domain(
+            "Block Ads",
+            "  Ads.Example.COM ",
+            DomainAction::Deny,
+        ))
+        .await
+        .unwrap();
+
+    assert_eq!(domain.domain.as_ref(), "ads.example.com");
+}
+
+#[tokio::test]
+async fn test_create_does_not_duplicate_a_domain_differing_only_in_case() {
+    let repo = Arc::new(MockManagedDomainRepository::new());
+    let group_repo = Arc::new(MockGroupRepository::new());
+    let engine = Arc::new(MockBlockFilterEngine::new());
+    let use_case = CreateManagedDomainUseCase::new(repo.clone(), group_repo, engine);
+
+    use_case
+        .execute(new_domain(
+            "Block Ads",
+            "ads.example.com",
+            DomainAction::Deny,
+        ))
+        .await
+        .unwrap();
+    let result = use_case
+        .execute(new_domain(
+            "Block Ads",
+            "ADS.example.com",
+            DomainAction::Deny,
+        ))
+        .await;
+
+    // Normalising first means the uppercase form clashes with the stored
+    // lowercase rule instead of becoming a second, case-only twin.
+    assert!(
+        matches!(result, Err(DomainError::AlreadyExists(_))),
+        "got {result:?}"
+    );
+    assert_eq!(repo.count().await, 1);
 }
 
 #[tokio::test]
@@ -314,6 +369,134 @@ async fn test_update_change_action() {
 
     assert!(result.is_ok());
     assert_eq!(result.unwrap().action, DomainAction::Allow);
+}
+
+#[tokio::test]
+async fn test_update_clearing_the_record_type_clears_the_block_mode_too() {
+    use ferrous_dns_domain::{RecordType, RecordTypeBlockMode};
+
+    let repo = Arc::new(MockManagedDomainRepository::new());
+    let group_repo = Arc::new(MockGroupRepository::new());
+    let engine = Arc::new(MockBlockFilterEngine::new());
+    let create_uc =
+        CreateManagedDomainUseCase::new(repo.clone(), group_repo.clone(), engine.clone());
+    let update_uc = UpdateManagedDomainUseCase::new(repo, group_repo, engine);
+
+    let created = create_uc
+        .execute(NewManagedDomain {
+            record_type: Some(RecordType::AAAA),
+            block_mode: Some(RecordTypeBlockMode::NoData),
+            ..new_domain("No IPv6", "vpn.example.com", DomainAction::Deny)
+        })
+        .await
+        .unwrap();
+    assert_eq!(created.record_type, Some(RecordType::AAAA));
+
+    // An explicit `null` scope clears the mode with it instead of 400-ing on
+    // the pair the merge would otherwise leave behind.
+    let result = update_uc
+        .execute(
+            created.id.unwrap(),
+            ManagedDomainUpdate {
+                record_type: Some(None),
+                ..Default::default()
+            },
+        )
+        .await
+        .unwrap();
+
+    assert_eq!(result.record_type, None);
+    assert_eq!(result.block_mode, None);
+}
+
+#[tokio::test]
+async fn test_update_clearing_the_type_beside_an_explicit_mode_is_rejected() {
+    use ferrous_dns_domain::{RecordType, RecordTypeBlockMode};
+
+    let repo = Arc::new(MockManagedDomainRepository::new());
+    let group_repo = Arc::new(MockGroupRepository::new());
+    let engine = Arc::new(MockBlockFilterEngine::new());
+    let create_uc =
+        CreateManagedDomainUseCase::new(repo.clone(), group_repo.clone(), engine.clone());
+    let update_uc = UpdateManagedDomainUseCase::new(repo, group_repo, engine);
+
+    let created = create_uc
+        .execute(NewManagedDomain {
+            record_type: Some(RecordType::AAAA),
+            block_mode: Some(RecordTypeBlockMode::NoData),
+            ..new_domain("No IPv6", "vpn.example.com", DomainAction::Deny)
+        })
+        .await
+        .unwrap();
+
+    // An explicit `null` scope beats the stored type, so the pair the request
+    // carries is the invalid one: 400, and nothing is written.
+    let err = update_uc
+        .execute(
+            created.id.unwrap(),
+            ManagedDomainUpdate {
+                record_type: Some(None),
+                block_mode: Some(Some(RecordTypeBlockMode::NoData)),
+                ..Default::default()
+            },
+        )
+        .await
+        .expect_err("clearing the type beside a mode was accepted");
+    assert!(
+        matches!(err, DomainError::InvalidManagedDomain(_)),
+        "unexpected error: {err:?}"
+    );
+
+    // The rule is not left stuck: a later unrelated update still succeeds,
+    // because the stored pair is still the valid one the create wrote.
+    let result = update_uc
+        .execute(
+            created.id.unwrap(),
+            ManagedDomainUpdate {
+                enabled: Some(false),
+                ..Default::default()
+            },
+        )
+        .await
+        .unwrap();
+    assert!(!result.enabled);
+    assert_eq!(result.record_type, Some(RecordType::AAAA));
+}
+
+#[tokio::test]
+async fn test_update_unspecified_fields_keep_the_stored_ones() {
+    use ferrous_dns_domain::{RecordType, RecordTypeBlockMode};
+
+    let repo = Arc::new(MockManagedDomainRepository::new());
+    let group_repo = Arc::new(MockGroupRepository::new());
+    let engine = Arc::new(MockBlockFilterEngine::new());
+    let create_uc =
+        CreateManagedDomainUseCase::new(repo.clone(), group_repo.clone(), engine.clone());
+    let update_uc = UpdateManagedDomainUseCase::new(repo, group_repo, engine);
+
+    let created = create_uc
+        .execute(NewManagedDomain {
+            record_type: Some(RecordType::AAAA),
+            block_mode: Some(RecordTypeBlockMode::NoData),
+            ..new_domain("No IPv6", "vpn.example.com", DomainAction::Deny)
+        })
+        .await
+        .unwrap();
+
+    // A mode without a scope of its own validates against the stored type.
+    let result = update_uc
+        .execute(
+            created.id.unwrap(),
+            ManagedDomainUpdate {
+                block_mode: Some(Some(RecordTypeBlockMode::Nxdomain)),
+                ..Default::default()
+            },
+        )
+        .await
+        .unwrap();
+
+    assert_eq!(result.record_type, Some(RecordType::AAAA));
+    assert_eq!(result.block_mode, Some(RecordTypeBlockMode::Nxdomain));
 }
 
 #[tokio::test]

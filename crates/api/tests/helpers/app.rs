@@ -400,6 +400,20 @@ impl TestAppBuilder {
                     managed_domain_repo.clone(),
                     null_engine.clone(),
                 )),
+                update_managed_domain_group: Arc::new(UpdateManagedDomainGroupUseCase::new(
+                    managed_domain_repo.clone(),
+                    group_repo.clone(),
+                    null_engine.clone(),
+                )),
+                delete_managed_domain_group: Arc::new(DeleteManagedDomainGroupUseCase::new(
+                    managed_domain_repo.clone(),
+                    null_engine.clone(),
+                )),
+                save_managed_domain_group: Arc::new(SaveManagedDomainGroupUseCase::new(
+                    managed_domain_repo.clone(),
+                    group_repo.clone(),
+                    null_engine.clone(),
+                )),
                 get_regex_filters: Arc::new(GetRegexFiltersUseCase::new(regex_filter_repo.clone())),
                 create_regex_filter: Arc::new(CreateRegexFilterUseCase::new(
                     regex_filter_repo.clone(),

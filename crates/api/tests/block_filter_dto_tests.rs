@@ -10,25 +10,40 @@ fn filter_matches_use_their_wire_names() {
         domain: "ads.example.com".to_string(),
         group_id: 1,
         blocked: true,
-        allow_reasons: vec![AllowMatch {
-            kind: AllowMatchKind::Regex,
-            source_id: Some(3),
-            name: "allow-cdn".to_string(),
-            match_type: MatchType::Regex,
-        }],
+        allow_reasons: vec![
+            AllowMatch {
+                kind: AllowMatchKind::Regex,
+                source_id: Some(3),
+                name: "allow-cdn".to_string(),
+                match_type: MatchType::Regex,
+                record_type: None,
+            },
+            AllowMatch {
+                kind: AllowMatchKind::ManagedDomain,
+                source_id: Some(9),
+                name: "Office".to_string(),
+                match_type: MatchType::Exact,
+                record_type: Some("A".to_string()),
+            },
+        ],
         block_matches: vec![BlockMatch {
-            kind: BlockMatchKind::Blocklist,
-            source_id: Some(10),
-            name: "EasyList".to_string(),
+            kind: BlockMatchKind::ManagedDomain,
+            source_id: Some(7),
+            name: "No IPv6".to_string(),
             match_type: MatchType::Exact,
+            record_type: Some("AAAA".to_string()),
         }],
     };
 
     let dto = FilterTestResponse::from(exp);
-    assert_eq!(dto.block_matches[0].kind, "blocklist");
+    assert_eq!(dto.block_matches[0].kind, "managed_domain");
     assert_eq!(dto.block_matches[0].match_type, "exact");
+    assert_eq!(dto.block_matches[0].record_type.as_deref(), Some("AAAA"));
     assert_eq!(dto.allow_reasons[0].kind, "regex");
     assert_eq!(dto.allow_reasons[0].match_type, "regex");
+    assert_eq!(dto.allow_reasons[0].record_type, None);
+    assert_eq!(dto.allow_reasons[1].kind, "managed_domain");
+    assert_eq!(dto.allow_reasons[1].record_type.as_deref(), Some("A"));
 }
 
 #[test]

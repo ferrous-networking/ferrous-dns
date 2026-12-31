@@ -111,7 +111,7 @@ struct Harness {
 impl Harness {
     #[track_caller]
     fn check(&self, domain: &str) -> FilterDecision {
-        self.engine.check(domain, DEFAULT_GROUP_ID)
+        self.engine.check(domain, None, DEFAULT_GROUP_ID)
     }
 }
 

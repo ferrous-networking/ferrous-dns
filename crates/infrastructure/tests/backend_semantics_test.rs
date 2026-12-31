@@ -135,6 +135,8 @@ backend_tests! {
             comment: None,
             enabled: true,
             expires_in: None,
+            record_type: None,
+            block_mode: None,
         })
         .await
         .unwrap();

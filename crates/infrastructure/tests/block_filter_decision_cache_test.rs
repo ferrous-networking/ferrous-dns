@@ -72,12 +72,12 @@ async fn build_engine(blocked: &[&str]) -> (Arc<BlockFilterEngine>, tempfile::Te
 
 fn assert_verdicts(engine: &Arc<BlockFilterEngine>, stage: &str) {
     assert_eq!(
-        engine.check(BLOCKED, DEFAULT_GROUP_ID),
+        engine.check(BLOCKED, None, DEFAULT_GROUP_ID),
         FilterDecision::Block(BlockSource::Blocklist),
         "{stage}: a manual blocklist entry must be blocked"
     );
     assert_eq!(
-        engine.check(ALLOWED, DEFAULT_GROUP_ID),
+        engine.check(ALLOWED, None, DEFAULT_GROUP_ID),
         FilterDecision::Allow,
         "{stage}: a domain with no rule must be allowed"
     );
@@ -113,7 +113,7 @@ async fn verdicts_survive_high_cardinality_decision_cache_churn() {
         // Every one of these is a decision-cache miss followed by an insert,
         // which is the path that used to pay for eviction.
         assert_eq!(
-            engine.check(domain, DEFAULT_GROUP_ID),
+            engine.check(domain, None, DEFAULT_GROUP_ID),
             FilterDecision::Allow,
             "churn domains carry no rule and must be allowed"
         );
@@ -147,7 +147,7 @@ async fn cname_decision_expires_with_its_ttl() {
     engine.store_cname_decision(ALIAS, DEFAULT_GROUP_ID, 0);
 
     assert_eq!(
-        engine.check(ALIAS, DEFAULT_GROUP_ID),
+        engine.check(ALIAS, None, DEFAULT_GROUP_ID),
         FilterDecision::Allow,
         "an expired CNAME decision must not be served from any cache tier"
     );

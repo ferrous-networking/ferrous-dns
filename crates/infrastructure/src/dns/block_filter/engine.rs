@@ -355,6 +355,32 @@ impl BlockFilterEngine {
 
         verdict
     }
+
+    /// The verdict a record-type-scoped managed rule gives for `domain`, if
+    /// one matches: an allow first, then the deny with its rule's mode. Typed
+    /// rules are few and looked up in O(1) structures, so they stay out of the
+    /// decision cache, whose generic verdict says nothing about a type they
+    /// name.
+    #[inline]
+    fn typed_decision(
+        &self,
+        domain: &str,
+        record_type: ferrous_dns_domain::RecordType,
+        group_id: i64,
+    ) -> Option<FilterDecision> {
+        let index = self.index.load();
+        let sets = index
+            .managed_typed
+            .get(&group_id)?
+            .get(&record_type.to_u16())?;
+        if sets.allows.matches(domain) {
+            return Some(FilterDecision::ExplicitAllow);
+        }
+        if sets.denies.matches(domain) {
+            return Some(FilterDecision::BlockRecordType(sets.deny_mode(domain)));
+        }
+        None
+    }
 }
 
 #[async_trait]
@@ -396,7 +422,21 @@ impl BlockFilterEnginePort for BlockFilterEngine {
         self.doh_id_groups.load().contains_key(client_id)
     }
 
-    fn check(&self, domain: &str, group_id: i64) -> FilterDecision {
+    fn check(
+        &self,
+        domain: &str,
+        record_type: Option<ferrous_dns_domain::RecordType>,
+        group_id: i64,
+    ) -> FilterDecision {
+        // A managed rule scoped to the queried record type outranks every
+        // type-agnostic rule — including a manual allow — and sits above the
+        // blocking toggle and the schedule overrides like any manual rule.
+        if let Some(record_type) = record_type {
+            if let Some(decision) = self.typed_decision(domain, record_type, group_id) {
+                return decision;
+            }
+        }
+
         // Schedule changes must not be memoized with per-domain decisions.
         let schedule_override = self.schedule_state.get(group_id);
 

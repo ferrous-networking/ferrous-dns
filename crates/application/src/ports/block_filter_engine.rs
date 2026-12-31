@@ -1,10 +1,16 @@
 use async_trait::async_trait;
-use ferrous_dns_domain::{BlockSource, DomainError, FilterExplanation};
+use ferrous_dns_domain::{
+    BlockSource, DomainError, FilterExplanation, RecordType, RecordTypeBlockMode,
+};
 use std::net::IpAddr;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum FilterDecision {
     Block(BlockSource),
+    /// Blocked by a managed domain rule restricted to the queried record type.
+    /// The rule's mode says how the answer is built, overriding the global
+    /// block mode; the source is always [`BlockSource::ManagedDomain`].
+    BlockRecordType(RecordTypeBlockMode),
     /// Not blocked, but no rule spoke for the domain either way.
     Allow,
     /// Allowed by a rule the operator wrote themselves — the allowlist, an
@@ -32,7 +38,11 @@ pub trait BlockFilterEnginePort: Send + Sync {
     fn is_doh_id_registered(&self, _client_id: &str) -> bool {
         false
     }
-    fn check(&self, domain: &str, group_id: i64) -> FilterDecision;
+    /// The verdict for `domain` as a query of `record_type`. A managed rule
+    /// scoped to that record type outranks every type-agnostic rule; `None`
+    /// considers only the type-agnostic ones.
+    fn check(&self, domain: &str, record_type: Option<RecordType>, group_id: i64)
+        -> FilterDecision;
     /// Read-only, exhaustive attribution of how the static filter index evaluates
     /// `domain` for `group_id` (all matching allow/block rules, named). Does not
     /// touch any decision cache.

@@ -127,3 +127,53 @@ fn test_validate_domain_rejects_empty_labels() {
     }
     assert!(ManagedDomain::validate_domain("*.example.com").is_ok());
 }
+
+#[test]
+fn test_validate_rule_fields_accepts_the_combinations_a_rule_may_carry() {
+    use ferrous_dns_domain::{RecordType, RecordTypeBlockMode};
+
+    assert!(ManagedDomain::validate_rule_fields(None, None).is_ok());
+    assert!(ManagedDomain::validate_rule_fields(Some(RecordType::AAAA), None).is_ok());
+    assert!(ManagedDomain::validate_rule_fields(
+        Some(RecordType::AAAA),
+        Some(RecordTypeBlockMode::Nxdomain)
+    )
+    .is_ok());
+    assert!(ManagedDomain::validate_rule_fields(
+        Some(RecordType::AAAA),
+        Some(RecordTypeBlockMode::NoData)
+    )
+    .is_ok());
+}
+
+#[test]
+fn test_validate_rule_fields_rejects_a_mode_without_a_record_type() {
+    use ferrous_dns_domain::RecordTypeBlockMode;
+
+    let err = ManagedDomain::validate_rule_fields(None, Some(RecordTypeBlockMode::Nxdomain))
+        .expect_err("a mode with no scope was accepted");
+    assert!(err.contains("record type"), "unhelpful message: {err}");
+}
+
+#[test]
+fn test_record_type_block_mode_roundtrips() {
+    use ferrous_dns_domain::RecordTypeBlockMode;
+
+    for mode in [RecordTypeBlockMode::Nxdomain, RecordTypeBlockMode::NoData] {
+        assert_eq!(
+            RecordTypeBlockMode::from_str(mode.to_str()).ok(),
+            Some(mode)
+        );
+    }
+    assert_eq!(RecordTypeBlockMode::default(), RecordTypeBlockMode::NoData);
+    assert!(RecordTypeBlockMode::from_str("null_ip").is_err());
+    assert!(RecordTypeBlockMode::from_str("").is_err());
+}
+
+#[test]
+fn test_record_type_block_mode_response_status() {
+    use ferrous_dns_domain::RecordTypeBlockMode;
+
+    assert_eq!(RecordTypeBlockMode::Nxdomain.response_status(), "NXDOMAIN");
+    assert_eq!(RecordTypeBlockMode::NoData.response_status(), "NODATA");
+}

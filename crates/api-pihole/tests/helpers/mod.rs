@@ -197,7 +197,12 @@ impl BlockFilterEnginePort for MockBlockFilterEngine {
         }
     }
 
-    fn check(&self, domain: &str, group_id: i64) -> FilterDecision {
+    fn check(
+        &self,
+        domain: &str,
+        _record_type: Option<ferrous_dns_domain::RecordType>,
+        group_id: i64,
+    ) -> FilterDecision {
         match domain {
             "regex.blocked.test" => FilterDecision::Block(BlockSource::RegexFilter),
             "list.blocked.test" => FilterDecision::Block(BlockSource::Blocklist),
@@ -215,12 +220,14 @@ impl BlockFilterEnginePort for MockBlockFilterEngine {
             source_id,
             name: String::new(),
             match_type,
+            record_type: None,
         };
         let allow = |kind, source_id, match_type| AllowMatch {
             kind,
             source_id,
             name: String::new(),
             match_type,
+            record_type: None,
         };
         let (allow_reasons, block_matches) = match domain {
             "regex.blocked.test" => (
@@ -412,23 +419,34 @@ pub async fn create_test_db() -> sqlx::SqlitePool {
 
     sqlx::query(
         "CREATE TABLE managed_domains (
-            id         INTEGER PRIMARY KEY AUTOINCREMENT,
-            name       TEXT    NOT NULL,
-            domain     TEXT    NOT NULL,
-            action     TEXT    NOT NULL CHECK(action IN ('allow', 'deny')),
-            group_id   INTEGER NOT NULL DEFAULT 1 REFERENCES groups(id),
-            comment    TEXT,
-            enabled    INTEGER NOT NULL DEFAULT 1,
-            service_id TEXT,
-            created_at TEXT    NOT NULL DEFAULT (datetime('now')),
-            updated_at TEXT    NOT NULL DEFAULT (datetime('now')),
-            expires_at TEXT,
-            UNIQUE (name, group_id)
-        )",
+             id          INTEGER PRIMARY KEY AUTOINCREMENT,
+             name        TEXT    NOT NULL,
+             domain      TEXT    NOT NULL,
+             action      TEXT    NOT NULL CHECK(action IN ('allow', 'deny')),
+             group_id    INTEGER NOT NULL DEFAULT 1 REFERENCES groups(id),
+             comment     TEXT,
+             enabled     INTEGER NOT NULL DEFAULT 1,
+             service_id  TEXT,
+             record_type TEXT,
+             block_mode  TEXT,
+             created_at  TEXT    NOT NULL DEFAULT (datetime('now')),
+             updated_at  TEXT    NOT NULL DEFAULT (datetime('now')),
+             expires_at  TEXT,
+             UNIQUE (name, group_id)
+         )",
     )
     .execute(&pool)
     .await
     .expect("Failed to create managed_domains table");
+
+    sqlx::query(
+        "CREATE UNIQUE INDEX idx_managed_domains_domain_group_type
+          ON managed_domains(domain, group_id, record_type)
+          WHERE expires_at IS NULL AND service_id IS NULL",
+    )
+    .execute(&pool)
+    .await
+    .expect("Failed to create managed_domains record-type index");
 
     sqlx::query(
         "CREATE TABLE regex_filters (

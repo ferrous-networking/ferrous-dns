@@ -17,7 +17,12 @@ impl BlockFilterEnginePort for NullBlockFilterEngine {
     fn resolve_group(&self, _ip: IpAddr) -> i64 {
         1
     }
-    fn check(&self, _domain: &str, _group_id: i64) -> FilterDecision {
+    fn check(
+        &self,
+        _domain: &str,
+        _record_type: Option<ferrous_dns_domain::RecordType>,
+        _group_id: i64,
+    ) -> FilterDecision {
         FilterDecision::Allow
     }
     async fn reload(&self) -> Result<(), DomainError> {

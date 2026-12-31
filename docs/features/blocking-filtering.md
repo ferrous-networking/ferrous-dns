@@ -47,6 +47,8 @@ Query: ads.doubleclick.net
 
 A domain allowed at step 1 also skips the five [malware detection](malware-detection.md) engines, which otherwise run around steps 4 and 8, and the CNAME cloaking check at step 9.
 
+A step 1 rule can also be narrowed to a single record type. A scoped `deny` then stops only the queries of that type and lets the name resolve for the rest, and within this tier a type-scoped rule outranks a type-agnostic one. [Record-type scoping](#record-type-scoping) covers that precedence and the per-rule response mode.
+
 ---
 
 ## Blocklists
@@ -137,7 +139,7 @@ A `*.` rule covers every name **below** the base — `video.ads.example.com`, `a
 
 Domains in the allowlist bypass all blocking, even if present in a blocklist.
 
-Manage the allowlist via the dashboard (**DNS Filter > Managed Domains**) or the REST API — entries are stored in the SQLite database. To add many at once, switch the form to **Bulk** and paste one domain per line; text after `#` is a comment. The reply says which lines were added, which were already there and which are invalid, and only the invalid lines stay in the box to fix ([Create Domains in Bulk](../api.md#create-domains-in-bulk)). You can also add a domain directly from the query log with one click, for good or for 15 minutes, 1 hour or 1 day; a temporary allow is deleted when it expires ([Allow/Block from Query Log](../configuration/blocking.md#allowblock-from-query-log)).
+Manage the allowlist via the dashboard (**DNS Filter > Managed Domains**) or the REST API — entries are stored in the SQLite database. To add many at once, switch the form to **Bulk**, give the rule a **Name** and paste one domain per line; text after `#` is a comment. Every pasted domain becomes part of that one named rule — `example.com` and `*.example.com` under the same name, say — and the table shows one row per name with all its domains. The reply says which lines were added, which were already there and which are invalid, and only the invalid lines stay in the box to fix ([Create Domains in Bulk](../api.md#create-domains-in-bulk)). You can also add a domain directly from the query log with one click, for good or for 15 minutes, 1 hour or 1 day; a temporary allow is deleted when it expires ([Allow/Block from Query Log](../configuration/blocking.md#allowblock-from-query-log)).
 
 !!! warning "Not configured via TOML"
     Use the dashboard or API to allow-list domains. The `whitelist` array older releases accepted in `[blocking]` was never read, and a file that still has entries in it loads with a warning.
@@ -154,6 +156,14 @@ Four sources are treated as rules you wrote by hand, and all four sit in the top
 | Manually blocked domains | one click from the query log | — | :white_check_mark: |
 
 Domains that arrived from a **downloaded blocklist source** are not manual, and stay subject to the toggle and to schedules.
+
+### Record-type scoping
+
+A managed domain rule can be narrowed to a single DNS record type — set **Record Type** in the **DNS Filter > Managed Domains** form, or `record_type` in the [API](../api.md#create-domain). A `deny` of `AAAA` for `vpn.example.com` stops AAAA answers for it while its A queries still resolve, which is how you keep IPv6 traffic from sidestepping a block (or a VPN that only carries IPv4). Leave it on **All types** for a rule that applies to every query type.
+
+A type-scoped rule outranks a type-agnostic one in both directions: a typed allow beats a generic deny, and a typed deny beats a generic allow. Within one type and group, an allow still beats a deny. Two typed rules of one domain and group cannot coexist — the second is rejected; type-agnostic rules keep coexisting as they always did, an allow beside a deny with the allow winning.
+
+A scoped `deny` can also choose its own response with **Response Mode** (`block_mode`): `nodata` (the default) or `nxdomain`, answered per [RFC 2308](https://www.rfc-editor.org/rfc/rfc2308) with a synthetic SOA. `nodata` empties only the queried type's answer section; `nxdomain` says the whole name does not exist, which a caching resolver in between may extend to the name's other types (RFC 2308 §5) — hence the default. The global [`block_mode`](../configuration/blocking.md#block-response-mode) does not apply to these; a mode requires a record type. Bulk adds share the form's scope: every domain they add gets the selected record type and mode.
 
 ### What a manual rule outranks
 
@@ -268,5 +278,7 @@ How a blocked query is answered is controlled by the `block_mode` setting (dashb
 | `nxdomain` | `NXDOMAIN` (domain appears not to exist) |
 | `nodata` | `NOERROR` with an empty answer |
 | `refused` | `REFUSED` (legacy, non-cacheable) |
+
+A rule narrowed to a single record type answers with the **Response Mode** chosen on that rule rather than this global one — see [Record-type scoping](#record-type-scoping).
 
 Negative responses include a synthetic `SOA` so resolvers can negatively cache the block for `block_ttl` seconds. See [Block Response Mode](../configuration/blocking.md#block-response-mode) for the full reference and the restart caveat.

@@ -37,7 +37,12 @@ impl BlockFilterEnginePort for RegisteredDohIdFilter {
     fn is_doh_id_registered(&self, client_id: &str) -> bool {
         client_id == self.0
     }
-    fn check(&self, _domain: &str, _group_id: i64) -> FilterDecision {
+    fn check(
+        &self,
+        _domain: &str,
+        _record_type: Option<ferrous_dns_domain::RecordType>,
+        _group_id: i64,
+    ) -> FilterDecision {
         FilterDecision::Allow
     }
     fn explain(&self, _domain: &str, _group_id: i64) -> ferrous_dns_domain::FilterExplanation {

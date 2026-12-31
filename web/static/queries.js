@@ -513,18 +513,27 @@
 
                 if (!isBlocked && !confirm(t("Block domain \"{0}\" for {1}?", {0: domain, 1: group}))) return;
 
+                // A typed deny outranks a type-agnostic allow, so a quick allow
+                // must carry the query's record type to out-rank it. Only a typed
+                // managed deny needs that; a type-agnostic block is lifted by a
+                // plain allow, which is broader and matches the user's intent.
+                const typedBlock = isBlocked && this.isTypedBlock(query) && Boolean(query.type);
                 try {
+                    const body = {
+                        // The name carries the type so two typed allows for one
+                        // domain do not collide on UNIQUE(name, group_id, domain).
+                        name: typedBlock ? `qlog-allow-${domain}-${query.type}` : `qlog-${action}-${domain}`,
+                        domain: domain,
+                        action: action,
+                        group_id: groupId,
+                        comment: `Added from Query Log (${label})`,
+                        enabled: true
+                    };
+                    if (typedBlock) body.record_type = query.type;
                     const res = await fetch(`${API_BASE}/managed-domains`, {
                         method: 'POST',
                         headers: {'Content-Type': 'application/json'},
-                        body: JSON.stringify({
-                            name: `qlog-${action}-${domain}`,
-                            domain: domain,
-                            action: action,
-                            group_id: groupId,
-                            comment: `Added from Query Log (${label})`,
-                            enabled: true
-                        })
+                        body: JSON.stringify(body)
                     });
                     if (res.ok) {
                         showToast(t("Domain \"{0}\" {1} for {2}.", {0: domain, 1: isBlocked ? t('allowed') : t('blocked'), 2: group}));
@@ -554,6 +563,16 @@
             // strict DNS Cookie refusal or the Firefox canary.
             isFilterRefused(query) {
                 return ['non_fqdn', 'private_ptr', 'dns_cookie', 'special_domain'].includes(query.block_source);
+            },
+
+            // A typed managed deny answers NODATA or NXDOMAIN instead of the
+            // generic BLOCKED, so the query log can tell it apart from a
+            // type-agnostic block. Only such a block needs a record-type-scoped
+            // allow to lift it; a type-agnostic block is lifted by a plain allow,
+            // which is broader and matches the user's intent better.
+            isTypedBlock(query) {
+                return query.block_source === 'managed_domain'
+                    && (query.response_status === 'NODATA' || query.response_status === 'NXDOMAIN');
             },
 
             isRateLimited(query) {
@@ -709,15 +728,20 @@
                     ? t("Allow \"{domain}\" and all its subdomains for {group}?", {domain: level, group})
                     : t("Block \"{domain}\" and all its subdomains for {group}?", {domain: level, group}))) return;
 
+                // A typed deny outranks a type-agnostic allow, so the allow for a
+                // typed block carries the query's record type. Both the level and
+                // the wildcard take it, since a typed deny may sit on either.
+                const typedBlock = isBlocked && this.isTypedBlock(query) && Boolean(query.type);
                 try {
                     for (const domain of [level, `*.${level}`]) {
                         const res = await this.postManagedDomain({
-                            name: `qlog-${action}-${domain}`,
+                            name: typedBlock ? `qlog-allow-${domain}-${query.type}` : `qlog-${action}-${domain}`,
                             domain: domain,
                             action: action,
                             group_id: groupId,
                             comment: `Added from Query Log (${label} with subdomains)`,
-                            enabled: true
+                            enabled: true,
+                            ...(typedBlock ? {record_type: query.type} : {})
                         });
                         // 409: that rule is already there, which is what we want.
                         if (!res.ok && res.status !== 409) {
@@ -739,15 +763,19 @@
                 const domain = this.plainDomain(query);
                 const groupId = this.ruleGroupId(query);
                 const group = this.groupLabel(groupId);
+                // A typed deny outranks a type-agnostic allow, so a temporary
+                // allow for a typed block carries the query's record type.
+                const typedBlock = this.isTypedBlock(query) && Boolean(query.type);
                 try {
                     const res = await this.postManagedDomain({
-                        name: `qlog-allow-for-${domain}`,
+                        name: typedBlock ? `qlog-allow-for-${domain}-${query.type}` : `qlog-allow-for-${domain}`,
                         domain: domain,
                         action: 'allow',
                         group_id: groupId,
                         comment: `Added from Query Log (Allow for ${label})`,
                         enabled: true,
-                        expires_in_secs: seconds
+                        expires_in_secs: seconds,
+                        ...(typedBlock ? {record_type: query.type} : {})
                     });
                     if (res.ok) {
                         const rule = await res.json();

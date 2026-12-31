@@ -204,3 +204,48 @@ fn non_edns_request_gets_no_opt() {
     let msg = decode(BlockResponseMode::NullIp, RecordType::A);
     assert!(msg.edns.is_none());
 }
+
+// ── build_record_type_blocked_wire ───────────────────────────────────────
+
+use ferrous_dns_domain::RecordTypeBlockMode;
+use ferrous_dns_infrastructure::dns::server::build_record_type_blocked_wire;
+
+/// Encodes `record_type`'s question and answers it with the rule's mode.
+fn record_type_blocked(mode: RecordTypeBlockMode, record_type: RecordType) -> Message {
+    let mut msg = Message::new(0, MessageType::Query, OpCode::Query);
+    msg.add_query(query(record_type));
+    let question = msg.to_vec().unwrap()[12..].to_vec();
+    let query = ClientQuery::new(0x1234, true, &question, None);
+    Message::from_vec(&build_record_type_blocked_wire(
+        &query,
+        policy(BlockResponseMode::NullIp),
+        mode,
+        None,
+    ))
+    .expect("valid DNS message")
+}
+
+#[test]
+fn record_type_nxdomain_mode_sets_nxdomain_with_soa_and_no_answer() {
+    let msg = record_type_blocked(RecordTypeBlockMode::Nxdomain, RecordType::AAAA);
+    assert_eq!(msg.metadata.response_code, ResponseCode::NXDomain);
+    assert_eq!(msg.answers.len(), 0);
+    assert_soa(&msg);
+}
+
+#[test]
+fn record_type_nodata_mode_sets_noerror_with_soa_and_no_answer() {
+    let msg = record_type_blocked(RecordTypeBlockMode::NoData, RecordType::AAAA);
+    assert_eq!(msg.metadata.response_code, ResponseCode::NoError);
+    assert_eq!(msg.answers.len(), 0);
+    assert_soa(&msg);
+}
+
+#[test]
+fn record_type_block_ignores_the_global_mode_and_sinkholes() {
+    // A scoped deny answers with its own mode whatever `[blocking]` says, and
+    // never with a sinkhole address: the query is about one record type.
+    let msg = record_type_blocked(RecordTypeBlockMode::NoData, RecordType::A);
+    assert_eq!(msg.metadata.response_code, ResponseCode::NoError);
+    assert_eq!(msg.answers.len(), 0);
+}

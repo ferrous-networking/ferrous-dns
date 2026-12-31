@@ -14,8 +14,8 @@ use ferrous_dns_domain::config::DatabaseConfig;
 use ferrous_dns_domain::{
     AuthSession, BlockSource, ClientProtocol, CoalescedRole, CookieStatus, DnssecStatus,
     DomainAction, DomainError, HostnameSource, ListSyncStatus, MfaChallenge, MfaMethod, QueryLog,
-    QuerySource, RecordType, SafeSearchEngine, ScheduleAction, UserRole, WebauthnCredential,
-    YouTubeMode,
+    QuerySource, RecordType, RecordTypeBlockMode, SafeSearchEngine, ScheduleAction, UserRole,
+    WebauthnCredential, YouTubeMode,
 };
 use ferrous_dns_infrastructure::persistence::copy::{copy_database, CopyOptions, RFC3339_COLUMNS};
 use ferrous_dns_infrastructure::persistence::sqlite::database::create_write_pool;
@@ -122,9 +122,14 @@ async fn seed(db: &TestDb) {
         )
         .await
         .unwrap();
-    for (name, expires_in) in [
-        ("permanent", None),
-        ("for an hour", Some(Duration::from_secs(3_600))),
+    for (name, expires_in, record_type, block_mode) in [
+        (
+            "permanent",
+            None,
+            Some(RecordType::AAAA),
+            Some(RecordTypeBlockMode::NoData),
+        ),
+        ("for an hour", Some(Duration::from_secs(3_600)), None, None),
     ] {
         stores
             .managed_domain
@@ -136,6 +141,8 @@ async fn seed(db: &TestDb) {
                 comment: Some(format!("{name} rule")),
                 enabled: true,
                 expires_in,
+                record_type,
+                block_mode,
             })
             .await
             .unwrap();

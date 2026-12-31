@@ -28,6 +28,9 @@ pub struct AllowlistAssignment {
 
 /// An enabled managed-domain or regex rule. `value` is the domain or the pattern;
 /// `action` is the stored text, so a build can skip a rule it cannot read.
+/// `record_type` and `block_mode` are managed-domain-only and as stored: a
+/// record type scopes a rule to one DNS record type, a block mode picks the
+/// answer for a scoped deny. A build skips a rule whose text it cannot read.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct FilterRuleRecord {
     pub id: i64,
@@ -35,6 +38,8 @@ pub struct FilterRuleRecord {
     pub value: String,
     pub action: String,
     pub group_id: i64,
+    pub record_type: Option<String>,
+    pub block_mode: Option<String>,
 }
 
 /// Everything a block-index build reads from storage.

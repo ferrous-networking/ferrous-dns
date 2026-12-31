@@ -96,7 +96,7 @@ Multi-tab filtering management:
 
 - **Blocklist Sources** — add, enable/disable and remove external blocklist URLs; each row carries a refresh action that re-downloads it on demand
 - **Whitelist Sources** — add external allowlist URLs
-- **Managed Domains** — individual block/allow domains, added one at a time or pasted in bulk, one per line
+- **Managed Domains** — individual block/allow domains, added one at a time or pasted in bulk, one per line; each rule can be scoped to a single DNS record type (say, `AAAA` only), and a scoped deny picks its own NXDOMAIN/NODATA response. Bulk adds name one rule after the **Name** field and make every pasted domain part of it — `example.com` and `*.example.com` under one name, say. The table groups rules by name, server-side and paged by group: one row per name, its domains listed in the Domain column, and editing, enabling, moving or deleting a row acts on every domain the name owns, on every page. Rules of one name that disagree on a field (one typed `AAAA`, one not, say) show **Mixed** for it; the editor disables those fields and a save keeps each rule's own value instead of flattening the group. Saving the domain set reports what became of every domain — kept, added, or a conflict with a rule that already holds it — instead of dropping the clashes silently
 - **Regex Filters** — pattern-based blocking rules
 
 Both source tabs carry a **Last Sync** column recording when each URL was last

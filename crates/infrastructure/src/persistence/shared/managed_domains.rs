@@ -16,23 +16,26 @@ pub(crate) fn expiry_after(expires_in: Duration) -> Result<Timestamp, DomainErro
         .ok_or_else(|| DomainError::InvalidManagedDomain("Expiry is out of range".to_string()))
 }
 
-/// A permanent rule as `create_many` compares it: lowercased domain, action
-/// and enabled state.
-type HeldRule = (String, &'static str, bool);
+/// A permanent rule as `create_many` compares it: lowercased domain, action,
+/// enabled state and record-type scope as stored text.
+type HeldRule = (String, &'static str, bool, Option<String>);
 
 /// The reads and writes of a bulk import, in a store's SQL, inside one transaction
 /// that keeps other writers out until it commits.
 pub(crate) trait BulkCreateStore {
-    /// `(domain, action, enabled)` of the permanent rules written for `group_id` by
-    /// hand. A temporary rule does not stand in for a permanent one, and a blocked
-    /// service's rule goes away when the service is unblocked.
+    /// `(domain, action, enabled, record_type)` of the permanent rules written
+    /// for `group_id` by hand. A temporary rule does not stand in for a
+    /// permanent one, and a blocked service's rule goes away when the service
+    /// is unblocked.
     async fn held_rules(
         &mut self,
         group_id: i64,
-    ) -> Result<Vec<(String, String, bool)>, sqlx::Error>;
+    ) -> Result<Vec<(String, String, bool, Option<String>)>, sqlx::Error>;
 
-    /// Inserts `rule` under `name`, or returns `None` when the group already has a
-    /// rule by that name.
+    /// Inserts `rule` under `name`, or returns `None` when the group already
+    /// holds a rule under that name for that domain, or a rule for the same
+    /// domain, record type and action — either unique key ends the fallback
+    /// chain.
     async fn insert_unless_named(
         &mut self,
         rule: &NewManagedDomain,
@@ -62,11 +65,12 @@ pub(crate) async fn create_many(
                     .await
                     .map_err(db_err("Failed to read managed domains for bulk create"))?
                     .into_iter()
-                    .map(|(domain, action, enabled)| {
+                    .map(|(domain, action, enabled, record_type)| {
                         (
                             domain.to_ascii_lowercase(),
                             parse_db_action(&action).to_str(),
                             enabled,
+                            record_type,
                         )
                     })
                     .collect(),
@@ -76,6 +80,7 @@ pub(crate) async fn create_many(
             rule.domain.to_ascii_lowercase(),
             rule.action.to_str(),
             rule.enabled,
+            rule.record_type.map(|t| t.as_str().to_string()),
         );
         if rules.contains(&key) {
             outcomes.push(CreateManyOutcome::AlreadyPresent);
