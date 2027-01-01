@@ -76,10 +76,10 @@ impl DeleteGroupUseCase {
         if let Err(e) = self.block_filter_engine.load_client_groups().await {
             error!(error = %e, "Failed to reload client groups after group deletion");
         }
-        if !group.malware_detection_enabled {
-            if let Err(e) = self.malware_exemptions.reload().await {
-                error!(error = %e, "Failed to reload malware detection exemptions after group deletion");
-            }
+        if !group.malware_detection_enabled
+            && let Err(e) = self.malware_exemptions.reload().await
+        {
+            error!(error = %e, "Failed to reload malware detection exemptions after group deletion");
         }
 
         Ok(())

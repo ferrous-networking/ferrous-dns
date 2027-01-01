@@ -1,4 +1,4 @@
-use super::tcp::{connect_tcp, exchange_framed, IdlePool};
+use super::tcp::{IdlePool, connect_tcp, exchange_framed};
 use super::{require_resolved, tls_client_config};
 use bytes::Bytes;
 use ferrous_dns_domain::{DomainError, UpstreamAddr};
@@ -7,7 +7,7 @@ use std::net::SocketAddr;
 use std::sync::{Arc, LazyLock};
 use std::time::Duration;
 use tokio::net::TcpStream;
-use tokio::time::{timeout_at, Instant};
+use tokio::time::{Instant, timeout_at};
 use tokio_rustls::client::TlsStream;
 use tracing::debug;
 

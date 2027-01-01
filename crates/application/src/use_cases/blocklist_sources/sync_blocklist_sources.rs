@@ -1,6 +1,6 @@
 use ferrous_dns_domain::DomainError;
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use tracing::{error, info, instrument};
 
 use crate::ports::BlockFilterEnginePort;

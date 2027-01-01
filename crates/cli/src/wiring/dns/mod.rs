@@ -2,8 +2,8 @@ mod cache;
 mod pool;
 mod resolver;
 
-use crate::server::dns::connection_limiter::ConnectionLimiter;
 use crate::server::dns::MAX_UPSTREAM_BOUND_QUERIES;
+use crate::server::dns::connection_limiter::ConnectionLimiter;
 use ferrous_dns_application::drop_counter::DropCounter;
 use ferrous_dns_application::ports::{
     DgaEvictionTarget, DgaFlagStore, DnssecStatsPort, NxdomainHijackIpStore,
@@ -11,18 +11,18 @@ use ferrous_dns_application::ports::{
     ResponseIpFilterStore, TunnelingEvictionTarget, TunnelingFlagStore, WildcardRecordRegistry,
 };
 use ferrous_dns_application::response_counter::ResponseCounters;
+use ferrous_dns_application::use_cases::HandleDnsQueryUseCase;
+use ferrous_dns_application::use_cases::dns::DnsCookieGuard;
 use ferrous_dns_application::use_cases::dns::rate_limiter::DnsRateLimiter;
 use ferrous_dns_application::use_cases::dns::tsc_timer;
-use ferrous_dns_application::use_cases::dns::DnsCookieGuard;
-use ferrous_dns_application::use_cases::HandleDnsQueryUseCase;
 use ferrous_dns_domain::Config;
 use ferrous_dns_infrastructure::dns::{
+    ColdThresholds, DgaDetector, HealthChecker, NxdomainHijackDetector, PoolManager,
+    ResponseIpFilterDetector, TunnelingDetector,
     cache::DnsCache,
     cache_maintenance::DnsCacheMaintenance,
     dnssec::DnssecStatsAdapter,
     resolver::{LocalPtrResolver, LocalWildcardResolver, PtrRegistry, WildcardRegistry},
-    ColdThresholds, DgaDetector, HealthChecker, NxdomainHijackDetector, PoolManager,
-    ResponseIpFilterDetector, TunnelingDetector,
 };
 use ferrous_dns_jobs::{
     DgaEvictionJob, NxdomainHijackEvictionJob, ResponseIpFilterEvictionJob, TunnelingEvictionJob,
@@ -228,10 +228,10 @@ impl DnsServices {
             handler = handler.with_rebinding_protection(config.dns.local_domain.as_deref());
         }
 
-        if config.dns64.enabled {
-            if let Some(prefix) = config.dns64.parsed_prefix() {
-                handler = handler.with_dns64(prefix);
-            }
+        if config.dns64.enabled
+            && let Some(prefix) = config.dns64.parsed_prefix()
+        {
+            handler = handler.with_dns64(prefix);
         }
 
         if let Some((detector, tx)) = &tunneling_detector {
@@ -599,9 +599,9 @@ mod tests {
         services.cache.insert(
             DOMAIN,
             RecordType::A,
-            CachedData::IpAddresses(CachedAddresses::new(Arc::new(vec!["192.0.2.1"
-                .parse()
-                .unwrap()]))),
+            CachedData::IpAddresses(CachedAddresses::new(Arc::new(vec![
+                "192.0.2.1".parse().unwrap(),
+            ]))),
             2,
             None,
         );

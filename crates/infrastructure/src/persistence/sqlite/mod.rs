@@ -38,7 +38,7 @@ pub use doh_id_repository::SqliteDohIdRepository;
 pub use group_repository::SqliteGroupRepository;
 pub use managed_domain_repository::SqliteManagedDomainRepository;
 pub use mfa_repository::SqliteMfaRepository;
-pub use pools::{close_pools, database_url, SqlitePools};
+pub use pools::{SqlitePools, close_pools, database_url};
 pub use regex_filter_repository::SqliteRegexFilterRepository;
 pub use safe_search_config_repository::SqliteSafeSearchConfigRepository;
 pub use schedule_profile_repository::SqliteScheduleProfileRepository;
@@ -49,11 +49,11 @@ pub use wal_checkpoint::SqliteWalCheckpointer;
 pub use whitelist_source_repository::SqliteWhitelistSourceRepository;
 
 use crate::dns::BlockFilterStores;
-use crate::persistence::shared::{hours_ago, ms_ago, sql_ts, Bind};
+use crate::persistence::shared::{Bind, hours_ago, ms_ago, sql_ts};
 use jiff::{SignedDuration, Timestamp};
+use sqlx::SqlitePool;
 use sqlx::query::Query;
 use sqlx::sqlite::{Sqlite, SqliteArguments};
-use sqlx::SqlitePool;
 use std::sync::Arc;
 
 pub(crate) fn sql_now() -> String {

@@ -402,13 +402,14 @@ async fn validate_updates_last_used_timestamp() {
     let created = create.execute("track-usage", None).await.unwrap();
     let id = created.token.id.unwrap();
 
-    assert!(repo
-        .get_by_id(id)
-        .await
-        .unwrap()
-        .unwrap()
-        .last_used_at
-        .is_none());
+    assert!(
+        repo.get_by_id(id)
+            .await
+            .unwrap()
+            .unwrap()
+            .last_used_at
+            .is_none()
+    );
 
     let validate = ValidateApiTokenUseCase::new(repo.clone());
     validate.execute(&created.raw_token).await.unwrap();

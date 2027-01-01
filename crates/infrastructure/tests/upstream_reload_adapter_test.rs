@@ -166,14 +166,16 @@ async fn failed_reload_keeps_the_cache() {
     let cache = filled_cache();
     let adapter = UpstreamReloadAdapter::new(vec![main]).with_cache(Arc::clone(&cache));
 
-    assert!(adapter
-        .reload_pools(vec![conditional(
-            "udp://10.0.0.10:53",
-            &["corp.example"],
-            &[]
-        )])
-        .await
-        .is_err());
+    assert!(
+        adapter
+            .reload_pools(vec![conditional(
+                "udp://10.0.0.10:53",
+                &["corp.example"],
+                &[]
+            )])
+            .await
+            .is_err()
+    );
 
     assert!(holds_upstream_answer(&cache));
 }

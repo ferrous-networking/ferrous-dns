@@ -102,11 +102,11 @@ impl CompositeUserProvider {
             .password_hash
             .replace(password_hash.to_string());
 
-        if let Some(path) = &self.config_path {
-            if let Err(e) = self.config_persistence.save_config_to_file(&config, path) {
-                config.auth.admin.password_hash = previous;
-                return Err(e);
-            }
+        if let Some(path) = &self.config_path
+            && let Err(e) = self.config_persistence.save_config_to_file(&config, path)
+        {
+            config.auth.admin.password_hash = previous;
+            return Err(e);
         }
 
         let admin_config = config.auth.admin.clone();

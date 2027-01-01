@@ -2,8 +2,8 @@
 //! `migrate-database --url` and `copy-database`.
 
 use super::{postgres, sqlite};
-use ferrous_dns_domain::config::{is_postgres_url, url_without_password, DatabaseConfig};
 use ferrous_dns_domain::DomainError;
+use ferrous_dns_domain::config::{DatabaseConfig, is_postgres_url, url_without_password};
 use std::fmt;
 
 /// One database, from its URL.

@@ -5,7 +5,7 @@
 
 mod server_process;
 
-use server_process::{http_get, TestConfig};
+use server_process::{TestConfig, http_get};
 use std::fs;
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 

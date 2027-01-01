@@ -1,5 +1,5 @@
 use crate::persistence::shared::db_err;
-use crate::persistence::shared::mappers::{self, row_to_blocked_service, BLOCKED_SERVICE_COLUMNS};
+use crate::persistence::shared::mappers::{self, BLOCKED_SERVICE_COLUMNS, row_to_blocked_service};
 use crate::persistence::shared::write_errors;
 use crate::persistence::sqlite::sql_now;
 use async_trait::async_trait;

@@ -4,7 +4,7 @@ use super::{db_err, parse_db_action, write_errors};
 use ferrous_dns_application::ports::{BulkManagedDomain, CreateManyOutcome, NewManagedDomain};
 use ferrous_dns_domain::{DomainError, ManagedDomain};
 use jiff::{SignedDuration, Timestamp};
-use std::collections::{hash_map::Entry, HashMap, HashSet};
+use std::collections::{HashMap, HashSet, hash_map::Entry};
 use std::time::Duration;
 
 /// The stored expiry `expires_in` from now, to the second.

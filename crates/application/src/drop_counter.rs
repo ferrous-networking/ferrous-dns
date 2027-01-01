@@ -1,7 +1,7 @@
 //! Accounting for work deliberately shed under overload.
 
-use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
 
 /// Drops to log: those since the previous report, and since construction.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

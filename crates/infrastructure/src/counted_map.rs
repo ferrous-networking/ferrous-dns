@@ -1,7 +1,7 @@
 //! A `DashMap` whose size is an O(1) read.
 
-use dashmap::mapref::one::Ref;
 use dashmap::DashMap;
+use dashmap::mapref::one::Ref;
 use smallvec::SmallVec;
 use std::borrow::Borrow;
 use std::hash::{BuildHasher, Hash, RandomState};

@@ -29,10 +29,10 @@ impl UpdateApiTokenUseCase {
             ApiToken::validate_custom_key(token)?;
         }
 
-        if let Some(existing) = self.repo.get_by_name(name).await? {
-            if existing.id != Some(id) {
-                return Err(DomainError::DuplicateApiTokenName(name.to_string()));
-            }
+        if let Some(existing) = self.repo.get_by_name(name).await?
+            && existing.id != Some(id)
+        {
+            return Err(DomainError::DuplicateApiTokenName(name.to_string()));
         }
 
         let new_key = custom_token.map(super::key_material);

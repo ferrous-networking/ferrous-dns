@@ -5,11 +5,11 @@ use crate::{
     utils::period_hours,
 };
 use axum::{
-    extract::{Query, State},
     Json,
+    extract::{Query, State},
 };
 use ferrous_dns_application::ports::PageAt;
-use ferrous_dns_application::use_cases::{PagedQueryInput, MAX_QUERY_PAGE_LIMIT};
+use ferrous_dns_application::use_cases::{MAX_QUERY_PAGE_LIMIT, PagedQueryInput};
 use ferrous_dns_domain::{DnssecStatusFilter, QueryLogOrder, QueryLogSort};
 use tracing::{debug, instrument};
 

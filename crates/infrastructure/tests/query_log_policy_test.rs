@@ -2,15 +2,15 @@ use ferrous_dns_domain::entities::query_log::{
     CookieFilter, DnssecStatusFilter, QueryCategory, QueryLogFilter,
 };
 use ferrous_dns_domain::{BlockSource, DnssecStatus, RecordType};
+use ferrous_dns_infrastructure::persistence::shared::Bind;
 use ferrous_dns_infrastructure::persistence::shared::query_log::buckets::HOUR_SECS;
 use ferrous_dns_infrastructure::persistence::shared::query_log::coverage::{
-    first_open_hour, Coverage, HourSpan, CLOSE_LAG_SECS,
+    CLOSE_LAG_SECS, Coverage, HourSpan, first_open_hour,
 };
 use ferrous_dns_infrastructure::persistence::shared::query_log::filter::{
-    build_filters, SqlDialect, MALWARE_FILTER,
+    MALWARE_FILTER, SqlDialect, build_filters,
 };
 use ferrous_dns_infrastructure::persistence::shared::query_log::retention::retention_pause;
-use ferrous_dns_infrastructure::persistence::shared::Bind;
 use std::borrow::Cow;
 use std::collections::BTreeSet;
 use std::time::Duration;

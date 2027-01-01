@@ -1,7 +1,7 @@
+use axum::Json;
 use axum::extract::{Query, State};
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
-use axum::Json;
 use ferrous_dns_application::ports::{PageAt, PagedQueryResult};
 use ferrous_dns_application::use_cases::PagedQueryInput;
 use ferrous_dns_domain::{
@@ -12,13 +12,12 @@ use serde::Deserialize;
 
 use crate::{
     dto::queries::{
-        dnssec_name, forward_address, map_query_status, query_type_name, PiholeClientRef,
+        FTL_DNSSEC_STATUSES, FTL_QUERY_STATUSES, FTL_QUERY_TYPES, FTL_REPLY_TYPES, PiholeClientRef,
         PiholeEde, PiholeQueryEntry, PiholeReply, QueriesResponse, QuerySuggestions,
-        SuggestionsResponse, FTL_DNSSEC_STATUSES, FTL_QUERY_STATUSES, FTL_QUERY_TYPES,
-        FTL_REPLY_TYPES,
+        SuggestionsResponse, dnssec_name, forward_address, map_query_status, query_type_name,
     },
-    errors::{pihole_error_response, PiholeApiError},
-    handlers::stats::{upstream_servers, MAX_PERIOD_HOURS, STATS_PERIOD_HOURS},
+    errors::{PiholeApiError, pihole_error_response},
+    handlers::stats::{MAX_PERIOD_HOURS, STATS_PERIOD_HOURS, upstream_servers},
     state::PiholeAppState,
     timestamp::parse_unix_epoch,
 };
@@ -328,7 +327,7 @@ pub async fn get_queries(
             return Err(QueriesError::BadRequest {
                 message: "Requested cursor is invalid",
                 hint: "Cursor larger than largest database index".to_string(),
-            })
+            });
         }
     };
     let length = match params.length {

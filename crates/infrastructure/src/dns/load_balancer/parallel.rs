@@ -1,8 +1,8 @@
 use super::query::{all_servers_failed, is_servfail, query_server};
 use super::strategy::{QueryContext, UpstreamResult};
 use ferrous_dns_domain::DomainError;
-use futures::stream::FuturesUnordered;
 use futures::StreamExt;
+use futures::stream::FuturesUnordered;
 use std::time::Duration;
 use tokio::time::timeout;
 

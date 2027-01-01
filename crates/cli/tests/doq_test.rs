@@ -8,11 +8,11 @@
 mod common;
 
 use common::{
-    build_a_query, dual_stack_loopback_available, handler_with_canned_addresses,
-    SkipServerVerification,
+    SkipServerVerification, build_a_query, dual_stack_loopback_available,
+    handler_with_canned_addresses,
 };
 use ferrous_dns::server::{
-    bind_doq_endpoint, load_server_tls_config, serve_doq, ConnectionLimiter,
+    ConnectionLimiter, bind_doq_endpoint, load_server_tls_config, serve_doq,
 };
 use ferrous_dns_application::ports::TlsCertificatePort;
 use ferrous_dns_infrastructure::tls::TlsCertificateService;

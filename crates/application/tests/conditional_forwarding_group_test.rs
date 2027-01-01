@@ -128,10 +128,12 @@ async fn test_safe_search_rewrite_keeps_the_client_group() {
         .await
         .unwrap();
 
-    assert!(resolver
-        .seen_groups()
-        .iter()
-        .all(|(domain, group)| domain == "forcesafesearch.google.com" && *group == Some(GROUP)));
+    assert!(
+        resolver
+            .seen_groups()
+            .iter()
+            .all(|(domain, group)| domain == "forcesafesearch.google.com" && *group == Some(GROUP))
+    );
 }
 
 #[tokio::test]

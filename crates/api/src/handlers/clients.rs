@@ -2,8 +2,8 @@ use crate::dto::{ClientResponse, ClientStatsResponse, ClientsQuery, PaginatedCli
 use crate::errors::ApiError;
 use crate::state::AppState;
 use axum::{
-    extract::{Query, State},
     Json,
+    extract::{Query, State},
 };
 use tracing::{debug, instrument};
 

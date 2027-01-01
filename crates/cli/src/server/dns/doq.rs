@@ -3,8 +3,8 @@ use super::pktinfo;
 use crate::server::listener_socket::open_listener_socket;
 use ferrous_dns_domain::ClientProtocol;
 use ferrous_dns_infrastructure::dns::server::DnsServerHandler;
-use quinn::crypto::rustls::QuicServerConfig;
 use quinn::VarInt;
+use quinn::crypto::rustls::QuicServerConfig;
 use socket2::{Protocol, Type};
 use std::net::{IpAddr, SocketAddr};
 use std::sync::Arc;
@@ -156,13 +156,11 @@ async fn handle_doq_stream(
     if let Some(resp) = handler
         .handle_raw_udp_fallback(&dns_buf, client_ip, ClientProtocol::Doq)
         .await
-    {
-        if super::tcp::write_framed(&mut send_stream, &resp)
+        && super::tcp::write_framed(&mut send_stream, &resp)
             .await
             .is_err()
-        {
-            return;
-        }
+    {
+        return;
     }
 
     // A finish() error here means the peer already reset/closed the stream —

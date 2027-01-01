@@ -9,7 +9,7 @@ pub mod mock_backup;
 pub mod mock_tls;
 pub mod stubs;
 
-pub use app::{create_test_db, TestApp, TestAppBuilder};
+pub use app::{TestApp, TestAppBuilder, create_test_db};
 pub use config_file::empty_config_file;
 pub use http::get_json;
 pub use mock_auth::build_test_auth_use_cases;

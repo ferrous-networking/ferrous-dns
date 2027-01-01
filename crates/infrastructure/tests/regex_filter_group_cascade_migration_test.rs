@@ -3,9 +3,9 @@
 
 use ferrous_dns_application::ports::GroupRepository;
 use ferrous_dns_infrastructure::persistence::sqlite::SqliteGroupRepository;
+use sqlx::SqlitePool;
 use sqlx::migrate::Migrator;
 use sqlx::sqlite::SqlitePoolOptions;
-use sqlx::SqlitePool;
 use std::borrow::Cow;
 
 #[path = "support/db.rs"]

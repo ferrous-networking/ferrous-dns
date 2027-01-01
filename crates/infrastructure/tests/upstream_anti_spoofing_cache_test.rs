@@ -55,10 +55,8 @@ async fn spawn_responder(seen: Arc<Mutex<Vec<Vec<u8>>>>, echo_cookie: bool) -> S
             ));
             // A cookie-supporting upstream echoes the client's COOKIE option back
             // (validated path); copying the request OPT carries option 10 verbatim.
-            if echo_cookie {
-                if let Some(edns) = req.edns.clone() {
-                    resp.set_edns(edns);
-                }
+            if echo_cookie && let Some(edns) = req.edns.clone() {
+                resp.set_edns(edns);
             }
 
             let _ = socket.send_to(&resp.to_bytes().unwrap(), peer).await;

@@ -1,8 +1,8 @@
 use ferrous_dns_domain::{DomainError, UpstreamPool};
 use rustc_hash::FxHashMap;
 use smallvec::SmallVec;
-use std::sync::atomic::AtomicBool;
 use std::sync::Arc;
+use std::sync::atomic::AtomicBool;
 
 /// Longest query name a lookup lowercases on the stack; DNS names stop at 253 bytes.
 const MAX_NAME_LEN: usize = 255;

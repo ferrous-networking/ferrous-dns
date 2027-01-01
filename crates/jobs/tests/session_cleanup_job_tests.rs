@@ -4,9 +4,9 @@ use ferrous_dns_domain::{
     AuthSession, DomainError, MfaChallenge, RecoveryCode, UserMfa, WebauthnCredential,
 };
 use ferrous_dns_jobs::SessionCleanupJob;
-use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
-use tokio::time::{sleep, Duration};
+use std::sync::atomic::{AtomicUsize, Ordering};
+use tokio::time::{Duration, sleep};
 
 /// Counts the expiry sweeps; every other call is unused by the job.
 #[derive(Default)]

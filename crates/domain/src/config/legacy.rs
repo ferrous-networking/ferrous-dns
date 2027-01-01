@@ -23,14 +23,14 @@ use tracing::warn;
 use super::auth::expiry_from_now;
 use super::cache_eviction::CacheEvictionStrategy;
 use super::dns::DnsConfig;
-use super::dns_cookies::{parse_server_secret, DnsCookiesConfig, MIN_SECRET_ROTATION_SECS};
+use super::dns_cookies::{DnsCookiesConfig, MIN_SECRET_ROTATION_SECS, parse_server_secret};
 use super::encrypted_dns::EncryptedDnsConfig;
-use super::malware_detection::{is_threshold_in_range, MAX_ENTROPY_BITS, MAX_RATIO};
+use super::malware_detection::{MAX_ENTROPY_BITS, MAX_RATIO, is_threshold_in_range};
 use super::root::Config;
 use super::server::parse_bind_host;
 use super::tunneling::TunnelingAction;
-use crate::value_objects::validators::{validate_url, MAX_DOMAIN_LEN, MAX_LABEL_LEN};
 use crate::DnsProtocol;
+use crate::value_objects::validators::{MAX_DOMAIN_LEN, MAX_LABEL_LEN, validate_url};
 
 /// Rewrites, in the parsed file `doc`, each string value the typed parse
 /// would reject but earlier releases ran with.

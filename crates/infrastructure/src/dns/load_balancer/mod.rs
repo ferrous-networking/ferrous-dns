@@ -11,7 +11,7 @@ pub mod upstream_health_adapter;
 pub mod upstream_reload_adapter;
 
 pub use health::{HealthChecker, HealthProbe, RouteProbe, ServerHealth, ServerStatus};
-pub use hostname_refresh::{run_hostname_refresh, HostnameRefreshTimes};
+pub use hostname_refresh::{HostnameRefreshTimes, run_hostname_refresh};
 pub use pool::{PoolGroupEntry, PoolManager, Resolution};
 pub use routes::{Route, UpstreamRouter};
 pub use strategy::{Strategy, UpstreamResult};

@@ -3,7 +3,7 @@
 
 mod server_process;
 
-use server_process::{free_port, write_certificate, TestConfig};
+use server_process::{TestConfig, free_port, write_certificate};
 use std::time::{Duration, Instant};
 
 fn client() -> reqwest::Client {

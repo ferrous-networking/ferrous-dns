@@ -11,8 +11,8 @@ use ferrous_dns_domain::{DnsProtocol, DomainError, RecordType, UpstreamPool, Ups
 use smallvec::SmallVec;
 use std::collections::{BTreeSet, HashSet};
 use std::net::SocketAddr;
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 use tokio::sync::Notify;
 use tracing::{debug, info, warn};

@@ -4,10 +4,10 @@ use crate::{
     state::AppState,
 };
 use axum::{
-    extract::{Multipart, Query, State},
     Json,
+    extract::{Multipart, Query, State},
 };
-use ferrous_dns_domain::{config::WebTlsConfig, DomainError};
+use ferrous_dns_domain::{DomainError, config::WebTlsConfig};
 use std::path::Path;
 use tracing::info;
 

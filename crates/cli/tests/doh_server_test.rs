@@ -7,8 +7,8 @@ mod common;
 
 use async_trait::async_trait;
 use base64::Engine;
-use common::{build_a_query, handler_with_canned_addresses, AllowAllFilter};
-use ferrous_dns::server::{serve_doh, DohContext};
+use common::{AllowAllFilter, build_a_query, handler_with_canned_addresses};
+use ferrous_dns::server::{DohContext, serve_doh};
 use ferrous_dns_application::ports::{BlockFilterEnginePort, FilterDecision};
 use ferrous_dns_domain::{Config, DomainError};
 use hickory_proto::op::Message;

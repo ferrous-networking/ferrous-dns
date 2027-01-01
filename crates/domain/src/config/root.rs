@@ -1,16 +1,16 @@
 use serde::{Deserialize, Serialize};
 
-use super::auth::{expiry_from_now, AuthConfig, MAX_STORED_EXPIRY_YEAR};
+use super::auth::{AuthConfig, MAX_STORED_EXPIRY_YEAR, expiry_from_now};
 use super::blocking::BlockingConfig;
 use super::database::DatabaseConfig;
 use super::dns::DnsConfig;
-use super::dns64::Dns64Config;
 use super::dns_cookies::MIN_SECRET_ROTATION_SECS;
+use super::dns64::Dns64Config;
 use super::legacy;
 use super::logging::LoggingConfig;
 use super::malware_detection;
 use super::server::ServerConfig;
-use super::upstream::{validate_pool_routes, UpstreamPool};
+use super::upstream::{UpstreamPool, validate_pool_routes};
 use crate::errors::domain_error::DomainError;
 
 #[derive(Debug, Clone, Deserialize, Serialize, Default)]

@@ -4,7 +4,7 @@ use ferrous_dns_application::use_cases::RollUpQueryLogUseCase;
 use ferrous_dns_domain::DomainError;
 use ferrous_dns_jobs::QueryLogRollupJob;
 use std::sync::{Arc, Mutex};
-use tokio::time::{sleep, Duration};
+use tokio::time::{Duration, sleep};
 
 /// Records the hour budget of every run.
 #[derive(Default)]

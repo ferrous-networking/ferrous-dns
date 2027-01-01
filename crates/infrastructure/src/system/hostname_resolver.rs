@@ -90,28 +90,28 @@ impl HostnameResolver for PtrHostnameResolver {
             "Performing PTR lookup"
         );
 
-        if let Some(server) = self.local_dns_server {
-            if Self::is_private_or_local(&ip) {
-                let forwarder = DnsForwarder::new(self.pool_manager.hardening());
-                match forwarder
-                    .query(server, &reverse_domain, &RecordType::PTR, timeout_ms)
-                    .await
-                {
-                    Ok(result) => {
-                        let hostname = first_ptr(&result.message.answers);
-                        match &hostname {
-                            Some(h) => {
-                                debug!(ip = %ip, hostname = %h, server = %server, "PTR lookup via local DNS server successful")
-                            }
-                            None => {
-                                debug!(ip = %ip, server = %server, "PTR lookup via local DNS server returned no records")
-                            }
+        if let Some(server) = self.local_dns_server
+            && Self::is_private_or_local(&ip)
+        {
+            let forwarder = DnsForwarder::new(self.pool_manager.hardening());
+            match forwarder
+                .query(server, &reverse_domain, &RecordType::PTR, timeout_ms)
+                .await
+            {
+                Ok(result) => {
+                    let hostname = first_ptr(&result.message.answers);
+                    match &hostname {
+                        Some(h) => {
+                            debug!(ip = %ip, hostname = %h, server = %server, "PTR lookup via local DNS server successful")
                         }
-                        return Ok(hostname);
+                        None => {
+                            debug!(ip = %ip, server = %server, "PTR lookup via local DNS server returned no records")
+                        }
                     }
-                    Err(e) => {
-                        debug!(ip = %ip, server = %server, error = %e, "PTR lookup via local DNS server failed, falling back to upstream");
-                    }
+                    return Ok(hostname);
+                }
+                Err(e) => {
+                    debug!(ip = %ip, server = %server, error = %e, "PTR lookup via local DNS server failed, falling back to upstream");
                 }
             }
         }

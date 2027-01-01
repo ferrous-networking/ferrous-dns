@@ -3,10 +3,10 @@
 use crate::persistence::shared::db_err;
 use crate::persistence::shared::list_sources;
 use crate::persistence::shared::mappers::{
-    row_to_allowlist_assignment, row_to_enabled_list_source, row_to_filter_rule,
-    row_to_group_match, row_to_list_assignment, row_to_managed_filter_rule, AllowlistAssignmentRow,
-    EnabledListSourceRow, FilterRuleRow, GroupMatchRow, ListAssignmentRow, ManagedFilterRuleRow,
-    ENABLED_LIST_SOURCE_COLUMNS, MANAGED_DOMAIN_RULE_COLUMNS, REGEX_FILTER_RULE_COLUMNS,
+    AllowlistAssignmentRow, ENABLED_LIST_SOURCE_COLUMNS, EnabledListSourceRow, FilterRuleRow,
+    GroupMatchRow, ListAssignmentRow, MANAGED_DOMAIN_RULE_COLUMNS, ManagedFilterRuleRow,
+    REGEX_FILTER_RULE_COLUMNS, row_to_allowlist_assignment, row_to_enabled_list_source,
+    row_to_filter_rule, row_to_group_match, row_to_list_assignment, row_to_managed_filter_rule,
 };
 use async_trait::async_trait;
 use ferrous_dns_application::ports::{

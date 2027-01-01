@@ -8,9 +8,9 @@ mod upstream;
 
 use ferrous_dns_application::ports::DnsResolver;
 use ferrous_dns_domain::{DnsQuery, DomainError, RecordType, UpstreamPool, UpstreamStrategy};
+use ferrous_dns_infrastructure::dns::PoolManager;
 use ferrous_dns_infrastructure::dns::dnssec::{DnssecCache, TrustAnchorStore};
 use ferrous_dns_infrastructure::dns::resolver::{NonFqdn, QueryFilters, ResolverBuilder};
-use ferrous_dns_infrastructure::dns::PoolManager;
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr};
 use std::sync::Arc;
 use upstream::{Answer, Upstream};
@@ -245,9 +245,11 @@ async fn test_block_private_ptr_lets_a_routed_reverse_zone_through() {
             "{name} for group {group} must stay blocked: {result:?}"
         );
     }
-    assert!(stack
-        .try_cache_str("5.0.2.10.in-addr.arpa", RecordType::PTR, Some(GROUP_A))
-        .is_none());
+    assert!(
+        stack
+            .try_cache_str("5.0.2.10.in-addr.arpa", RecordType::PTR, Some(GROUP_A))
+            .is_none()
+    );
     assert_eq!(f.office.queries(), 1);
     assert_eq!(f.public.queries(), 0);
 }

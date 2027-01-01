@@ -11,7 +11,7 @@ use ferrous_dns_domain::{
     DnssecStatusFilter, DomainError, QueryCategory, QueryLog, QueryLogFilter, QueryLogOrder,
     QueryLogSort, QuerySource, RecordType, ReplyFilter, ReplyKind,
 };
-use jiff::{civil::DateTime, tz::TimeZone, SignedDuration, Timestamp};
+use jiff::{SignedDuration, Timestamp, civil::DateTime, tz::TimeZone};
 use query_logs::client_query;
 use sqlx::SqlitePool;
 use std::collections::BTreeSet;

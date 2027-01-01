@@ -37,16 +37,16 @@ impl DnsCache {
 
             let key = entry.key();
 
-            if let Some(needle) = domain_filter.as_deref() {
-                if !key.domain.as_str().contains(needle) {
-                    continue;
-                }
+            if let Some(needle) = domain_filter.as_deref()
+                && !key.domain.as_str().contains(needle)
+            {
+                continue;
             }
 
-            if let Some(record_type) = query.record_type {
-                if key.record_type != record_type {
-                    continue;
-                }
+            if let Some(record_type) = query.record_type
+                && key.record_type != record_type
+            {
+                continue;
             }
 
             matched.push(snapshot_from(key, record, now));

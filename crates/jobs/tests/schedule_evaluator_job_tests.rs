@@ -2,7 +2,7 @@ use async_trait::async_trait;
 use ferrous_dns_application::ports::{ScheduleProfileRepository, ScheduleStatePort};
 use ferrous_dns_domain::{DomainError, GroupOverride, ScheduleAction, ScheduleProfile, TimeSlot};
 use ferrous_dns_jobs::ScheduleEvaluatorJob;
-use jiff::{civil::Time, tz::TimeZone, Timestamp};
+use jiff::{Timestamp, civil::Time, tz::TimeZone};
 use parking_lot::Mutex;
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;

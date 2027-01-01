@@ -175,10 +175,10 @@ impl MinuteRollup {
             return;
         }
         bump(&mut self.record_types, e.record_type);
-        if e.blocked {
-            if let Some(source) = e.block_source {
-                bump(&mut self.block_sources, source);
-            }
+        if e.blocked
+            && let Some(source) = e.block_source
+        {
+            bump(&mut self.block_sources, source);
         }
         if is_upstream(e) {
             bump(

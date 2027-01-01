@@ -2,9 +2,9 @@
 //! `shared::query_log::retention`.
 
 use super::super::whole_second;
-use super::rollup;
 use super::PostgresQueryLogRepository;
-use crate::persistence::shared::query_log::retention::{RetentionStore, RETENTION_BATCH_ROWS};
+use super::rollup;
+use crate::persistence::shared::query_log::retention::{RETENTION_BATCH_ROWS, RetentionStore};
 use jiff::Timestamp;
 use jiff_sqlx::ToSqlx;
 

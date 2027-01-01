@@ -4,12 +4,12 @@ use ferrous_dns_application::use_cases::{SyncArpCacheUseCase, SyncHostnamesUseCa
 use ferrous_dns_domain::DomainError;
 use ferrous_dns_jobs::ClientSyncJob;
 use std::net::IpAddr;
-use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
-use tokio::time::{sleep, Duration};
+use std::sync::atomic::{AtomicU64, Ordering};
+use tokio::time::{Duration, sleep};
 
 mod helpers;
-use helpers::{make_client, MockClientRepository};
+use helpers::{MockClientRepository, make_client};
 
 struct MockArpReader {
     table: ArpTable,

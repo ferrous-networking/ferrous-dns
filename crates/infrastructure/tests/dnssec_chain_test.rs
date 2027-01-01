@@ -1,7 +1,7 @@
 use ferrous_dns_domain::{UpstreamPool, UpstreamStrategy};
+use ferrous_dns_infrastructure::dns::PoolManager;
 use ferrous_dns_infrastructure::dns::dnssec::trust_anchor::TrustAnchorStore;
 use ferrous_dns_infrastructure::dns::dnssec::{ChainFailure, ChainVerifier, DnssecCache};
-use ferrous_dns_infrastructure::dns::PoolManager;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 use tokio::net::UdpSocket;

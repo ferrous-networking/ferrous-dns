@@ -38,10 +38,8 @@ impl CreateGroupUseCase {
             .create(name.clone(), comment, enabled, malware_detection_enabled)
             .await?;
 
-        if !malware_detection_enabled {
-            if let Err(e) = self.malware_exemptions.reload().await {
-                error!(error = %e, "Failed to reload malware detection exemptions after group creation");
-            }
+        if !malware_detection_enabled && let Err(e) = self.malware_exemptions.reload().await {
+            error!(error = %e, "Failed to reload malware detection exemptions after group creation");
         }
 
         info!(

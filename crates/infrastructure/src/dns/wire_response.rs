@@ -601,8 +601,27 @@ fn cached_opt(wire: &[u8]) -> Option<(&[u8], CachedOpt<'_>)> {
     let (&head, ttls) = opt.split_first_chunk::<CACHE_OPT_HEAD>()?;
     // Root owner, TYPE 41, CLASS, TTL (extended RCODE, version 0, flags),
     // RDLENGTH, then our option's code, its length and the entry TTL.
-    let [0, 0, 41, _, _, extended_rcode, 0, flags, _, rd0, rd1, c0, c1, l0, l1, t0, t1, t2, t3] =
-        head
+    let [
+        0,
+        0,
+        41,
+        _,
+        _,
+        extended_rcode,
+        0,
+        flags,
+        _,
+        rd0,
+        rd1,
+        c0,
+        c1,
+        l0,
+        l1,
+        t0,
+        t1,
+        t2,
+        t3,
+    ] = head
     else {
         return None;
     };
@@ -1181,13 +1200,14 @@ mod tests {
         .write(&mut opt, 0);
         assert!(out[..len].ends_with(&opt));
         let msg = Message::from_vec(&out[..len]).unwrap();
-        assert!(msg
-            .edns
-            .unwrap()
-            .options()
-            .as_ref()
-            .iter()
-            .any(|(_, o)| matches!(o, EdnsOption::Unknown(10, d) if d == &cookie)));
+        assert!(
+            msg.edns
+                .unwrap()
+                .options()
+                .as_ref()
+                .iter()
+                .any(|(_, o)| matches!(o, EdnsOption::Unknown(10, d) if d == &cookie))
+        );
     }
 
     #[test]
@@ -1244,11 +1264,12 @@ mod tests {
         let edns = msg.edns.unwrap();
         assert!(edns.flags().dnssec_ok);
         assert_eq!(edns.max_payload(), EDNS_UDP_PAYLOAD);
-        assert!(edns
-            .options()
-            .as_ref()
-            .iter()
-            .any(|(_, o)| matches!(o, EdnsOption::Unknown(10, d) if d == &cookie)));
+        assert!(
+            edns.options()
+                .as_ref()
+                .iter()
+                .any(|(_, o)| matches!(o, EdnsOption::Unknown(10, d) if d == &cookie))
+        );
     }
 
     #[test]
@@ -1326,11 +1347,12 @@ mod tests {
         assert!(msg.truncation && msg.answers.is_empty());
         let opt = msg.edns.unwrap();
         assert!(opt.flags().dnssec_ok);
-        assert!(opt
-            .options()
-            .as_ref()
-            .iter()
-            .any(|(_, o)| matches!(o, EdnsOption::Unknown(10, d) if d == &cookie)));
+        assert!(
+            opt.options()
+                .as_ref()
+                .iter()
+                .any(|(_, o)| matches!(o, EdnsOption::Unknown(10, d) if d == &cookie))
+        );
     }
 
     #[test]

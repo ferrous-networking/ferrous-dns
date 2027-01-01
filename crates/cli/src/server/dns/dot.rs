@@ -170,13 +170,11 @@ async fn handle_dot_connection(
         if let Some(resp) = handler
             .handle_raw_udp_fallback(&dns_buf, client_ip, ClientProtocol::Dot)
             .await
-        {
-            if super::tcp::write_framed(&mut tls_stream, &resp)
+            && super::tcp::write_framed(&mut tls_stream, &resp)
                 .await
                 .is_err()
-            {
-                break;
-            }
+        {
+            break;
         }
     }
 

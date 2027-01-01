@@ -1,6 +1,6 @@
 use super::strategy::{QueryContext, ServerDisplays, UpstreamResult};
-use crate::dns::forwarding::forwarder::exchange_with_tc_retry;
 use crate::dns::forwarding::ResponseParser;
+use crate::dns::forwarding::forwarder::exchange_with_tc_retry;
 use ferrous_dns_domain::{DnsProtocol, DomainError};
 use std::sync::Arc;
 use std::time::{Duration, Instant};

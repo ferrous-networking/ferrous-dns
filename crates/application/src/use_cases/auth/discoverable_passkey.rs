@@ -3,7 +3,7 @@ use std::sync::Arc;
 use tracing::{info, instrument, warn};
 
 use super::session_factory::{
-    build_session, expires_in, is_expired, random_hex_256, IssuedSession,
+    IssuedSession, build_session, expires_in, is_expired, random_hex_256,
 };
 use crate::ports::{
     MfaRepository, PendingChallengeCounter, SessionRepository, UserProvider, WebauthnService,

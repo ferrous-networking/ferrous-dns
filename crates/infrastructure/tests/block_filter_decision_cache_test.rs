@@ -8,8 +8,8 @@
 //! per insert once it was full.
 
 use ferrous_dns_application::ports::{BlockFilterEnginePort, FilterDecision};
-use ferrous_dns_domain::config::DatabaseConfig;
 use ferrous_dns_domain::BlockSource;
+use ferrous_dns_domain::config::DatabaseConfig;
 use ferrous_dns_infrastructure::dns::BlockFilterEngine;
 use ferrous_dns_infrastructure::persistence::sqlite::block_filter_stores;
 use ferrous_dns_infrastructure::persistence::sqlite::database::create_write_pool;

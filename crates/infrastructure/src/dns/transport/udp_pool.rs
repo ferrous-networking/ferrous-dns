@@ -1,8 +1,8 @@
 use dashmap::DashMap;
 use rustc_hash::FxBuildHasher;
 use std::net::{Ipv4Addr, Ipv6Addr, SocketAddr};
-use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
 use tokio::net::UdpSocket;
 use tokio::runtime::{Handle, Id as RuntimeId};
 use tokio::sync::{Semaphore, SemaphorePermit};
@@ -73,18 +73,18 @@ impl UdpSocketPool {
             .map_err(std::io::Error::other)?;
 
         let key = (Handle::current().id(), server);
-        if let Some(mut entry) = self.pools.get_mut(&key) {
-            if let Some(pooled) = entry.pop() {
-                return Ok(PooledUdpSocket {
-                    socket: pooled.socket,
-                    uses: pooled.uses.saturating_add(1),
-                    budget: pooled.budget,
-                    key,
-                    pool: self,
-                    _permit: permit,
-                    poisoned: false,
-                });
-            }
+        if let Some(mut entry) = self.pools.get_mut(&key)
+            && let Some(pooled) = entry.pop()
+        {
+            return Ok(PooledUdpSocket {
+                socket: pooled.socket,
+                uses: pooled.uses.saturating_add(1),
+                budget: pooled.budget,
+                key,
+                pool: self,
+                _permit: permit,
+                poisoned: false,
+            });
         }
 
         let socket = self.create_socket(server).await?;

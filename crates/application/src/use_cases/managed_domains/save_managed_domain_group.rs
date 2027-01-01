@@ -339,10 +339,10 @@ impl SaveManagedDomainGroupUseCase {
             results.push((domain.clone(), outcome));
         }
 
-        if updated > 0 || !removed.is_empty() || !created.is_empty() {
-            if let Err(e) = self.block_filter_engine.reload().await {
-                error!(error = %e, "Failed to reload block filter after group save");
-            }
+        if (updated > 0 || !removed.is_empty() || !created.is_empty())
+            && let Err(e) = self.block_filter_engine.reload().await
+        {
+            error!(error = %e, "Failed to reload block filter after group save");
         }
 
         info!(

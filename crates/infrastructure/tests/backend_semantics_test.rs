@@ -10,9 +10,9 @@ use backend::TestDb;
 use ferrous_dns_application::ports::{PageAt, TimeGranularity};
 use ferrous_dns_domain::{DomainAction, QueryLogFilter};
 use jiff::{
+    SignedDuration, Timestamp,
     civil::{Date, DateTime},
     tz::TimeZone,
-    SignedDuration, Timestamp,
 };
 
 /// `YYYY-MM-DD HH:MM:SS`, as SQLite's `datetime()` writes it.

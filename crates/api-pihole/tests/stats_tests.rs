@@ -638,11 +638,13 @@ async fn query_types_lists_every_type_key_when_no_queries_logged() {
     let json = get_json(app, "/stats/query_types").await;
 
     helpers::ftl::assert_ftl_shape::<helpers::ftl::StatsQueryTypes>(&json);
-    assert!(json["types"]
-        .as_object()
-        .expect("types object")
-        .values()
-        .all(|count| count == 0));
+    assert!(
+        json["types"]
+            .as_object()
+            .expect("types object")
+            .values()
+            .all(|count| count == 0)
+    );
 }
 
 #[tokio::test]

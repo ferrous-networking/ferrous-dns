@@ -79,10 +79,10 @@ async fn stack(
 /// As the use case resolves: the cache first, then the stack.
 async fn resolve(stack: &Arc<dyn DnsResolver>, domain: &str) -> Vec<IpAddr> {
     let query = make_query(domain);
-    if let Some(hit) = stack.try_cache(&query) {
-        if hit.has_response_data() {
-            return hit.addresses.as_ref().clone();
-        }
+    if let Some(hit) = stack.try_cache(&query)
+        && hit.has_response_data()
+    {
+        return hit.addresses.as_ref().clone();
     }
     stack
         .resolve(&query)

@@ -3,7 +3,7 @@ use crate::dns::ede::{self, ExtendedDnsError};
 use crate::dns::fast_path::{self, FastPathQuery};
 use crate::dns::forwarding::RecordTypeMapper;
 use crate::dns::wire_response::{
-    self, EdnsReply, QuestionName, Rcode, ResponseBody, ResponseHead, COOKIE_OPTION_CODE,
+    self, COOKIE_OPTION_CODE, EdnsReply, QuestionName, Rcode, ResponseBody, ResponseHead,
 };
 use ferrous_dns_application::response_counter::ResponseCounters;
 use ferrous_dns_application::use_cases::HandleDnsQueryUseCase;
@@ -217,48 +217,48 @@ impl DnsServerHandler {
             && !query.cd
             && resolution.dnssec_status == Some(DnssecStatus::Secure);
 
-        if resolution.addresses.is_empty() {
-            if let Some(wire_data) = &resolution.upstream_wire_data {
-                // 0x20 case randomization never reaches this far: responses are
-                // canonicalized at the upstream choke point, before they enter
-                // the cache (see ResponseValidator::canonicalize); the relay
-                // writes the client's spelling back. Our OPT
-                // replaces the upstream's or the cache's: DO copied from the
-                // query (RFC 3225 §3), our server cookie, and none for a client
-                // that sent none (RFC 6891 §7). A client without DO loses the
-                // DNSSEC RRs it did not ask for (RFC 4035 §3.2.1).
-                let reply = query.edns_reply(None);
-                let qname = QuestionName::parse(&query.question);
-                // A cache hit's TTLs count down its time in the cache (RFC
-                // 1035 §3.2.1), as the fast path's do.
-                let relayed = match (resolution.cache_hit, resolution.min_ttl) {
-                    (true, Some(remaining)) => wire_response::relay_aged(
-                        wire_data,
-                        query.id,
-                        query.rd,
-                        qname,
-                        set_ad,
-                        reply.as_ref(),
-                        remaining,
-                    ),
-                    _ => wire_response::relay_with_edns(
-                        wire_data,
-                        query.id,
-                        query.rd,
-                        qname,
-                        set_ad,
-                        reply.as_ref(),
-                    ),
-                };
-                // A message that does not re-section (two OPTs, one outside
-                // the additional section) or whose extended RCODE needs the
-                // OPT a client without one cannot get: relaying it as is
-                // would hand the client the upstream's OPT (RFC 6891 §7).
-                return Some(match relayed {
-                    Some(bytes) => maybe_truncate(bytes),
-                    None => query.respond(Rcode::ServFail, false, ResponseBody::Empty, None),
-                });
-            }
+        if resolution.addresses.is_empty()
+            && let Some(wire_data) = &resolution.upstream_wire_data
+        {
+            // 0x20 case randomization never reaches this far: responses are
+            // canonicalized at the upstream choke point, before they enter
+            // the cache (see ResponseValidator::canonicalize); the relay
+            // writes the client's spelling back. Our OPT
+            // replaces the upstream's or the cache's: DO copied from the
+            // query (RFC 3225 §3), our server cookie, and none for a client
+            // that sent none (RFC 6891 §7). A client without DO loses the
+            // DNSSEC RRs it did not ask for (RFC 4035 §3.2.1).
+            let reply = query.edns_reply(None);
+            let qname = QuestionName::parse(&query.question);
+            // A cache hit's TTLs count down its time in the cache (RFC
+            // 1035 §3.2.1), as the fast path's do.
+            let relayed = match (resolution.cache_hit, resolution.min_ttl) {
+                (true, Some(remaining)) => wire_response::relay_aged(
+                    wire_data,
+                    query.id,
+                    query.rd,
+                    qname,
+                    set_ad,
+                    reply.as_ref(),
+                    remaining,
+                ),
+                _ => wire_response::relay_with_edns(
+                    wire_data,
+                    query.id,
+                    query.rd,
+                    qname,
+                    set_ad,
+                    reply.as_ref(),
+                ),
+            };
+            // A message that does not re-section (two OPTs, one outside
+            // the additional section) or whose extended RCODE needs the
+            // OPT a client without one cannot get: relaying it as is
+            // would hand the client the upstream's OPT (RFC 6891 §7).
+            return Some(match relayed {
+                Some(bytes) => maybe_truncate(bytes),
+                None => query.respond(Rcode::ServFail, false, ResponseBody::Empty, None),
+            });
         }
 
         let body = if resolution.addresses.is_empty() {

@@ -3,7 +3,7 @@ use std::sync::Arc;
 use ferrous_dns_domain::{Config, DomainError, LocalDnsRecord};
 use tokio::sync::RwLock;
 
-use super::{record_not_found, save_failed, LiveRecordSinks};
+use super::{LiveRecordSinks, record_not_found, save_failed};
 use crate::ports::{ConfigRepository, DnsCachePort, PtrRecordRegistry, WildcardRecordRegistry};
 
 pub struct DeleteLocalRecordUseCase {

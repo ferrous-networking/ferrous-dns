@@ -1,9 +1,9 @@
 //! The writes of a Query Log retention run; the order and pacing are in
 //! `shared::query_log::retention`.
 
-use super::rollup;
 use super::SqliteQueryLogRepository;
-use crate::persistence::shared::query_log::retention::{RetentionStore, RETENTION_BATCH_ROWS};
+use super::rollup;
+use crate::persistence::shared::query_log::retention::{RETENTION_BATCH_ROWS, RetentionStore};
 use crate::persistence::shared::sql_ts;
 use jiff::Timestamp;
 

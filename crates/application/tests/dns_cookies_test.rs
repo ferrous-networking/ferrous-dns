@@ -1,16 +1,16 @@
 mod helpers;
 
 use ferrous_dns_application::ports::DnsResolution;
-use ferrous_dns_application::use_cases::dns::DnsCookieGuard;
 use ferrous_dns_application::use_cases::HandleDnsQueryUseCase;
+use ferrous_dns_application::use_cases::dns::DnsCookieGuard;
 use ferrous_dns_domain::{
     BlockSource, ClientProtocol, CookieStatus, DnsCookiesConfig, DnsRequest, DomainError,
     EdnsCookie, RecordType,
 };
 use helpers::{MockBlockFilterEngine, MockDnsResolver, MockQueryLogRepository};
 use std::net::IpAddr;
-use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
 
 const CLIENT_IP: IpAddr = IpAddr::V4(std::net::Ipv4Addr::new(10, 0, 0, 1));
 const SECRET: [u8; 32] = [0xDEu8; 32];

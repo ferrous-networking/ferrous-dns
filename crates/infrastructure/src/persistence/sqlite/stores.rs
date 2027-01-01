@@ -1,14 +1,14 @@
 use super::pools::SqlitePools;
 use super::{
-    block_filter_stores, SqliteApiTokenRepository, SqliteBlockedServiceRepository,
-    SqliteBlocklistSourceRepository, SqliteClientRepository, SqliteClientSubnetRepository,
-    SqliteCustomServiceRepository, SqliteDatabaseInfo, SqliteDohIdRepository,
-    SqliteGroupRepository, SqliteManagedDomainRepository, SqliteMfaRepository,
-    SqliteRegexFilterRepository, SqliteSafeSearchConfigRepository, SqliteScheduleProfileRepository,
-    SqliteSessionRepository, SqliteUserRepository, SqliteWhitelistSourceRepository,
+    SqliteApiTokenRepository, SqliteBlockedServiceRepository, SqliteBlocklistSourceRepository,
+    SqliteClientRepository, SqliteClientSubnetRepository, SqliteCustomServiceRepository,
+    SqliteDatabaseInfo, SqliteDohIdRepository, SqliteGroupRepository,
+    SqliteManagedDomainRepository, SqliteMfaRepository, SqliteRegexFilterRepository,
+    SqliteSafeSearchConfigRepository, SqliteScheduleProfileRepository, SqliteSessionRepository,
+    SqliteUserRepository, SqliteWhitelistSourceRepository, block_filter_stores,
 };
-use crate::persistence::sqlite::query_log_repository::SqliteQueryLogRepository;
 use crate::persistence::Stores;
+use crate::persistence::sqlite::query_log_repository::SqliteQueryLogRepository;
 use ferrous_dns_application::drop_counter::DropCounter;
 use ferrous_dns_domain::config::DatabaseConfig;
 use std::sync::Arc;

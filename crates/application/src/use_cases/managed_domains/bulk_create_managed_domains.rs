@@ -145,10 +145,10 @@ impl BulkCreateManagedDomainsUseCase {
             "Managed domains created in bulk"
         );
 
-        if added > 0 {
-            if let Err(e) = self.block_filter_engine.reload().await {
-                error!(error = %e, "Failed to reload block filter after bulk managed domain creation");
-            }
+        if added > 0
+            && let Err(e) = self.block_filter_engine.reload().await
+        {
+            error!(error = %e, "Failed to reload block filter after bulk managed domain creation");
         }
 
         Ok(results)

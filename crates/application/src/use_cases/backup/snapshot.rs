@@ -1,8 +1,8 @@
+use ferrous_dns_domain::UpstreamPool;
 use ferrous_dns_domain::config::{
     CacheEvictionStrategy, DgaDetectionConfig, NxdomainHijackConfig, RateLimitConfig,
     ResponseIpFilterConfig, TunnelingDetectionConfig,
 };
-use ferrous_dns_domain::UpstreamPool;
 use serde::{Deserialize, Deserializer, Serialize};
 
 /// Full configuration snapshot exported by the backup use case.

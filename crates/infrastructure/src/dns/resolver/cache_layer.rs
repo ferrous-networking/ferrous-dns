@@ -1,5 +1,5 @@
 use super::super::cache::key::{BorrowedKey, CacheKey};
-use super::super::cache::negative_cache::{negative_ttl, MIN_NEGATIVE_TTL};
+use super::super::cache::negative_cache::{MIN_NEGATIVE_TTL, negative_ttl};
 use super::super::cache::{CachedData, CachedDnssecStatus, DnsCacheAccess, LocalRecordStatus};
 use super::super::load_balancer::{Route, UpstreamRouter};
 use super::super::wire_response;
@@ -73,10 +73,10 @@ impl InflightLeaderGuard<'_> {
 
 impl Drop for InflightLeaderGuard<'_> {
     fn drop(&mut self) {
-        if !self.defused {
-            if let Some((_, tx)) = self.inflight.remove(&self.key) {
-                let _ = tx.send(None);
-            }
+        if !self.defused
+            && let Some((_, tx)) = self.inflight.remove(&self.key)
+        {
+            let _ = tx.send(None);
         }
     }
 }

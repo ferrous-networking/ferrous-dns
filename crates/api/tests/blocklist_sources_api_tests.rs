@@ -5,7 +5,7 @@ use axum::{
 use ferrous_dns_application::ports::{BlockFilterEnginePort, FilterDecision};
 use helpers::TestApp;
 use http_body_util::BodyExt;
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::sync::Arc;
 use tower::ServiceExt;
 

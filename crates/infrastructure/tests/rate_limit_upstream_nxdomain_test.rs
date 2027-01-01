@@ -13,14 +13,14 @@ mod refresh;
 mod upstream;
 
 use ferrous_dns_application::ports::{DnsResolution, QueryLogRepository};
-use ferrous_dns_application::use_cases::dns::DnsRateLimiter;
 use ferrous_dns_application::use_cases::HandleDnsQueryUseCase;
+use ferrous_dns_application::use_cases::dns::DnsRateLimiter;
 use ferrous_dns_domain::{
     ClientProtocol, DnsRequest, DomainError, RateLimitConfig, RecordType, UpstreamPool,
     UpstreamStrategy,
 };
-use ferrous_dns_infrastructure::dns::resolver::ResolverBuilder;
 use ferrous_dns_infrastructure::dns::PoolManager;
+use ferrous_dns_infrastructure::dns::resolver::ResolverBuilder;
 use ports::{AllowAllFilter, RecordingQueryLog};
 use std::net::{IpAddr, Ipv4Addr};
 use std::sync::Arc;

@@ -9,17 +9,17 @@ mod ports;
 use async_trait::async_trait;
 use bytes::Bytes;
 use ferrous_dns_application::ports::{DnsResolution, DnsResolver};
-use ferrous_dns_application::response_counter::{ResponseCounters, RCODE_LABELS};
-use ferrous_dns_application::use_cases::dns::DnsCookieGuard;
+use ferrous_dns_application::response_counter::{RCODE_LABELS, ResponseCounters};
 use ferrous_dns_application::use_cases::HandleDnsQueryUseCase;
+use ferrous_dns_application::use_cases::dns::DnsCookieGuard;
 use ferrous_dns_domain::{
     BlockResponseMode, BlockSource, ClientProtocol, DnsCookiesConfig, DnsQuery, DnssecStatus,
     DomainError,
 };
 use ferrous_dns_infrastructure::dns::server::{BlockPolicy, DnsServerHandler};
 use hickory_proto::op::{Edns, Message, MessageType, OpCode, Query, ResponseCode};
-use hickory_proto::rr::rdata::opt::EdnsOption;
 use hickory_proto::rr::rdata::TXT;
+use hickory_proto::rr::rdata::opt::EdnsOption;
 use hickory_proto::rr::{Name, RData, Record, RecordType};
 use hickory_proto::serialize::binary::BinEncodable;
 use ports::{AllowAllFilter, NoopQueryLog};
@@ -241,10 +241,12 @@ async fn a_shed_query_is_dropped_over_udp_and_answered_servfail_on_streams() {
     let q = query(RecordType::A, Some(false), false, false);
 
     // The UDP client retries; a stream client would wait out its timeout.
-    assert!(handler
-        .handle_raw_udp_fallback(&q, CLIENT, ClientProtocol::Udp)
-        .await
-        .is_none());
+    assert!(
+        handler
+            .handle_raw_udp_fallback(&q, CLIENT, ClientProtocol::Udp)
+            .await
+            .is_none()
+    );
     for protocol in [
         ClientProtocol::Tcp,
         ClientProtocol::Dot,

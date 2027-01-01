@@ -13,7 +13,7 @@ use ferrous_dns_infrastructure::schedule::ScheduleStateStore;
 use std::sync::Arc;
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 use tokio::net::TcpListener;
-use tokio::time::{timeout, Duration};
+use tokio::time::{Duration, timeout};
 
 /// The seeded `groups` row is `id = 1, is_default = 1`.
 const DEFAULT_GROUP_ID: i64 = 1;

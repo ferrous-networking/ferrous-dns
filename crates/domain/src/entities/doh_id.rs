@@ -1,4 +1,4 @@
-use crate::value_objects::validators::{exceeds_chars, MAX_LABEL_LEN};
+use crate::value_objects::validators::{MAX_LABEL_LEN, exceeds_chars};
 use std::sync::Arc;
 
 #[derive(Debug, Clone)]

@@ -11,14 +11,14 @@
 mod helpers;
 
 use axum::{
+    Router,
     body::Body,
     http::{Request, StatusCode},
-    Router,
 };
 use helpers::auth::APP_PASSWORD;
 use helpers::ftl::{self, assert_ftl_shape};
 use http_body_util::BodyExt;
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use tower::ServiceExt;
 
 /// What undici puts on a `fetch` whose body is a string.

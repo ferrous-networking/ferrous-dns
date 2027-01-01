@@ -9,7 +9,7 @@
 use ferrous_dns_infrastructure::dns::block_filter::ListDownloader;
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 use tokio::net::TcpListener;
-use tokio::time::{sleep, Duration, Instant};
+use tokio::time::{Duration, Instant, sleep};
 
 /// Keeps a timer due every 10 ms. A paused clock auto-advances straight to the
 /// next due timer whenever the runtime idles, so without this it would jump to

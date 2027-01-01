@@ -4,10 +4,10 @@ use ferrous_dns_domain::Client;
 use ferrous_dns_jobs::RetentionJob;
 use jiff::{SignedDuration, Timestamp};
 use std::sync::Arc;
-use tokio::time::{sleep, Duration};
+use tokio::time::{Duration, sleep};
 
 mod helpers;
-use helpers::{make_client, MockClientRepository};
+use helpers::{MockClientRepository, make_client};
 
 fn make_old_client(id: i64, ip: &str, days_old: i64) -> Client {
     let old = (Timestamp::now() - SignedDuration::from_secs(days_old * 86_400)).to_string();

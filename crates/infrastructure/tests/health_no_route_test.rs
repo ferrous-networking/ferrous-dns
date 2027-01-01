@@ -9,8 +9,8 @@ use ferrous_dns_domain::DnsProtocol;
 use ferrous_dns_infrastructure::dns::load_balancer::{HealthChecker, ServerHealth, ServerStatus};
 use ferrous_dns_infrastructure::dns::transport::route::has_route;
 use std::net::{Ipv4Addr, SocketAddr, UdpSocket};
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 use upstream::{Answer, Upstream};
 

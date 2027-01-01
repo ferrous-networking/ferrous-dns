@@ -5,12 +5,12 @@
 //! which signed the root until the 2026-10-11 rollover, and KSK-2024
 //! (38696), which has signed it since.
 
-use base64::{engine::general_purpose::STANDARD, Engine};
+use base64::{Engine, engine::general_purpose::STANDARD};
 use ferrous_dns_domain::{UpstreamPool, UpstreamStrategy};
+use ferrous_dns_infrastructure::dns::PoolManager;
 use ferrous_dns_infrastructure::dns::dnssec::{
     ChainTrust, ChainVerifier, DnskeyRecord, DnssecCache, TrustAnchorKey, TrustAnchorStore,
 };
-use ferrous_dns_infrastructure::dns::PoolManager;
 use std::str::FromStr;
 use std::sync::Arc;
 
@@ -69,9 +69,11 @@ fn embedded_set_carries_both_current_root_anchors() {
         store.iter().map(|a| a.key_tag()).collect::<Vec<_>>(),
         vec![20326, 38696]
     );
-    assert!(store
-        .iter()
-        .all(|anchor| matches!(anchor.key, TrustAnchorKey::Ds(_))));
+    assert!(
+        store
+            .iter()
+            .all(|anchor| matches!(anchor.key, TrustAnchorKey::Ds(_)))
+    );
     assert!(store.has_anchor_for("."));
     assert!(store.has_anchor_for(""));
 }
@@ -133,9 +135,11 @@ fn unanchored_ksks_flags_the_incoming_key_only() {
 fn unanchored_ksks_is_quiet_when_every_ksk_is_anchored() {
     let store = TrustAnchorStore::new();
 
-    assert!(store
-        .unanchored_ksks(".", &[ksk_2017(), root_zsk(), ksk_2024()])
-        .is_empty());
+    assert!(
+        store
+            .unanchored_ksks(".", &[ksk_2017(), root_zsk(), ksk_2024()])
+            .is_empty()
+    );
 }
 
 #[test]
@@ -143,9 +147,11 @@ fn a_revoked_key_is_not_reported_as_unanchored() {
     let store = ds_anchor_store(&[(38696, KSK_2024_DS)]);
     let revoked_ksk_2017 = dnskey(257 | 0x0080, KSK_2017_B64);
 
-    assert!(store
-        .unanchored_ksks(".", &[revoked_ksk_2017, ksk_2024()])
-        .is_empty());
+    assert!(
+        store
+            .unanchored_ksks(".", &[revoked_ksk_2017, ksk_2024()])
+            .is_empty()
+    );
 }
 
 #[test]
@@ -250,9 +256,10 @@ fn loads_anchors_from_a_file() {
 fn reports_a_missing_file_by_path() {
     let err = TrustAnchorStore::from_file("/nonexistent/ferrous-dns-root.key").unwrap_err();
 
-    assert!(err
-        .to_string()
-        .contains("/nonexistent/ferrous-dns-root.key"));
+    assert!(
+        err.to_string()
+            .contains("/nonexistent/ferrous-dns-root.key")
+    );
 }
 
 async fn live_root_chain_verifier() -> ChainVerifier {

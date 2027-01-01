@@ -134,16 +134,20 @@ fn test_validate_rule_fields_accepts_the_combinations_a_rule_may_carry() {
 
     assert!(ManagedDomain::validate_rule_fields(None, None).is_ok());
     assert!(ManagedDomain::validate_rule_fields(Some(RecordType::AAAA), None).is_ok());
-    assert!(ManagedDomain::validate_rule_fields(
-        Some(RecordType::AAAA),
-        Some(RecordTypeBlockMode::Nxdomain)
-    )
-    .is_ok());
-    assert!(ManagedDomain::validate_rule_fields(
-        Some(RecordType::AAAA),
-        Some(RecordTypeBlockMode::NoData)
-    )
-    .is_ok());
+    assert!(
+        ManagedDomain::validate_rule_fields(
+            Some(RecordType::AAAA),
+            Some(RecordTypeBlockMode::Nxdomain)
+        )
+        .is_ok()
+    );
+    assert!(
+        ManagedDomain::validate_rule_fields(
+            Some(RecordType::AAAA),
+            Some(RecordTypeBlockMode::NoData)
+        )
+        .is_ok()
+    );
 }
 
 #[test]

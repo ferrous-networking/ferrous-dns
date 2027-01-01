@@ -1,7 +1,7 @@
 //! The job that fills the hourly rollups, one closed hour at a time. Stores supply the
 //! reads and the compare-and-swap writes; the order and the coverage rules live here.
 
-use super::coverage::{first_open_hour, Coverage};
+use super::coverage::{Coverage, first_open_hour};
 use jiff::Timestamp;
 
 /// The reads and writes of the hour-rollup job, in a store's SQL. Each write stores the

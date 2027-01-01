@@ -1,6 +1,6 @@
 use ferrous_dns_domain::Config;
 use ferrous_dns_infrastructure::dns::forwarding::HardeningOpts;
-use ferrous_dns_infrastructure::dns::load_balancer::{run_hostname_refresh, HostnameRefreshTimes};
+use ferrous_dns_infrastructure::dns::load_balancer::{HostnameRefreshTimes, run_hostname_refresh};
 use ferrous_dns_infrastructure::dns::transport::resolver::UpstreamHostResolver;
 use ferrous_dns_infrastructure::dns::{HealthChecker, PoolManager};
 use std::net::SocketAddr;

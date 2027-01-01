@@ -4,7 +4,7 @@ use ferrous_dns_application::ports::{
 };
 use ferrous_dns_application::use_cases::{GetRecentQueriesUseCase, PagedQueryInput};
 use ferrous_dns_domain::{
-    entities::query_log::QueryLog, DnssecStats, DomainError, QueryLogFilter, QueryStats,
+    DnssecStats, DomainError, QueryLogFilter, QueryStats, entities::query_log::QueryLog,
 };
 use std::sync::{Arc, Mutex};
 

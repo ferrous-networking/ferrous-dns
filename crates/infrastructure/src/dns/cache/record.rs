@@ -2,7 +2,7 @@ use super::coarse_clock::coarse_now_secs;
 use super::data::{CachedData, CachedDnssecStatus};
 use super::schedule::refresh_due_at;
 use ferrous_dns_domain::RecordType;
-use std::sync::atomic::{AtomicU64, AtomicU8, Ordering as AtomicOrdering};
+use std::sync::atomic::{AtomicU8, AtomicU64, Ordering as AtomicOrdering};
 
 const FLAG_DELETED: u8 = 0b001;
 const FLAG_REFRESHING: u8 = 0b010;

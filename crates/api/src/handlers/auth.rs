@@ -1,8 +1,8 @@
 use axum::{
-    extract::{ConnectInfo, Path, Request, State},
-    http::{header, HeaderMap, StatusCode},
-    response::{IntoResponse, Response},
     Json,
+    extract::{ConnectInfo, Path, Request, State},
+    http::{HeaderMap, StatusCode, header},
+    response::{IntoResponse, Response},
 };
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 use std::sync::Arc;
@@ -10,7 +10,7 @@ use tracing::debug;
 use utoipa_axum::{router::OpenApiRouter, routes};
 
 use ferrous_dns_application::use_cases::{IssuedSession, LoginOutcome};
-use ferrous_dns_domain::{forwarded_client_ip, AuthSession, DomainError, MfaMethod};
+use ferrous_dns_domain::{AuthSession, DomainError, MfaMethod, forwarded_client_ip};
 
 use crate::dto::auth::{
     AuthStatusResponse, ChangePasswordRequest, ConfirmTotpRequest, DisableMfaRequest,
@@ -717,7 +717,7 @@ fn extract_user_agent(request: &Request) -> String {
 #[cfg(test)]
 mod tests {
     use super::{extract_session_cookie, session_cookie};
-    use axum::http::{header, HeaderMap, HeaderValue};
+    use axum::http::{HeaderMap, HeaderValue, header};
 
     #[test]
     fn session_cookie_is_found_in_any_cookie_header() {

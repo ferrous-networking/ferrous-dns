@@ -1,7 +1,7 @@
 use super::super::bind_all;
 use crate::persistence::shared::query_log::batch::{BatchTx, BatchWriter};
 use crate::persistence::shared::query_log::entry::QueryLogEntry;
-use crate::persistence::shared::{sql_ts, Bind};
+use crate::persistence::shared::{Bind, sql_ts};
 use jiff::Timestamp;
 use sqlx::{AssertSqlSafe, Sqlite, SqlitePool, Transaction};
 

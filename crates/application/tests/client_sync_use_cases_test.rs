@@ -4,8 +4,8 @@ use ferrous_dns_application::use_cases::{SyncArpCacheUseCase, SyncHostnamesUseCa
 use ferrous_dns_domain::{Client, DomainError};
 use std::collections::HashMap;
 use std::net::IpAddr;
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use tokio::sync::RwLock;
 
 mod helpers;

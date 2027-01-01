@@ -1,10 +1,10 @@
 use ferrous_dns_domain::{DnssecStatus, RecordType, UpstreamPool, UpstreamStrategy};
+use ferrous_dns_infrastructure::dns::PoolManager;
 use ferrous_dns_infrastructure::dns::dnssec::trust_anchor::TrustAnchorStore;
 use ferrous_dns_infrastructure::dns::dnssec::validation::authority::rrset_is_authentic;
 use ferrous_dns_infrastructure::dns::dnssec::{DnskeyRecord, DnssecCache, DnssecValidatorPool};
-use ferrous_dns_infrastructure::dns::PoolManager;
 use hickory_proto::dnssec::crypto::Ed25519SigningKey;
-use hickory_proto::dnssec::rdata::{DNSSECRData, DNSKEY as HickoryDNSKEY, RRSIG};
+use hickory_proto::dnssec::rdata::{DNSKEY as HickoryDNSKEY, DNSSECRData, RRSIG};
 use hickory_proto::dnssec::{Algorithm, DnssecSigner, PublicKey, PublicKeyBuf, SigningKey};
 use hickory_proto::op::{Message, MessageType, OpCode};
 use hickory_proto::rr::rdata::A;

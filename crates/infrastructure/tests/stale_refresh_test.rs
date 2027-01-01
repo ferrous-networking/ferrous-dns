@@ -3,8 +3,8 @@ use ferrous_dns_infrastructure::dns::cache::coarse_clock;
 use ferrous_dns_infrastructure::dns::{
     CachedData, DnsCache, DnsCacheConfig, EvictionStrategy, RefreshRequest,
 };
-use std::sync::atomic::Ordering;
 use std::sync::Arc;
+use std::sync::atomic::Ordering;
 use tokio::sync::mpsc;
 
 fn create_stale_cache() -> DnsCache {

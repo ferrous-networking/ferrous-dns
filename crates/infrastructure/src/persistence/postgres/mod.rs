@@ -39,7 +39,7 @@ pub(crate) use doh_id_repository::PostgresDohIdRepository;
 pub(crate) use group_repository::PostgresGroupRepository;
 pub(crate) use managed_domain_repository::PostgresManagedDomainRepository;
 pub(crate) use mfa_repository::PostgresMfaRepository;
-pub use pools::{connect_options, migrate, PostgresPools};
+pub use pools::{PostgresPools, connect_options, migrate};
 pub(crate) use query_log_repository::PostgresQueryLogRepository;
 pub(crate) use regex_filter_repository::PostgresRegexFilterRepository;
 pub(crate) use safe_search_config_repository::PostgresSafeSearchConfigRepository;
@@ -49,8 +49,8 @@ pub(crate) use user_repository::PostgresUserRepository;
 pub(crate) use whitelist_source_repository::PostgresWhitelistSourceRepository;
 
 use crate::dns::BlockFilterStores;
-use crate::persistence::shared::Bind;
 use crate::persistence::Stores;
+use crate::persistence::shared::Bind;
 use ferrous_dns_application::drop_counter::DropCounter;
 use ferrous_dns_domain::config::DatabaseConfig;
 use jiff::{SignedDuration, Timestamp};

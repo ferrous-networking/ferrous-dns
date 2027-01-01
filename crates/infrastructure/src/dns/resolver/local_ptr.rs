@@ -2,7 +2,7 @@ use async_trait::async_trait;
 use bytes::Bytes;
 use dashmap::DashMap;
 use ferrous_dns_application::ports::{
-    DnsResolution, DnsResolver, PtrRecordRegistry, EMPTY_CNAME_CHAIN,
+    DnsResolution, DnsResolver, EMPTY_CNAME_CHAIN, PtrRecordRegistry,
 };
 use ferrous_dns_domain::{DnsQuery, DomainError, LocalDnsRecord, PrivateIpFilter, RecordType};
 use hickory_proto::op::{Message, MessageType, OpCode, Query, ResponseCode};

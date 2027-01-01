@@ -1,5 +1,5 @@
 use crate::persistence::shared::db_err;
-use crate::persistence::shared::mappers::{self, row_to_regex_filter, REGEX_FILTER_COLUMNS};
+use crate::persistence::shared::mappers::{self, REGEX_FILTER_COLUMNS, row_to_regex_filter};
 use crate::persistence::shared::write_errors;
 use crate::persistence::sqlite::sql_now;
 use async_trait::async_trait;

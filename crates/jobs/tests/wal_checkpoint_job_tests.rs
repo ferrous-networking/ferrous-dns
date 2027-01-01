@@ -2,8 +2,8 @@ use async_trait::async_trait;
 use ferrous_dns_application::ports::{WalCheckpointOutcome, WalCheckpointer};
 use ferrous_dns_domain::DomainError;
 use ferrous_dns_jobs::WalCheckpointJob;
-use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
 
 struct CountingCheckpointer {
     calls: AtomicUsize,

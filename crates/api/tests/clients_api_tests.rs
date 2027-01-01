@@ -479,7 +479,9 @@ async fn test_delete_client_verifies_not_in_get_all() {
 
     assert_eq!(clients_after.len(), 2);
 
-    assert!(!clients_after
-        .iter()
-        .any(|c| c["ip_address"].as_str().unwrap() == delete_ip.to_string()));
+    assert!(
+        !clients_after
+            .iter()
+            .any(|c| c["ip_address"].as_str().unwrap() == delete_ip.to_string())
+    );
 }

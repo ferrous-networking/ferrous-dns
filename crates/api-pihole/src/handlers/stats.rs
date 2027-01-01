@@ -1,10 +1,10 @@
 use axum::extract::{Query, State};
 use axum::response::{IntoResponse, Response};
-use axum::{http::StatusCode, Json};
+use axum::{Json, http::StatusCode};
 use ferrous_dns_application::ports::TimeGranularity;
 use ferrous_dns_application::use_cases::{PagedQueryInput, RateUnit};
 use ferrous_dns_domain::{DnsProtocol, DomainError, QueryStats};
-use jiff::{civil, tz::TimeZone, Timestamp};
+use jiff::{Timestamp, civil, tz::TimeZone};
 use serde::Deserialize;
 use std::collections::HashMap;
 
@@ -18,7 +18,7 @@ use crate::{
         SummaryResponse, TopClientEntry, TopClientsResponse, TopDomainEntry, TopDomainsResponse,
     },
     dto::upstreams::{UpstreamEntry, UpstreamStatistics, UpstreamsResponse},
-    errors::{pihole_error_response, PiholeApiError},
+    errors::{PiholeApiError, pihole_error_response},
     state::PiholeAppState,
 };
 

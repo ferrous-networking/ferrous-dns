@@ -3,15 +3,15 @@ use crate::dns::tunneling::client_stats::subnet_key_from_ip;
 use crate::dns::tunneling::signal::SignalScore;
 use dashmap::DashMap;
 use ferrous_dns_application::ports::{DgaEvictionTarget, DgaFlagStore};
+use ferrous_dns_application::use_cases::dns::DgaAnalysisEvent;
 use ferrous_dns_application::use_cases::dns::coarse_timer::coarse_now_ns;
 use ferrous_dns_application::use_cases::dns::domain_heuristics::{
     char_ratios, extract_apex, shannon_entropy,
 };
-use ferrous_dns_application::use_cases::dns::DgaAnalysisEvent;
 use ferrous_dns_domain::DgaDetectionConfig;
 use rustc_hash::FxBuildHasher;
-use std::sync::atomic::{AtomicU32, AtomicU64, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicU32, AtomicU64, Ordering};
 use tokio::sync::mpsc;
 use tracing::{debug, info, warn};
 

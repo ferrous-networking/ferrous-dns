@@ -5,8 +5,8 @@
 
 use super::super::whole_second;
 use super::PostgresQueryLogRepository;
-use crate::persistence::shared::query_log::buckets::{bucket_time, HOUR_SECS};
-use crate::persistence::shared::query_log::coverage::{first_open_hour, Coverage};
+use crate::persistence::shared::query_log::buckets::{HOUR_SECS, bucket_time};
+use crate::persistence::shared::query_log::coverage::{Coverage, first_open_hour};
 use crate::persistence::shared::query_log::hour_rollup::HourRollupStore;
 use jiff::Timestamp;
 use jiff_sqlx::ToSqlx;

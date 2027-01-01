@@ -2,7 +2,7 @@ use crate::handlers;
 use crate::middleware::require_auth;
 use crate::openapi::ApiDoc;
 use crate::state::AppState;
-use axum::{middleware, Router};
+use axum::{Router, middleware};
 use utoipa::OpenApi;
 use utoipa_axum::router::OpenApiRouter;
 use utoipa_axum::routes;

@@ -1,5 +1,5 @@
 use super::{
-    doh_response_too_large, endpoint_for, quic_client_endpoint, resolver, MAX_DOH_MESSAGE_SIZE,
+    MAX_DOH_MESSAGE_SIZE, doh_response_too_large, endpoint_for, quic_client_endpoint, resolver,
 };
 use bytes::{Buf, BufMut, Bytes, BytesMut};
 use dashmap::DashMap;
@@ -268,10 +268,10 @@ impl H3Transport {
 
 #[cfg(test)]
 mod tests {
-    use super::{H3Transport, H3_POOL};
+    use super::{H3_POOL, H3Transport};
     use bytes::{Buf, Bytes};
     use ferrous_dns_domain::DomainError;
-    use http::{header::CONTENT_LENGTH, Method, StatusCode};
+    use http::{Method, StatusCode, header::CONTENT_LENGTH};
     use quinn::crypto::rustls::{QuicClientConfig, QuicServerConfig};
     use rustls::pki_types::PrivatePkcs8KeyDer;
     use std::future::Future;

@@ -10,7 +10,7 @@ mod refresh;
 use async_trait::async_trait;
 use ferrous_dns_application::ports::{DnsResolution, DnsResolver};
 use ferrous_dns_domain::{DnsQuery, DomainError, RecordType};
-use ferrous_dns_infrastructure::dns::cache::{coarse_clock, CacheKey};
+use ferrous_dns_infrastructure::dns::cache::{CacheKey, coarse_clock};
 use ferrous_dns_infrastructure::dns::{
     CachedData, ColdThresholds, DnsCache, DnsCacheConfig, ScheduledRefresh, TimerInbox, TimerKind,
 };
@@ -18,8 +18,8 @@ use refresh::{
     cname, drain, no_ranking, refresh_cache, refresh_cache_config, start_worker, wait_until,
     wire_timers,
 };
-use std::sync::atomic::Ordering;
 use std::sync::Arc;
+use std::sync::atomic::Ordering;
 use std::time::Duration;
 
 fn cache(access_window_secs: u64) -> Arc<DnsCache> {

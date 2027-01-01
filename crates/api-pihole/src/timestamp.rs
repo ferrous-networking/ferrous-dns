@@ -1,4 +1,4 @@
-use jiff::{civil, tz::TimeZone, Timestamp};
+use jiff::{Timestamp, civil, tz::TimeZone};
 use std::str::FromStr;
 
 /// Parses an RFC 3339 timestamp, or a SQLite `YYYY-MM-DD HH:MM:SS[.fff]` one

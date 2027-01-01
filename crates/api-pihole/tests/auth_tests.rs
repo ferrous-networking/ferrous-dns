@@ -1,9 +1,9 @@
 mod helpers;
 
 use axum::{
+    Router,
     body::Body,
     http::{Request, StatusCode},
-    Router,
 };
 use helpers::auth::{ADMIN_PASSWORD, APP_PASSWORD, TOTP_CODE};
 use helpers::ftl::{self, assert_ftl_shape};

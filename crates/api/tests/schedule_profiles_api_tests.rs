@@ -1,7 +1,7 @@
 use axum::{
+    Router,
     body::Body,
     http::{Request, StatusCode},
-    Router,
 };
 use ferrous_dns_api::create_api_router_with_openapi;
 use ferrous_dns_application::ports::ScheduleProfileRepository;

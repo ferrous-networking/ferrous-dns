@@ -4,7 +4,7 @@ use std::sync::Arc;
 use tracing::{info, instrument};
 
 use super::login_rate_limiter::LoginRateLimiter;
-use super::session_factory::{build_session, IssuedSession};
+use super::session_factory::{IssuedSession, build_session};
 use crate::ports::{SessionRepository, UserProvider};
 use crate::use_cases::api_tokens::ValidateApiTokenUseCase;
 use ferrous_dns_domain::{AuthConfig, DomainError};

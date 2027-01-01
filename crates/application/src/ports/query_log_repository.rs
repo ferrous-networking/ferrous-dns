@@ -1,7 +1,7 @@
 use async_trait::async_trait;
 use ferrous_dns_domain::{
-    entities::query_log::{DnssecStats, QueryLog, QueryLogFilter, QueryStats},
     DomainError,
+    entities::query_log::{DnssecStats, QueryLog, QueryLogFilter, QueryStats},
 };
 
 /// Result of a paginated query log fetch.
@@ -82,7 +82,7 @@ pub trait QueryLogRepository: Send + Sync {
     fn log_query_sync(&self, query: &QueryLog) -> Result<(), DomainError>;
 
     async fn get_recent(&self, limit: u32, period_hours: f32)
-        -> Result<Vec<QueryLog>, DomainError>;
+    -> Result<Vec<QueryLog>, DomainError>;
 
     /// Fetches one page of query logs matching `filter`, starting at `page`.
     async fn get_recent_paged(

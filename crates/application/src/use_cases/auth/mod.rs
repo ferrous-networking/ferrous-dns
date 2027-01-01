@@ -36,7 +36,7 @@ pub use login_rate_limiter::LoginRateLimiter;
 pub use logout::LogoutUseCase;
 pub use register_passkey::{RegisterPasskeyUseCase, RegistrationStart};
 pub use revoke_session::RevokeSessionUseCase;
-pub use session_factory::{session_handle, IssuedSession};
+pub use session_factory::{IssuedSession, session_handle};
 pub use setup_password::SetupPasswordUseCase;
 pub use setup_totp::{SetupTotpUseCase, TotpSetup};
 pub use validate_session::ValidateSessionUseCase;

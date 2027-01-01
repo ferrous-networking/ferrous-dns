@@ -7,8 +7,8 @@ mod helpers;
 use async_trait::async_trait;
 use ferrous_dns_application::drop_counter::DropCounter;
 use ferrous_dns_application::ports::{DnsResolution, DnsResolver, SafeSearchEnginePort};
-use ferrous_dns_application::use_cases::dns::DnsRateLimiter;
 use ferrous_dns_application::use_cases::HandleDnsQueryUseCase;
+use ferrous_dns_application::use_cases::dns::DnsRateLimiter;
 use ferrous_dns_domain::{
     ClientProtocol, DnsQuery, DnsRequest, DomainError, RateLimitConfig, RecordType,
 };
@@ -180,11 +180,13 @@ async fn test_a_miss_over_the_budget_is_shed_on_every_transport_without_a_log_en
 
     fixture.resolver.release.add_permits(1);
     assert!(held.await.unwrap().is_ok());
-    assert!(fixture
-        .use_case
-        .execute(&request("miss.example.com"))
-        .await
-        .is_ok());
+    assert!(
+        fixture
+            .use_case
+            .execute(&request("miss.example.com"))
+            .await
+            .is_ok()
+    );
 }
 
 #[tokio::test]
@@ -195,11 +197,13 @@ async fn test_a_failed_resolve_frees_its_slot() {
         fixture.use_case.execute(&request("fail.example.com")).await,
         Err(DomainError::QueryTimeout)
     ));
-    assert!(fixture
-        .use_case
-        .execute(&request("miss.example.com"))
-        .await
-        .is_ok());
+    assert!(
+        fixture
+            .use_case
+            .execute(&request("miss.example.com"))
+            .await
+            .is_ok()
+    );
 }
 
 #[tokio::test]
@@ -214,9 +218,11 @@ async fn test_a_safe_search_rewrite_that_misses_needs_a_slot() {
 
     fixture.resolver.release.add_permits(1);
     assert!(held.await.unwrap().is_ok());
-    assert!(fixture
-        .use_case
-        .execute(&request("www.google.com"))
-        .await
-        .is_ok());
+    assert!(
+        fixture
+            .use_case
+            .execute(&request("www.google.com"))
+            .await
+            .is_ok()
+    );
 }

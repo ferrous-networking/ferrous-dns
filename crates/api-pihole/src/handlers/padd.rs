@@ -1,5 +1,5 @@
-use axum::extract::{Query, State};
 use axum::Json;
+use axum::extract::{Query, State};
 use ferrous_dns_domain::{Config, DnssecMode, DomainError};
 use serde::Deserialize;
 

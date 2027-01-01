@@ -1,15 +1,15 @@
 use super::bloom::AtomicBloom;
 use super::coarse_clock::coarse_now_secs;
 use super::eviction::{ActiveEvictionPolicy, EvictionStrategy};
-use super::key::{normalize_domain, BorrowedKey, CacheKey};
+use super::key::{BorrowedKey, CacheKey, normalize_domain};
 use super::l1::{l1_clear, l1_get, l1_insert};
 use super::negative_cache::NegativeDnsCache;
 use super::port::{DnsCacheAccess, LocalRecordStatus};
 use super::schedule::{ScheduledRefresh, TimerInbox, TimerKind};
 use super::{CacheMetrics, CachedData, CachedDnssecStatus, CachedRecord};
 use compact_str::CompactString;
-use dashmap::mapref::one::RefMut;
 use dashmap::DashMap;
+use dashmap::mapref::one::RefMut;
 use ferrous_dns_application::ports::CacheFlushSummary;
 use ferrous_dns_domain::RecordType;
 use rustc_hash::FxBuildHasher;
@@ -194,21 +194,21 @@ impl DnsCache {
         // so reads never decide membership. L1 mirrors L2's address answers,
         // so only an A or AAAA probe is worth its lookup. L1 is keyed by name
         // alone, so it only ever holds the shared view.
-        if view == 0 && matches!(record_type, RecordType::A | RecordType::AAAA) {
-            if let Some((answer, dnssec_status, local_dns, remaining_ttl, l1_hits)) =
+        if view == 0
+            && matches!(record_type, RecordType::A | RecordType::AAAA)
+            && let Some((answer, dnssec_status, local_dns, remaining_ttl, l1_hits)) =
                 l1_get(domain, record_type)
-            {
-                self.metrics.hits.fetch_add(1, AtomicOrdering::Relaxed);
-                if l1_hits > 0 {
-                    self.record_l1_hits(domain, *record_type, l1_hits);
-                }
-                return Some((
-                    CachedData::IpAddresses(answer),
-                    Some(dnssec_status),
-                    Some(remaining_ttl),
-                    local_dns,
-                ));
+        {
+            self.metrics.hits.fetch_add(1, AtomicOrdering::Relaxed);
+            if l1_hits > 0 {
+                self.record_l1_hits(domain, *record_type, l1_hits);
             }
+            return Some((
+                CachedData::IpAddresses(answer),
+                Some(dnssec_status),
+                Some(remaining_ttl),
+                local_dns,
+            ));
         }
 
         let borrowed = BorrowedKey::new(domain, *record_type).in_view(view);
@@ -241,17 +241,16 @@ impl DnsCache {
                     .stale_hits
                     .fetch_add(1, AtomicOrdering::Relaxed);
                 record.record_hit();
-                if let Some(stale_repairs) = self.stale_repairs.get() {
-                    if record.try_set_refreshing()
-                        && stale_repairs
-                            .try_send((Arc::from(domain), key.record_type, view))
-                            .is_err()
-                    {
-                        record.clear_refreshing();
-                        self.metrics
-                            .stale_refresh_drops
-                            .fetch_add(1, AtomicOrdering::Relaxed);
-                    }
+                if let Some(stale_repairs) = self.stale_repairs.get()
+                    && record.try_set_refreshing()
+                    && stale_repairs
+                        .try_send((Arc::from(domain), key.record_type, view))
+                        .is_err()
+                {
+                    record.clear_refreshing();
+                    self.metrics
+                        .stale_refresh_drops
+                        .fetch_add(1, AtomicOrdering::Relaxed);
                 }
                 return Some((
                     record.data.clone(),
@@ -920,11 +919,11 @@ impl DnsCache {
             };
             if heap.len() < count {
                 heap.push(candidate);
-            } else if let Some(top) = heap.peek() {
-                if score < top.score {
-                    heap.pop();
-                    heap.push(candidate);
-                }
+            } else if let Some(top) = heap.peek()
+                && score < top.score
+            {
+                heap.pop();
+                heap.push(candidate);
             }
         }
 

@@ -1,4 +1,4 @@
-use ferrous_dns_domain::config::{url_without_password, DatabaseBackend};
+use ferrous_dns_domain::config::{DatabaseBackend, url_without_password};
 use ferrous_dns_domain::{Config, DomainError};
 
 fn valid_config() -> Config {
@@ -75,11 +75,13 @@ fn test_postgres_url_scheme_validated() {
     assert!(
         validation_message(&postgres(Some("mysql://db/ferrous"), None)).contains("database.url")
     );
-    assert!(validation_message(&postgres(
-        Some("postgres://db/ferrous"),
-        Some("sqlite:/data/ferrous.db")
-    ))
-    .contains("database.migrations_url"));
+    assert!(
+        validation_message(&postgres(
+            Some("postgres://db/ferrous"),
+            Some("sqlite:/data/ferrous.db")
+        ))
+        .contains("database.migrations_url")
+    );
     postgres(Some("postgresql://db/ferrous"), None)
         .validate()
         .unwrap();

@@ -1,7 +1,7 @@
-use ferrous_dns_domain::{evaluate_slots, ScheduleAction, TimeSlot};
+use ferrous_dns_domain::{ScheduleAction, TimeSlot, evaluate_slots};
 use jiff::{
-    civil::{date, DateTime, Time},
     Span,
+    civil::{DateTime, Time, date},
 };
 
 fn make_slot(days: u8, start: &str, end: &str, action: ScheduleAction) -> TimeSlot {

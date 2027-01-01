@@ -15,11 +15,11 @@ use crate::ports::{
     ResponseIpFilterStore, SafeSearchEnginePort, TunnelingFlagStore,
 };
 use ferrous_dns_domain::{
-    is_mozilla_canary, BlockSource, ClientProtocol, CookieStatus, DgaDetectionAction,
-    DgaDetectionConfig, DnsQuery, DnsRequest, DnssecStatus, DomainError, EdnsCookie, Nat64Prefix,
-    NxdomainHijackAction, NxdomainHijackConfig, QueryLog, QuerySource, RecordType,
-    RecordTypeBlockMode, ResponseIpFilterAction, ResponseIpFilterConfig, TunnelingAction,
-    TunnelingDetectionConfig,
+    BlockSource, ClientProtocol, CookieStatus, DgaDetectionAction, DgaDetectionConfig, DnsQuery,
+    DnsRequest, DnssecStatus, DomainError, EdnsCookie, Nat64Prefix, NxdomainHijackAction,
+    NxdomainHijackConfig, QueryLog, QuerySource, RecordType, RecordTypeBlockMode,
+    ResponseIpFilterAction, ResponseIpFilterConfig, TunnelingAction, TunnelingDetectionConfig,
+    is_mozilla_canary,
 };
 use lru::LruCache;
 use std::cell::RefCell;

@@ -121,10 +121,9 @@ async fn handle_tcp_connection(
         if let Some(resp) = handler
             .handle_raw_udp_fallback(&dns_buf, client_ip, ClientProtocol::Tcp)
             .await
+            && write_framed(&mut stream, &resp).await.is_err()
         {
-            if write_framed(&mut stream, &resp).await.is_err() {
-                break;
-            }
+            break;
         }
     }
 

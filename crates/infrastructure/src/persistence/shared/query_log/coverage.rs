@@ -3,7 +3,7 @@
 //! one with a compare-and-swap on all three bounds, in the same transaction as the
 //! hour rows it adds or removes.
 
-use super::buckets::{ceil_bucket, hour_bucket, HOUR_SECS};
+use super::buckets::{HOUR_SECS, ceil_bucket, hour_bucket};
 
 /// How long after an hour ends before the job aggregates it. A flush stamps its rows
 /// when it runs, so the last rows of an hour land just after the hour has closed.

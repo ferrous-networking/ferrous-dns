@@ -2,7 +2,7 @@
 //! `records_total` and `next_cursor` where the endpoint has them, and echoes
 //! the `limit` it applied.
 use ferrous_dns_application::ports::ClientRepository;
-use helpers::{get_json, TestApp};
+use helpers::{TestApp, get_json};
 use serde_json::Value;
 use std::net::IpAddr;
 

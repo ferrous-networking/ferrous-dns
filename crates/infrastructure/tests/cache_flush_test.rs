@@ -15,7 +15,7 @@ use ferrous_dns_infrastructure::dns::{
 };
 use std::net::IpAddr;
 use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
-use std::sync::{mpsc, Arc, Barrier};
+use std::sync::{Arc, Barrier, mpsc};
 use std::thread;
 
 /// Local records the race tests keep, enough that restoring them one by one

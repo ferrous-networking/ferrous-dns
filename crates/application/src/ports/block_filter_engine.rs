@@ -42,7 +42,7 @@ pub trait BlockFilterEnginePort: Send + Sync {
     /// scoped to that record type outranks every type-agnostic rule; `None`
     /// considers only the type-agnostic ones.
     fn check(&self, domain: &str, record_type: Option<RecordType>, group_id: i64)
-        -> FilterDecision;
+    -> FilterDecision;
     /// Read-only, exhaustive attribution of how the static filter index evaluates
     /// `domain` for `group_id` (all matching allow/block rules, named). Does not
     /// touch any decision cache.

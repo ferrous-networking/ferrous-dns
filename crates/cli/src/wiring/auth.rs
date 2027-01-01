@@ -18,8 +18,8 @@ use ferrous_dns_infrastructure::repositories::TomlConfigFilePersistence;
 use std::sync::Arc;
 use tokio::sync::RwLock;
 
-use super::app_state::resolve_config_file;
 use super::Repositories;
+use super::app_state::resolve_config_file;
 
 /// Auth use cases built once and shared by the native API and the Pi-hole
 /// compatible API, so every credential check — on either API — counts toward

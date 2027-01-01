@@ -1,6 +1,6 @@
 mod common;
 
-use axum::body::{to_bytes, Body};
+use axum::body::{Body, to_bytes};
 use ferrous_dns_domain::DnsProtocol;
 use ferrous_dns_infrastructure::dns::transport::get_or_create_transport;
 use hyper::{Request, Response};

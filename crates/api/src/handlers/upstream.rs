@@ -1,4 +1,4 @@
-use axum::{extract::State, Json};
+use axum::{Json, extract::State};
 use std::collections::HashMap;
 
 use crate::dto::upstream::UpstreamGroupResponse;

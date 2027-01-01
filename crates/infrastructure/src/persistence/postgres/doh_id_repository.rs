@@ -1,5 +1,5 @@
 use crate::persistence::shared::db_err;
-use crate::persistence::shared::mappers::{self, row_to_doh_id, DOH_ID_COLUMNS};
+use crate::persistence::shared::mappers::{self, DOH_ID_COLUMNS, row_to_doh_id};
 use crate::persistence::shared::write_errors;
 use async_trait::async_trait;
 use ferrous_dns_application::ports::DohIdRepository;

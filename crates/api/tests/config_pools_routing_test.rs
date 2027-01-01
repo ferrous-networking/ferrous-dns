@@ -3,14 +3,14 @@
 //! anything is applied.
 
 use axum::{
+    Router,
     body::Body,
     http::{Request, StatusCode},
-    Router,
 };
 use ferrous_dns_infrastructure::dns::load_balancer::{Route, UpstreamRouter};
-use helpers::{empty_config_file, TestApp};
+use helpers::{TestApp, empty_config_file};
 use http_body_util::BodyExt;
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use tower::ServiceExt;
 
 mod helpers;
@@ -110,14 +110,16 @@ async fn test_conditional_pool_round_trips_and_applies_live() {
             internal: true
         })
     );
-    assert!(app
-        .pool_manager
-        .route("пример.рф", Some(OFFICE_A))
-        .is_none());
-    assert!(app
-        .pool_manager
-        .route("xn--e1afmkfd.xn--p1ai", Some(OFFICE_A))
-        .is_some());
+    assert!(
+        app.pool_manager
+            .route("пример.рф", Some(OFFICE_A))
+            .is_none()
+    );
+    assert!(
+        app.pool_manager
+            .route("xn--e1afmkfd.xn--p1ai", Some(OFFICE_A))
+            .is_some()
+    );
 }
 
 #[tokio::test]

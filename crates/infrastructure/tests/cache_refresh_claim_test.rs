@@ -11,7 +11,7 @@
 mod refresh;
 
 use ferrous_dns_domain::RecordType;
-use ferrous_dns_infrastructure::dns::cache::{coarse_clock, CacheKey};
+use ferrous_dns_infrastructure::dns::cache::{CacheKey, coarse_clock};
 use ferrous_dns_infrastructure::dns::{
     CachedData, ColdThresholds, DnsCache, DnsCacheConfig, ScheduledRefresh, TimerInbox, TimerKind,
 };
@@ -19,8 +19,8 @@ use refresh::{
     address, cname, drain, no_ranking, refresh_cache, refresh_cache_config, wire_timers,
 };
 use std::collections::BinaryHeap;
-use std::sync::atomic::Ordering;
 use std::sync::Arc;
+use std::sync::atomic::Ordering;
 use std::time::Duration;
 
 const IP: &str = "192.0.2.9";
@@ -193,17 +193,21 @@ fn test_timer_that_is_not_the_entrys_pending_one_claims_nothing() {
             due_at_secs,
             ..pending.clone()
         };
-        assert!(cache
-            .claim_due_refresh(&other, pending.due_at_secs, &no_ranking())
-            .is_none());
+        assert!(
+            cache
+                .claim_due_refresh(&other, pending.due_at_secs, &no_ranking())
+                .is_none()
+        );
     }
     let gone = ScheduledRefresh {
         key: CacheKey::new("gone.example", RecordType::A),
         ..pending.clone()
     };
-    assert!(cache
-        .claim_due_refresh(&gone, pending.due_at_secs, &no_ranking())
-        .is_none());
+    assert!(
+        cache
+            .claim_due_refresh(&gone, pending.due_at_secs, &no_ranking())
+            .is_none()
+    );
     assert!(
         cache
             .claim_due_refresh(&pending, pending.due_at_secs, &no_ranking())
@@ -239,9 +243,11 @@ fn test_timer_of_an_entry_renewed_since_claims_nothing() {
             .is_none(),
         "the old timer must not renew the entry a second time"
     );
-    assert!(cache
-        .claim_due_refresh(&renewed, renewed.due_at_secs, &no_ranking())
-        .is_some());
+    assert!(
+        cache
+            .claim_due_refresh(&renewed, renewed.due_at_secs, &no_ranking())
+            .is_some()
+    );
 }
 
 /// Storing over an entry whose renewal is in flight replaces the record and
@@ -253,9 +259,11 @@ fn test_insert_over_an_entry_being_renewed_arms_the_new_one() {
     let (timers, _stale) = wire_timers(&cache);
     cache.insert("raced.example", RecordType::A, cname(), 300, None);
     let first = armed(&timers, "raced.example");
-    assert!(cache
-        .claim_due_refresh(&first, first.due_at_secs, &no_ranking())
-        .is_some());
+    assert!(
+        cache
+            .claim_due_refresh(&first, first.due_at_secs, &no_ranking())
+            .is_some()
+    );
     assert!(cache.start_claimed_refresh(&first.key, first.due_at_secs));
 
     wait_secs(1);
@@ -405,9 +413,11 @@ fn test_stale_entry_still_in_grace_is_claimed() {
     wait_secs(3);
     let now = coarse_clock::coarse_now_secs();
 
-    assert!(cache
-        .claim_due_refresh(&timer, now, &no_ranking())
-        .is_some());
+    assert!(
+        cache
+            .claim_due_refresh(&timer, now, &no_ranking())
+            .is_some()
+    );
 }
 
 /// A claimed renewal whose entry died waiting for a permit is given up,
@@ -419,9 +429,11 @@ fn test_claim_whose_entry_died_waiting_is_counted_as_shed() {
     let (timers, _stale) = wire_timers(&cache);
     cache.insert("late.example", RecordType::A, cname(), 300, None);
     let timer = armed(&timers, "late.example");
-    assert!(cache
-        .claim_due_refresh(&timer, timer.due_at_secs, &no_ranking())
-        .is_some());
+    assert!(
+        cache
+            .claim_due_refresh(&timer, timer.due_at_secs, &no_ranking())
+            .is_some()
+    );
 
     // Past the end of its stale grace (inserted + 2 × TTL).
     assert!(!cache.start_claimed_refresh(&timer.key, timer.due_at_secs + 600));
@@ -450,9 +462,11 @@ fn test_claim_waiting_for_a_permit_does_not_block_a_stale_repair() {
     let (timers, mut stale) = wire_timers(&cache);
     cache.insert("waiting.example", RecordType::A, cname(), 3, None);
     let timer = armed(&timers, "waiting.example");
-    assert!(cache
-        .claim_due_refresh(&timer, timer.due_at_secs, &no_ranking())
-        .is_some());
+    assert!(
+        cache
+            .claim_due_refresh(&timer, timer.due_at_secs, &no_ranking())
+            .is_some()
+    );
 
     wait_secs(3);
     assert!(cache.get("waiting.example", &RecordType::A).is_some());

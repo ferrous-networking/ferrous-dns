@@ -1,11 +1,11 @@
 use std::convert::Infallible;
 use std::future::ready;
 
+use axum::Json;
 use axum::body::Body;
 use axum::extract::{Query, State};
 use axum::http::header;
 use axum::response::{IntoResponse, Response};
-use axum::Json;
 use ferrous_dns_domain::DomainError;
 use futures::stream::{self, StreamExt};
 use serde::Deserialize;
@@ -179,7 +179,7 @@ pub async fn flush_logs(
 
 #[cfg(test)]
 mod tests {
-    use super::{gravity_finished, gravity_started, Markers};
+    use super::{Markers, gravity_finished, gravity_started};
 
     #[test]
     fn gravity_reports_the_domain_count_after_a_reload() {

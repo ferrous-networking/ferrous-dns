@@ -62,10 +62,8 @@ impl CreateManualClientUseCase {
             "Manual client created successfully"
         );
 
-        if group_assigned {
-            if let Err(e) = self.block_filter_engine.load_client_groups().await {
-                error!(error = %e, "Failed to reload client groups after manual client creation");
-            }
+        if group_assigned && let Err(e) = self.block_filter_engine.load_client_groups().await {
+            error!(error = %e, "Failed to reload client groups after manual client creation");
         }
 
         Ok(client)

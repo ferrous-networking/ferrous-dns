@@ -38,10 +38,8 @@ impl DeleteClientUseCase {
             "Client deleted successfully"
         );
 
-        if had_group {
-            if let Err(e) = self.block_filter_engine.load_client_groups().await {
-                error!(error = %e, "Failed to reload client groups after client deletion");
-            }
+        if had_group && let Err(e) = self.block_filter_engine.load_client_groups().await {
+            error!(error = %e, "Failed to reload client groups after client deletion");
         }
 
         Ok(())

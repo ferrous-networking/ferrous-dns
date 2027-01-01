@@ -1,9 +1,9 @@
 use std::sync::Arc;
 
 use axum::{
+    Json,
     extract::{Path, State},
     http::StatusCode,
-    Json,
 };
 use tracing::debug;
 use utoipa_axum::{router::OpenApiRouter, routes};

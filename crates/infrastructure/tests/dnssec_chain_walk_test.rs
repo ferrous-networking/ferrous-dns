@@ -9,11 +9,11 @@
 
 use data_encoding::BASE64;
 use ferrous_dns_domain::{DnssecStatus, RecordType as FRecordType, UpstreamPool, UpstreamStrategy};
+use ferrous_dns_infrastructure::dns::PoolManager;
 use ferrous_dns_infrastructure::dns::dnssec::trust_anchor::TrustAnchorStore;
 use ferrous_dns_infrastructure::dns::dnssec::{DnssecCache, DnssecValidator};
-use ferrous_dns_infrastructure::dns::PoolManager;
 use hickory_proto::dnssec::crypto::Ed25519SigningKey;
-use hickory_proto::dnssec::rdata::{DNSSECRData, DNSKEY, DS, NSEC, RRSIG};
+use hickory_proto::dnssec::rdata::{DNSKEY, DNSSECRData, DS, NSEC, RRSIG};
 use hickory_proto::dnssec::{
     Algorithm, DigestType, DnssecSigner, PublicKey, PublicKeyBuf, SigningKey,
 };
@@ -23,8 +23,8 @@ use hickory_proto::rr::{DNSClass, Name, RData, Record, RecordSet, RecordType};
 use std::collections::HashMap;
 use std::net::Ipv4Addr;
 use std::str::FromStr;
-use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Duration;
 use time::OffsetDateTime;
 use tokio::net::UdpSocket;

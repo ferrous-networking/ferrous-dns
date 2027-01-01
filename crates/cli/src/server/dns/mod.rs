@@ -14,8 +14,8 @@ use connection_limiter::ConnectionLimiter;
 use ferrous_dns_application::drop_counter::DropCounter;
 use ferrous_dns_infrastructure::dns::server::DnsServerHandler;
 use std::net::SocketAddr;
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use tokio::task::JoinSet;
 use tracing::info;
 

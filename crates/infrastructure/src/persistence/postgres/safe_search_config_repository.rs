@@ -1,6 +1,6 @@
 use crate::persistence::shared::db_err;
 use crate::persistence::shared::mappers::{
-    self, row_to_safe_search_config, SAFE_SEARCH_CONFIG_COLUMNS,
+    self, SAFE_SEARCH_CONFIG_COLUMNS, row_to_safe_search_config,
 };
 use crate::persistence::shared::write_errors;
 use async_trait::async_trait;

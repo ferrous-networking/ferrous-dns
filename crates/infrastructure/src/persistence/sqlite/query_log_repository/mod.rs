@@ -17,7 +17,7 @@ use ferrous_dns_application::ports::{
     QueryLogStorageRepository, TimeGranularity, TimelineBucket,
 };
 use ferrous_dns_domain::entities::query_log::{DnssecStats, QueryLogFilter};
-use ferrous_dns_domain::{config::DatabaseConfig, DomainError, QueryLog, QueryStats};
+use ferrous_dns_domain::{DomainError, QueryLog, QueryStats, config::DatabaseConfig};
 use sqlx::SqlitePool;
 use std::sync::Arc;
 use std::time::Instant;

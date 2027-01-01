@@ -1984,10 +1984,10 @@ impl BlockFilterEnginePort for MockBlockFilterEngine {
     }
 
     fn resolve_group_for_request(&self, ip: IpAddr, doh_client_id: Option<&str>) -> i64 {
-        if let Some(cid) = doh_client_id {
-            if let Some(gid) = self.doh_id_groups.read().unwrap().get(cid).copied() {
-                return gid;
-            }
+        if let Some(cid) = doh_client_id
+            && let Some(gid) = self.doh_id_groups.read().unwrap().get(cid).copied()
+        {
+            return gid;
         }
         self.resolve_group(ip)
     }
@@ -2003,16 +2003,15 @@ impl BlockFilterEnginePort for MockBlockFilterEngine {
         group_id: i64,
     ) -> FilterDecision {
         // A typed rule outranks every type-agnostic one, as in the engine.
-        if let Some(record_type) = record_type {
-            if let Some(mode) = self
+        if let Some(record_type) = record_type
+            && let Some(mode) = self
                 .typed_blocked
                 .read()
                 .unwrap()
                 .get(&(domain.to_string(), record_type.to_u16()))
                 .copied()
-            {
-                return FilterDecision::BlockRecordType(mode);
-            }
+        {
+            return FilterDecision::BlockRecordType(mode);
         }
         if self
             .explicitly_allowed_domains
@@ -2349,15 +2348,14 @@ impl DohIdRepository for MockDohIdRepository {
                 "DoH ID name '{name}' already exists"
             )));
         }
-        if let Some(ref cid) = client_id {
-            if entries
+        if let Some(ref cid) = client_id
+            && entries
                 .iter()
                 .any(|e| e.id != Some(id) && e.client_id.as_ref() == cid.as_str())
-            {
-                return Err(DomainError::DohIdConflict(format!(
-                    "DoH client ID '{cid}' already exists"
-                )));
-            }
+        {
+            return Err(DomainError::DohIdConflict(format!(
+                "DoH client ID '{cid}' already exists"
+            )));
         }
 
         let entry = entries

@@ -18,5 +18,5 @@ pub trait UserProvider: Send + Sync {
     /// For TOML admin: persists hash to config file.
     /// For DB users: updates the `users` table.
     async fn update_password(&self, username: &str, password_hash: &str)
-        -> Result<(), DomainError>;
+    -> Result<(), DomainError>;
 }

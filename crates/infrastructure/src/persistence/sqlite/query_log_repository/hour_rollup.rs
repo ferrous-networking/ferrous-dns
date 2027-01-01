@@ -4,10 +4,10 @@
 //! rules are in `shared::query_log::coverage`. Schema in the `*_query_log_hour_rollups` migration,
 //! SQL reference in `tests/support/hour_rollups.sql`.
 
-use super::rollup::bucket_ts;
 use super::SqliteQueryLogRepository;
+use super::rollup::bucket_ts;
 use crate::persistence::shared::query_log::buckets::HOUR_SECS;
-use crate::persistence::shared::query_log::coverage::{first_open_hour, Coverage};
+use crate::persistence::shared::query_log::coverage::{Coverage, first_open_hour};
 use crate::persistence::shared::query_log::hour_rollup::HourRollupStore;
 use crate::persistence::shared::sql_ts;
 use jiff::Timestamp;

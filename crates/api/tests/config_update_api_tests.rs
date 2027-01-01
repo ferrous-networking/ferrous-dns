@@ -1,7 +1,7 @@
 use axum::{
+    Router,
     body::Body,
     http::{Request, StatusCode},
-    Router,
 };
 use ferrous_dns_api::create_api_router_with_openapi;
 use ferrous_dns_application::ports::{ConfigFilePersistence, UpstreamReloadPort};
@@ -9,7 +9,7 @@ use ferrous_dns_application::tls_certificates::TlsListener;
 use ferrous_dns_application::use_cases::{ConfigOverrides, ReloadConfigUseCase};
 use ferrous_dns_domain::{BindAddress, Config, DomainError, UpstreamPool};
 use ferrous_dns_infrastructure::repositories::TomlConfigFilePersistence;
-use helpers::{create_test_db, empty_config_file, TestApp};
+use helpers::{TestApp, create_test_db, empty_config_file};
 use http_body_util::BodyExt;
 use serde_json::Value;
 use sqlx::SqlitePool;
@@ -1115,9 +1115,11 @@ async fn test_a_local_dns_server_without_a_port_is_saved_with_port_53() {
         config.read().await.dns.local_dns_server.as_deref(),
         Some("192.168.1.1:53")
     );
-    assert!(std::fs::read_to_string(&path)
-        .unwrap()
-        .contains("local_dns_server = \"192.168.1.1:53\""));
+    assert!(
+        std::fs::read_to_string(&path)
+            .unwrap()
+            .contains("local_dns_server = \"192.168.1.1:53\"")
+    );
 
     let (_, json) = post_config(
         router,

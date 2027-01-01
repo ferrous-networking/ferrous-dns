@@ -1,9 +1,9 @@
 use std::net::IpAddr;
 
+use axum::Json;
 use axum::extract::Path;
 use axum::http::StatusCode;
 use axum::response::Response;
-use axum::Json;
 
 use crate::{dto::dhcp::LeasesResponse, errors::pihole_error_response};
 

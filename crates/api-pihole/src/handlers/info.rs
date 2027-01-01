@@ -64,7 +64,7 @@ pub async fn get_client_info(
     version: Version,
     headers: HeaderMap,
 ) -> Json<ClientInfoResponse> {
-    let remote_addr = connect_info.map_or(Ipv4Addr::UNSPECIFIED.into(), |info| info.0 .0.ip());
+    let remote_addr = connect_info.map_or(Ipv4Addr::UNSPECIFIED.into(), |info| info.0.0.ip());
     Json(ClientInfoResponse {
         remote_addr: remote_addr.to_string(),
         http_version: http_version(version).to_string(),

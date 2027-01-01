@@ -2,7 +2,7 @@ use std::sync::Arc;
 
 use tracing::{info, instrument};
 
-use super::session_factory::{build_session, is_expired, IssuedSession};
+use super::session_factory::{IssuedSession, build_session, is_expired};
 use crate::ports::{MfaRepository, SessionRepository, UserProvider, WebauthnService};
 use ferrous_dns_domain::{AuthConfig, DomainError, MfaChallenge, MfaMethod};
 

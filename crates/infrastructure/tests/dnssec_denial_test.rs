@@ -8,10 +8,10 @@
 use data_encoding::BASE32_DNSSEC;
 use ferrous_dns_domain::DnssecStatus;
 use ferrous_dns_infrastructure::dns::dnssec::validation::denial::{
-    prove_denial, prove_wildcard_expansion, VerifiedNsec, VerifiedNsec3,
+    VerifiedNsec, VerifiedNsec3, prove_denial, prove_wildcard_expansion,
 };
-use hickory_proto::dnssec::rdata::{NSEC, NSEC3};
 use hickory_proto::dnssec::Nsec3HashAlgorithm;
+use hickory_proto::dnssec::rdata::{NSEC, NSEC3};
 use hickory_proto::op::ResponseCode;
 use hickory_proto::rr::domain::Label;
 use hickory_proto::rr::{Name, RecordType};

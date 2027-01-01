@@ -1,8 +1,8 @@
 //! Exercises the `20260822000001_unmap_v4_mapped_client_addresses` migration
 //! against hand-seeded rows in the shape earlier releases left behind.
 
-use sqlx::sqlite::SqlitePoolOptions;
 use sqlx::Row;
+use sqlx::sqlite::SqlitePoolOptions;
 
 const MIGRATION: &str =
     include_str!("../../../migrations/sqlite/20260822000001_unmap_v4_mapped_client_addresses.sql");

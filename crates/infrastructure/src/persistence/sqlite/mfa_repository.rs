@@ -1,6 +1,6 @@
 use crate::persistence::shared::mappers::{
-    self, row_to_challenge, row_to_credential, row_to_recovery_code, row_to_user_mfa,
-    CHALLENGE_COLUMNS, CREDENTIAL_COLUMNS, RECOVERY_CODE_COLUMNS, USER_MFA_COLUMNS,
+    self, CHALLENGE_COLUMNS, CREDENTIAL_COLUMNS, RECOVERY_CODE_COLUMNS, USER_MFA_COLUMNS,
+    row_to_challenge, row_to_credential, row_to_recovery_code, row_to_user_mfa,
 };
 use crate::persistence::sqlite::sql_now;
 

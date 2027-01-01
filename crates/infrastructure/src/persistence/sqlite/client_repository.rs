@@ -1,7 +1,7 @@
 use super::client_sql::{
-    ClientRow, CLIENT_COUNT_ACTIVE, CLIENT_COUNT_ALL, CLIENT_SELECT_ACTIVE, CLIENT_SELECT_ALL,
+    CLIENT_COUNT_ACTIVE, CLIENT_COUNT_ALL, CLIENT_SELECT_ACTIVE, CLIENT_SELECT_ALL,
     CLIENT_SELECT_BY_ID, CLIENT_SELECT_BY_IP, CLIENT_SELECT_NEEDS_HOSTNAME_UPDATE,
-    CLIENT_SELECT_NEEDS_MAC_UPDATE, UPDATE_HOSTNAME, UPDATE_HOSTNAME_FROM_PTR,
+    CLIENT_SELECT_NEEDS_MAC_UPDATE, ClientRow, UPDATE_HOSTNAME, UPDATE_HOSTNAME_FROM_PTR,
     UPDATE_HOSTNAME_UNLESS_MANUAL,
 };
 use crate::persistence::shared::clients::{
@@ -15,7 +15,7 @@ use crate::persistence::sqlite::{ago, hours_ago_cutoff, sql_now};
 use async_trait::async_trait;
 use ferrous_dns_application::ports::ClientRepository;
 use ferrous_dns_domain::{
-    config::DatabaseConfig, Client, ClientStats, DomainError, HostnameSource,
+    Client, ClientStats, DomainError, HostnameSource, config::DatabaseConfig,
 };
 use jiff::SignedDuration;
 use sqlx::SqlitePool;

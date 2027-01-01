@@ -5,16 +5,16 @@
 use std::sync::Arc;
 
 use axum::{
+    Json,
     http::StatusCode,
     response::{IntoResponse, Response},
-    Json,
 };
 use ferrous_dns_domain::DomainError;
 use serde_json::json;
 
 use crate::{
     dto::crud::{Processed, ProcessedError, ProcessedItem, StringOrArray},
-    errors::{is_server_error, pihole_error_response, PiholeApiError},
+    errors::{PiholeApiError, is_server_error, pihole_error_response},
     timestamp::parse_unix_epoch,
 };
 

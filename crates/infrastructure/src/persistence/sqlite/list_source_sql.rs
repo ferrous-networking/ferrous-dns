@@ -2,7 +2,7 @@
 
 use crate::persistence::shared::db_err;
 use crate::persistence::shared::list_sources::{
-    self, normalize, record, SourceRecord, SourceTables, SOURCE_COLUMNS,
+    self, SOURCE_COLUMNS, SourceRecord, SourceTables, normalize, record,
 };
 use crate::persistence::shared::write_errors;
 use crate::persistence::sqlite::sql_now;

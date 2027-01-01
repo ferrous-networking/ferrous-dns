@@ -150,15 +150,15 @@ pub struct AllowlistIndex {
 impl AllowlistIndex {
     #[inline]
     pub fn is_allowed(&self, domain: &str, group_id: i64) -> bool {
-        if let Some(entries) = self.group_exact.get(&group_id) {
-            if entries.contains_key(domain) {
-                return true;
-            }
+        if let Some(entries) = self.group_exact.get(&group_id)
+            && entries.contains_key(domain)
+        {
+            return true;
         }
-        if let Some(trie) = self.group_wildcard.get(&group_id) {
-            if trie.lookup(domain) != 0 {
-                return true;
-            }
+        if let Some(trie) = self.group_wildcard.get(&group_id)
+            && trie.lookup(domain) != 0
+        {
+            return true;
         }
         if self.global_exact.contains(domain) {
             return true;
@@ -247,16 +247,16 @@ impl BlockIndex {
                 }
             }
 
-            if let Some(set) = self.managed_denies.get(&group_id) {
-                if set.contains(domain) {
-                    return Verdict::ManualDeny(BlockSource::ManagedDomain);
-                }
+            if let Some(set) = self.managed_denies.get(&group_id)
+                && set.contains(domain)
+            {
+                return Verdict::ManualDeny(BlockSource::ManagedDomain);
             }
 
-            if let Some(trie) = self.managed_deny_wildcards.get(&group_id) {
-                if trie.lookup(domain) != 0 {
-                    return Verdict::ManualDeny(BlockSource::ManagedDomain);
-                }
+            if let Some(trie) = self.managed_deny_wildcards.get(&group_id)
+                && trie.lookup(domain) != 0
+            {
+                return Verdict::ManualDeny(BlockSource::ManagedDomain);
             }
 
             // Deny regexes are hand-written rules, so they resolve ahead of
@@ -277,19 +277,19 @@ impl BlockIndex {
         // for `exact` and nothing else. A miss must NOT short-circuit the whole
         // lookup: suffix (wildcard) and substring rules are keyed on parts of
         // the name that were never inserted into the filter.
-        if self.bloom.check(&domain) {
-            if let Some(entry) = self.exact.get(domain) {
-                let matched = entry.value() & mask;
-                if matched != 0 {
-                    return classify_deny(BlockSource::Blocklist, matched);
-                }
+        if self.bloom.check(&domain)
+            && let Some(entry) = self.exact.get(domain)
+        {
+            let matched = entry.value() & mask;
+            if matched != 0 {
+                return classify_deny(BlockSource::Blocklist, matched);
             }
         }
 
-        if self.has_suffix_or_substring_rules() {
-            if let Some(matched) = self.check_wildcard_and_patterns(domain, mask) {
-                return classify_deny(BlockSource::Blocklist, matched);
-            }
+        if self.has_suffix_or_substring_rules()
+            && let Some(matched) = self.check_wildcard_and_patterns(domain, mask)
+        {
+            return classify_deny(BlockSource::Blocklist, matched);
         }
 
         Verdict::NoMatch
@@ -343,31 +343,31 @@ impl BlockIndex {
         self.collect_allow_matches(domain, group_id, &mut allow_reasons);
 
         // Managed (custom) deny domains, one match per rule.
-        if let Some(set) = self.managed_denies.get(&group_id) {
-            if set.contains(domain) {
-                self.collect_managed_deny_matches(
-                    group_id,
-                    &[domain],
-                    MatchType::Exact,
-                    &mut block_matches,
-                );
-            }
+        if let Some(set) = self.managed_denies.get(&group_id)
+            && set.contains(domain)
+        {
+            self.collect_managed_deny_matches(
+                group_id,
+                &[domain],
+                MatchType::Exact,
+                &mut block_matches,
+            );
         }
-        if let Some(trie) = self.managed_deny_wildcards.get(&group_id) {
-            if trie.lookup(domain) != 0 {
-                // Each ancestor of `domain` may hold a `*.` rule of its own.
-                let patterns: Vec<String> = domain
-                    .match_indices('.')
-                    .map(|(dot, _)| format!("*.{}", &domain[dot + 1..]))
-                    .collect();
-                let patterns: Vec<&str> = patterns.iter().map(String::as_str).collect();
-                self.collect_managed_deny_matches(
-                    group_id,
-                    &patterns,
-                    MatchType::Wildcard,
-                    &mut block_matches,
-                );
-            }
+        if let Some(trie) = self.managed_deny_wildcards.get(&group_id)
+            && trie.lookup(domain) != 0
+        {
+            // Each ancestor of `domain` may hold a `*.` rule of its own.
+            let patterns: Vec<String> = domain
+                .match_indices('.')
+                .map(|(dot, _)| format!("*.{}", &domain[dot + 1..]))
+                .collect();
+            let patterns: Vec<&str> = patterns.iter().map(String::as_str).collect();
+            self.collect_managed_deny_matches(
+                group_id,
+                &patterns,
+                MatchType::Wildcard,
+                &mut block_matches,
+            );
         }
 
         // Exact blocklist entries.
@@ -588,10 +588,10 @@ impl BlockIndex {
     /// Collect every allow rule (allowlist exact/wildcard, allow regex) matching `domain`.
     fn collect_allow_matches(&self, domain: &str, group_id: i64, out: &mut Vec<AllowMatch>) {
         let al = &self.allowlists;
-        if let Some(entries) = al.group_exact.get(&group_id) {
-            if let Some(bits) = entries.get(domain) {
-                self.collect_allow_bits(*bits, MatchType::Exact, out);
-            }
+        if let Some(entries) = al.group_exact.get(&group_id)
+            && let Some(bits) = entries.get(domain)
+        {
+            self.collect_allow_bits(*bits, MatchType::Exact, out);
         }
         if let Some(trie) = al.group_wildcard.get(&group_id) {
             self.collect_allow_bits(trie.lookup(domain), MatchType::Wildcard, out);
@@ -763,12 +763,13 @@ mod tests {
         );
         let exp = idx.explain("ads.tracker.io", 1);
         assert!(exp.blocked);
-        assert!(exp
-            .block_matches
-            .iter()
-            .any(|m| m.kind == BlockMatchKind::Regex
-                && m.name == "block-ads"
-                && m.source_id == Some(7)));
+        assert!(
+            exp.block_matches
+                .iter()
+                .any(|m| m.kind == BlockMatchKind::Regex
+                    && m.name == "block-ads"
+                    && m.source_id == Some(7))
+        );
     }
 
     #[test]

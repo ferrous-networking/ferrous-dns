@@ -152,7 +152,8 @@ union InetSockAddr {
 /// The all-zero bit pattern must be a valid `T`.
 #[cfg(target_os = "linux")]
 unsafe fn zeroed_box<T>() -> Box<T> {
-    Box::<T>::new_zeroed().assume_init()
+    // SAFETY: caller guarantees the all-zero bit pattern is a valid `T`.
+    unsafe { Box::<T>::new_zeroed().assume_init() }
 }
 
 /// Storage and headers for one `recvmmsg` call.

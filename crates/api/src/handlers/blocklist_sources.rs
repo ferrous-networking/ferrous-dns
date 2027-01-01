@@ -9,8 +9,8 @@ use utoipa_axum::{router::OpenApiRouter, routes};
 
 use crate::{
     dto::{
-        source_common::{create_group_ids, update_group_ids},
         BlocklistSourceResponse, CreateBlocklistSourceRequest, UpdateBlocklistSourceRequest,
+        source_common::{create_group_ids, update_group_ids},
     },
     errors::ApiError,
     state::AppState,

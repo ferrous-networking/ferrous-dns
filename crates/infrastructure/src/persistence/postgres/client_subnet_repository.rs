@@ -1,5 +1,5 @@
 use crate::persistence::shared::db_err;
-use crate::persistence::shared::mappers::{self, row_to_client_subnet, CLIENT_SUBNET_COLUMNS};
+use crate::persistence::shared::mappers::{self, CLIENT_SUBNET_COLUMNS, row_to_client_subnet};
 use crate::persistence::shared::write_errors;
 use async_trait::async_trait;
 use ferrous_dns_application::ports::ClientSubnetRepository;

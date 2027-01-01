@@ -1,10 +1,10 @@
-use axum::extract::{Query, State};
 use axum::Json;
+use axum::extract::{Query, State};
 use ferrous_dns_domain::{Client, DomainError};
 
 use crate::{
     crud::unix_seconds,
-    devices::{group_devices, Device},
+    devices::{Device, group_devices},
     dto::network::{
         DeviceAddress, DeviceEntry, DevicesQuery, DevicesResponse, GatewayResponse,
         InterfacesResponse, RoutesResponse,

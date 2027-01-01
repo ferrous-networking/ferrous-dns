@@ -6,21 +6,21 @@
 //! recorder — the registry is rebuilt per scrape.
 
 use axum::{
+    Router,
     extract::State,
-    http::{header, StatusCode},
+    http::{StatusCode, header},
     response::{IntoResponse, Response},
     routing::get,
-    Router,
 };
 use ferrous_dns_application::drop_counter::ShedTotals;
 use ferrous_dns_application::ports::{
     AggregateStatus, CacheMetricsSnapshot, UpstreamGroupHealth, UpstreamStatus,
 };
-use ferrous_dns_application::response_counter::{ResponseTotals, RCODE_LABELS};
+use ferrous_dns_application::response_counter::{RCODE_LABELS, ResponseTotals};
 use ferrous_dns_application::tls_certificates::TlsListener;
 use ferrous_dns_domain::{DomainError, QueryStats};
-use prometheus_client::encoding::text::encode;
 use prometheus_client::encoding::EncodeLabelSet;
+use prometheus_client::encoding::text::encode;
 use prometheus_client::metrics::counter::Counter;
 use prometheus_client::metrics::family::Family;
 use prometheus_client::metrics::gauge::Gauge;

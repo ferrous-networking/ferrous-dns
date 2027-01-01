@@ -1,4 +1,4 @@
-use ferrous_dns_infrastructure::dns::fast_path::{parse_query, FastPathKind};
+use ferrous_dns_infrastructure::dns::fast_path::{FastPathKind, parse_query};
 
 fn build_query(domain: &str, qtype: u16) -> Vec<u8> {
     let mut buf = vec![

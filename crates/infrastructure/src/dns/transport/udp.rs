@@ -51,13 +51,13 @@ async fn recv_matching(
                     return Err(DomainError::IoError(format!(
                         "Timeout waiting for UDP response from {}",
                         server_addr
-                    )))
+                    )));
                 }
                 Ok(Err(e)) => {
                     return Err(DomainError::IoError(format!(
                         "Failed to receive UDP response from {}: {}",
                         server_addr, e
-                    )))
+                    )));
                 }
                 Ok(Ok(v)) => v,
             };

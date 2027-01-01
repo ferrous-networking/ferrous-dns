@@ -198,12 +198,12 @@ async fn write_private(path: &str, data: &[u8]) -> std::io::Result<()> {
 }
 
 async fn ensure_parent_dir(path: &str) -> Result<(), DomainError> {
-    if let Some(parent) = Path::new(path).parent() {
-        if !parent.exists() {
-            tokio::fs::create_dir_all(parent)
-                .await
-                .map_err(|e| DomainError::IoError(format!("Failed to create directory: {e}")))?;
-        }
+    if let Some(parent) = Path::new(path).parent()
+        && !parent.exists()
+    {
+        tokio::fs::create_dir_all(parent)
+            .await
+            .map_err(|e| DomainError::IoError(format!("Failed to create directory: {e}")))?;
     }
     Ok(())
 }

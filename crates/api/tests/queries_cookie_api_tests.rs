@@ -4,7 +4,7 @@ use axum::body::Body;
 use axum::http::{Request, StatusCode};
 use ferrous_dns_application::ports::QueryLogRepository;
 use ferrous_dns_domain::{ClientProtocol, CookieStatus, QueryLog, QuerySource, RecordType};
-use helpers::{get_json, TestApp};
+use helpers::{TestApp, get_json};
 use serde_json::Value;
 use std::collections::BTreeSet;
 use std::time::Duration;

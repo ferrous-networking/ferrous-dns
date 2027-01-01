@@ -7,8 +7,8 @@ use crate::{
     utils::period_hours,
 };
 use axum::{
-    extract::{Query, State},
     Json,
+    extract::{Query, State},
 };
 use ferrous_dns_application::{ports::TimeGranularity, use_cases::RateUnit};
 use tracing::{error, instrument};

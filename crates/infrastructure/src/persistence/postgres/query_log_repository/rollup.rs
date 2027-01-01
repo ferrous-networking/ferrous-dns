@@ -3,7 +3,7 @@
 //! (`shared::query_log::batch`), the hourly ones in `hour_rollup`.
 
 use crate::persistence::shared::query_log::buckets::{
-    ceil_bucket, first_complete_minute as switch_minute, HOUR_SECS, MINUTE_SECS,
+    HOUR_SECS, MINUTE_SECS, ceil_bucket, first_complete_minute as switch_minute,
 };
 use sqlx::{Executor, PgPool, Postgres};
 

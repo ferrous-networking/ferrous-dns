@@ -4,7 +4,7 @@
 use ferrous_dns_domain::{BlockResponseMode, DomainError};
 use ferrous_dns_infrastructure::dns::ede;
 use ferrous_dns_infrastructure::dns::forwarding::RecordTypeMapper;
-use ferrous_dns_infrastructure::dns::server::{build_blocked_wire, BlockPolicy, ClientQuery};
+use ferrous_dns_infrastructure::dns::server::{BlockPolicy, ClientQuery, build_blocked_wire};
 use hickory_proto::op::{Message, MessageType, OpCode, Query, ResponseCode};
 use hickory_proto::rr::{Name, RData, RecordType};
 use std::net::{Ipv4Addr, Ipv6Addr};

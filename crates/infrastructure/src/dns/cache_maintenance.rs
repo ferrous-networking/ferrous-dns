@@ -1,17 +1,17 @@
 use super::cache::negative_cache::negative_ttl;
 use super::cache::{
-    coarse_clock, CacheKey, CachedData, CachedDnssecStatus, ColdThresholds, DnsCache, DueRefresh,
-    RefreshRequest, RefreshSchedule, SweepFrom, TimerInbox, TimerKind,
+    CacheKey, CachedData, CachedDnssecStatus, ColdThresholds, DnsCache, DueRefresh, RefreshRequest,
+    RefreshSchedule, SweepFrom, TimerInbox, TimerKind, coarse_clock,
 };
 
 use ferrous_dns_application::ports::{DnsResolver, QueryLogRepository};
 use ferrous_dns_domain::{DnsQuery, DnssecStatus, DomainError, QueryLog, QuerySource};
 use std::collections::{BinaryHeap, VecDeque};
 use std::net::IpAddr;
-use std::sync::atomic::Ordering as AtomicOrdering;
 use std::sync::Arc;
+use std::sync::atomic::Ordering as AtomicOrdering;
 use std::time::{Duration, Instant};
-use tokio::sync::{mpsc, OwnedSemaphorePermit, Semaphore};
+use tokio::sync::{OwnedSemaphorePermit, Semaphore, mpsc};
 use tokio::task::JoinHandle;
 use tokio::time::MissedTickBehavior;
 use tracing::{debug, info};

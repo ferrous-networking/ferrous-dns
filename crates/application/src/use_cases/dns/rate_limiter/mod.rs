@@ -7,8 +7,8 @@ use dashmap::DashMap;
 use ferrous_dns_domain::{ClientProtocol, RateLimitConfig};
 use rustc_hash::FxBuildHasher;
 use std::net::IpAddr;
-use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
 
 use subnet_key::{SubnetGrouping, SubnetKey};
 use token_bucket::TokenBucket;

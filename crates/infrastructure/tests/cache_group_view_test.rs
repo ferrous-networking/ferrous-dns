@@ -353,12 +353,16 @@ fn test_removing_a_group_entry_leaves_the_shared_one() {
     }
 
     assert!(cache.remove_in("x.corp.example", &RecordType::CNAME, view));
-    assert!(cache
-        .get_in("x.corp.example", &RecordType::CNAME, view)
-        .is_none());
-    assert!(cache
-        .get_in("x.corp.example", &RecordType::CNAME, 0)
-        .is_some());
+    assert!(
+        cache
+            .get_in("x.corp.example", &RecordType::CNAME, view)
+            .is_none()
+    );
+    assert!(
+        cache
+            .get_in("x.corp.example", &RecordType::CNAME, 0)
+            .is_some()
+    );
 }
 
 // ── R5: with group routes configured, a name none of them routes behaves

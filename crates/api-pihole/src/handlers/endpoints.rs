@@ -1,8 +1,8 @@
 use std::sync::Arc;
 
 use axum::{Extension, Json};
-use utoipa::openapi::path::Operation;
 use utoipa::openapi::OpenApi;
+use utoipa::openapi::path::Operation;
 
 use crate::dto::endpoints::{EndpointEntry, EndpointsByMethod, EndpointsResponse};
 

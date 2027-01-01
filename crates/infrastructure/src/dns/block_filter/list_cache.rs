@@ -98,10 +98,8 @@ impl ListCache {
                 Some(copy) => is_copy(copy),
                 None => is_copy(&name) && !keep.contains(&path),
             };
-            if unused {
-                if let Err(e) = tokio::fs::remove_file(&path).await {
-                    warn!(path = %path.display(), error = %e, "Failed to delete an unused list copy");
-                }
+            if unused && let Err(e) = tokio::fs::remove_file(&path).await {
+                warn!(path = %path.display(), error = %e, "Failed to delete an unused list copy");
             }
         }
     }

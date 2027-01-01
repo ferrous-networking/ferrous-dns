@@ -10,8 +10,8 @@
 
 use ferrous_dns_domain::RecordType;
 use ferrous_dns_infrastructure::dns::{CachedData, DnsCache, DnsCacheConfig, EvictionStrategy};
-use std::sync::atomic::Ordering;
 use std::sync::Arc;
+use std::sync::atomic::Ordering;
 
 /// LFU with no minimum frequency scores an entry by its hit count alone, so a
 /// name with no hits is always the coldest candidate in a window.

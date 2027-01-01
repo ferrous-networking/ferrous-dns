@@ -153,10 +153,10 @@ pub(crate) fn cpu_usage() -> CpuUsage {
         return CpuUsage::default();
     };
     let mut sample = CPU_SAMPLE.lock().unwrap_or_else(PoisonError::into_inner);
-    if let Some((last, usage)) = *sample {
-        if now.uptime - last.uptime < CPU_INTERVAL_SECS {
-            return usage;
-        }
+    if let Some((last, usage)) = *sample
+        && now.uptime - last.uptime < CPU_INTERVAL_SECS
+    {
+        return usage;
     }
     let since = sample.map_or(
         CpuTimes {

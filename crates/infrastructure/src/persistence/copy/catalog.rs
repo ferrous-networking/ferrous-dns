@@ -1,7 +1,7 @@
 //! The target's schema, read from its own catalog: which tables to copy, in which
 //! order, and what each column holds. A new migration needs no change here.
 
-use super::{db_err, CopyEnd};
+use super::{CopyEnd, db_err};
 use ferrous_dns_domain::DomainError;
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -62,10 +62,11 @@ fn in_reference_order(
         .collect();
     for (child, parent) in references {
         // A table referencing itself is filled in one pass anyway.
-        if child != parent && names.contains(parent) {
-            if let Some(set) = parents.get_mut(child.as_str()) {
-                set.insert(parent.as_str());
-            }
+        if child != parent
+            && names.contains(parent)
+            && let Some(set) = parents.get_mut(child.as_str())
+        {
+            set.insert(parent.as_str());
         }
     }
     let mut order = Vec::with_capacity(names.len());

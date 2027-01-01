@@ -40,10 +40,10 @@ impl SetupPasswordUseCase {
             .get_by_username(&self.admin_username)
             .await?;
 
-        if let Some(ref u) = user {
-            if !u.password_hash.is_empty() {
-                return Err(DomainError::PasswordAlreadyConfigured);
-            }
+        if let Some(ref u) = user
+            && !u.password_hash.is_empty()
+        {
+            return Err(DomainError::PasswordAlreadyConfigured);
         }
 
         User::validate_password(password).map_err(DomainError::InvalidPassword)?;

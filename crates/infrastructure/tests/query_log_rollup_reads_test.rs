@@ -6,7 +6,7 @@
 
 use ferrous_dns_application::ports::PageAt;
 use ferrous_dns_domain::QueryLogFilter;
-use jiff::{tz::TimeZone, SignedDuration, Timestamp};
+use jiff::{SignedDuration, Timestamp, tz::TimeZone};
 
 #[path = "support/backend.rs"]
 #[macro_use]
