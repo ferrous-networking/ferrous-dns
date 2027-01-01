@@ -237,7 +237,17 @@ fn parse_routes_v4(table: &str) -> Vec<ProcRoute> {
         .skip(1)
         .filter_map(|line| {
             let fields: Vec<&str> = line.split_whitespace().collect();
-            let [interface, destination, gateway, flags, _, _, metric, mask, ..] = fields[..]
+            let [
+                interface,
+                destination,
+                gateway,
+                flags,
+                _,
+                _,
+                metric,
+                mask,
+                ..,
+            ] = fields[..]
             else {
                 return None;
             };
@@ -264,8 +274,18 @@ fn parse_routes_v6(table: &str) -> Vec<ProcRoute> {
         .lines()
         .filter_map(|line| {
             let fields: Vec<&str> = line.split_whitespace().collect();
-            let [destination, prefix_len, _, _, next_hop, metric, _, _, flags, interface] =
-                fields[..]
+            let [
+                destination,
+                prefix_len,
+                _,
+                _,
+                next_hop,
+                metric,
+                _,
+                _,
+                flags,
+                interface,
+            ] = fields[..]
             else {
                 return None;
             };
@@ -721,8 +741,7 @@ mod tests {
 
     /// The kernel prints the table in host byte order; this is a little-endian one.
     #[cfg(target_endian = "little")]
-    const ROUTE_V4: &str =
-        "Iface\tDestination\tGateway \tFlags\tRefCnt\tUse\tMetric\tMask\t\tMTU\tWindow\tIRTT\n\
+    const ROUTE_V4: &str = "Iface\tDestination\tGateway \tFlags\tRefCnt\tUse\tMetric\tMask\t\tMTU\tWindow\tIRTT\n\
          eth0\t0002A8C0\t00000000\t0001\t0\t0\t100\t00FFFFFF\t0\t0\t0\n\
          eth0\t00000000\t0102A8C0\t0003\t0\t0\t100\t00000000\t0\t0\t0\n\
          docker0\t000011AC\t00000000\t0001\t0\t0\t0\t0000FFFF\t0\t0\t0\n";

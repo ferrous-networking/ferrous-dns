@@ -14,7 +14,6 @@ use utoipa_axum::{router::OpenApiRouter, routes};
 
 use crate::{
     dto::{
-        managed_domain::{parse_action, parse_block_mode, parse_record_type},
         BulkCreateManagedDomainsRequest, BulkCreateManagedDomainsResponse, BulkEntryResponse,
         CreateManagedDomainRequest, DeleteManagedDomainGroupQuery,
         DeleteManagedDomainGroupResponse, GroupSaveEntryResponse, ManagedDomainGroupQuery,
@@ -22,6 +21,7 @@ use crate::{
         PaginatedManagedDomainGroups, PaginatedManagedDomains, SaveManagedDomainGroupRequest,
         SaveManagedDomainGroupResponse, UpdateManagedDomainGroupRequest,
         UpdateManagedDomainGroupResponse, UpdateManagedDomainRequest,
+        managed_domain::{parse_action, parse_block_mode, parse_record_type},
     },
     errors::ApiError,
     state::AppState,

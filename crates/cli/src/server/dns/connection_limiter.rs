@@ -1,8 +1,8 @@
 use dashmap::DashMap;
 use rustc_hash::FxBuildHasher;
 use std::net::IpAddr;
-use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicU32, Ordering};
 
 type Counts = DashMap<IpAddr, AtomicU32, FxBuildHasher>;
 

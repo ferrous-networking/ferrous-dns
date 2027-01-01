@@ -15,12 +15,12 @@ use ferrous_dns_application::ports::{
     SafeSearchConfigRepository, ScheduleProfileRepository, SessionRepository, UserRepository,
     WalCheckpointer, WhitelistSourceRepository,
 };
-use ferrous_dns_domain::config::{DatabaseBackend, DatabaseConfig};
 use ferrous_dns_domain::DomainError;
+use ferrous_dns_domain::config::{DatabaseBackend, DatabaseConfig};
 use std::path::Path;
 use std::sync::Arc;
 
-pub use endpoint::{migrate, Endpoint};
+pub use endpoint::{Endpoint, migrate};
 pub use sqlite::database::{BackupReport, CompactionReport};
 
 /// Rewrites the SQLite file at `path` without its free pages (`--compact-database`).

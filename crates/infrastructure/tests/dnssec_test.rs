@@ -1,5 +1,5 @@
 use ferrous_dns_infrastructure::dns::dnssec::{
-    crypto, DnskeyRecord, DnssecCache, DsDenial, DsLookup, DsRecord,
+    DnskeyRecord, DnssecCache, DsDenial, DsLookup, DsRecord, crypto,
 };
 use hickory_proto::dnssec::crypto::Ed25519SigningKey;
 use hickory_proto::dnssec::rdata::{DNSKEY, RRSIG};

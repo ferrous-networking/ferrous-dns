@@ -12,9 +12,9 @@ use ferrous_dns_application::ports::{
     CacheStats, DnsResolution, DnsResolver, PagedQueryResult, QueryLogRepository, TimeGranularity,
     TimelineBucket,
 };
-use ferrous_dns_application::response_counter::{ResponseCounters, RCODE_LABELS};
-use ferrous_dns_application::use_cases::dns::DnsCookieGuard;
+use ferrous_dns_application::response_counter::{RCODE_LABELS, ResponseCounters};
 use ferrous_dns_application::use_cases::HandleDnsQueryUseCase;
+use ferrous_dns_application::use_cases::dns::DnsCookieGuard;
 use ferrous_dns_domain::{
     BlockResponseMode, ClientProtocol, CookieStatus, DnsCookiesConfig, DnsQuery, DnssecStats,
     DomainError, QueryLog, QueryLogFilter, QueryStats, RecordType,
@@ -34,8 +34,8 @@ use hickory_proto::rr::{Name, RData, Record, RecordType as WireType};
 use hickory_proto::serialize::binary::BinEncodable;
 use ports::{AllowAllFilter, NoopQueryLog, RecordingQueryLog};
 use std::net::{IpAddr, Ipv4Addr};
-use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
 
 const CLIENT: IpAddr = IpAddr::V4(Ipv4Addr::new(192, 0, 2, 7));
 const ID: u16 = 0x5a5a;

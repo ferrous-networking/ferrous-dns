@@ -6,7 +6,7 @@
 
 use async_trait::async_trait;
 use ferrous_dns_application::ports::{
-    DnsResolution, DnsResolver, WildcardRecordRegistry, EMPTY_CNAME_CHAIN,
+    DnsResolution, DnsResolver, EMPTY_CNAME_CHAIN, WildcardRecordRegistry,
 };
 use ferrous_dns_domain::{DnsQuery, DomainError, LocalDnsRecord, LocalRecordType, RecordType};
 use ferrous_dns_infrastructure::dns::resolver::{

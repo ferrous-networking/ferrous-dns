@@ -27,10 +27,10 @@ impl DeleteManagedDomainGroupUseCase {
 
         info!(name, group_id, deleted, "Managed domain group deleted");
 
-        if deleted > 0 {
-            if let Err(e) = self.block_filter_engine.reload().await {
-                error!(error = %e, "Failed to reload block filter after group delete");
-            }
+        if deleted > 0
+            && let Err(e) = self.block_filter_engine.reload().await
+        {
+            error!(error = %e, "Failed to reload block filter after group delete");
         }
 
         Ok(deleted)

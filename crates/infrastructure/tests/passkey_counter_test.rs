@@ -17,8 +17,8 @@ use ferrous_dns_infrastructure::persistence::sqlite::{
     SqliteMfaRepository, SqliteSessionRepository,
 };
 use ring::rand::SystemRandom;
-use ring::signature::{EcdsaKeyPair, KeyPair, ECDSA_P256_SHA256_ASN1_SIGNING};
-use serde_json::{json, Value};
+use ring::signature::{ECDSA_P256_SHA256_ASN1_SIGNING, EcdsaKeyPair, KeyPair};
+use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use uuid::Uuid;
 
@@ -27,7 +27,7 @@ mod auth;
 #[path = "support/db.rs"]
 mod db;
 
-use auth::{admin_user_provider, password_accepted, ADMIN};
+use auth::{ADMIN, admin_user_provider, password_accepted};
 
 const RP_ID: &str = "example.com";
 const ORIGIN: &str = "https://example.com";

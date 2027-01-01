@@ -1,4 +1,4 @@
-use crate::persistence::shared::mappers::{self, row_to_user, USER_COLUMNS};
+use crate::persistence::shared::mappers::{self, USER_COLUMNS, row_to_user};
 
 use async_trait::async_trait;
 use jiff::Timestamp;

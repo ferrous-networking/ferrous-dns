@@ -1,16 +1,16 @@
 //! Tests for the `POST /cache/flush` admin endpoint.
 
 use axum::{
+    Router,
     body::Body,
     http::{Request, StatusCode},
-    Router,
 };
 use ferrous_dns_domain::RecordType;
 use ferrous_dns_infrastructure::dns::cache::coarse_clock;
 use ferrous_dns_infrastructure::dns::{
     BorrowedKey, CachedAddresses, CachedData, DnsCache, DnsCacheAccess,
 };
-use helpers::{get_json, TestApp};
+use helpers::{TestApp, get_json};
 use http_body_util::BodyExt;
 use serde_json::Value;
 use std::net::IpAddr;

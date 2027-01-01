@@ -4,12 +4,12 @@ use super::stubs::{
     NullSafeSearchConfigRepository, NullSafeSearchEnginePort, NullScheduleProfileRepository,
     NullServiceCatalog,
 };
-use super::{build_test_auth_use_cases, build_test_backup_use_cases, MockTlsCertificateService};
+use super::{MockTlsCertificateService, build_test_auth_use_cases, build_test_backup_use_cases};
 use axum::Router;
 use ferrous_dns_api::{
-    create_api_router_with_openapi, AppState, BackupUseCases, BlockingUseCases, ClientUseCases,
-    DnsUseCases, DohIdUseCases, GroupUseCases, QueryUseCases, SafeSearchUseCases, ScheduleUseCases,
-    ServiceUseCases,
+    AppState, BackupUseCases, BlockingUseCases, ClientUseCases, DnsUseCases, DohIdUseCases,
+    GroupUseCases, QueryUseCases, SafeSearchUseCases, ScheduleUseCases, ServiceUseCases,
+    create_api_router_with_openapi,
 };
 use ferrous_dns_application::drop_counter::ShedCounters;
 use ferrous_dns_application::ports::{
@@ -17,9 +17,9 @@ use ferrous_dns_application::ports::{
     SafeSearchEnginePort, UpstreamReloadPort,
 };
 use ferrous_dns_application::use_cases::*;
-use ferrous_dns_domain::config::upstream::{UpstreamPool, UpstreamStrategy};
-use ferrous_dns_domain::config::DatabaseConfig;
 use ferrous_dns_domain::Config;
+use ferrous_dns_domain::config::DatabaseConfig;
+use ferrous_dns_domain::config::upstream::{UpstreamPool, UpstreamStrategy};
 use ferrous_dns_infrastructure::dns::cache::DnsCache;
 use ferrous_dns_infrastructure::dns::dnssec::DnssecStatsAdapter;
 use ferrous_dns_infrastructure::dns::{
@@ -37,10 +37,10 @@ use ferrous_dns_infrastructure::persistence::sqlite::regex_filter_repository::Sq
 use ferrous_dns_infrastructure::persistence::sqlite::safe_search_config_repository::SqliteSafeSearchConfigRepository;
 use ferrous_dns_infrastructure::persistence::sqlite::whitelist_source_repository::SqliteWhitelistSourceRepository;
 use ferrous_dns_infrastructure::repositories::TomlConfigFilePersistence;
-use sqlx::sqlite::SqlitePoolOptions;
 use sqlx::SqlitePool;
-use std::sync::atomic::AtomicBool;
+use sqlx::sqlite::SqlitePoolOptions;
 use std::sync::Arc;
+use std::sync::atomic::AtomicBool;
 use tokio::sync::RwLock;
 
 /// In-memory SQLite with the production schema; only the default `Protected` group (id 1) exists.

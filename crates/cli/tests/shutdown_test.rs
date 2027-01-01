@@ -6,7 +6,7 @@
 
 mod server_process;
 
-use server_process::{server_log, wait_for_exit, TestConfig};
+use server_process::{TestConfig, server_log, wait_for_exit};
 use std::time::Duration;
 
 #[test]

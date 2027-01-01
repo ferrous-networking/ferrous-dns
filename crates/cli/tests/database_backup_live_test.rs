@@ -4,7 +4,7 @@
 
 mod server_process;
 
-use server_process::{server_log, TestConfig};
+use server_process::{TestConfig, server_log};
 use sqlx::{Connection, SqliteConnection};
 use std::os::unix::fs::PermissionsExt;
 use std::process::Stdio;

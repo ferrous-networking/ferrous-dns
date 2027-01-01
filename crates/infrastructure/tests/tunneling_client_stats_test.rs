@@ -1,5 +1,5 @@
 use ferrous_dns_infrastructure::dns::tunneling::client_stats::{
-    subnet_key_from_ip, ClientApexStats, TrackingKey,
+    ClientApexStats, TrackingKey, subnet_key_from_ip,
 };
 use std::hash::{Hash, Hasher};
 use std::net::IpAddr;

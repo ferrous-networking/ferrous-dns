@@ -1,17 +1,17 @@
 use super::client_stats::{
-    fx_hash_str, subnet_key_from_ip, ClientApexStats, StatsMap, TrackingKey,
+    ClientApexStats, StatsMap, TrackingKey, fx_hash_str, subnet_key_from_ip,
 };
 use super::entropy::extract_subdomain;
 use super::signal::SignalScore;
 use dashmap::DashMap;
 use ferrous_dns_application::ports::{TunnelingEvictionTarget, TunnelingFlagStore};
+use ferrous_dns_application::use_cases::dns::TunnelingAnalysisEvent;
 use ferrous_dns_application::use_cases::dns::coarse_timer::coarse_now_ns;
 use ferrous_dns_application::use_cases::dns::domain_heuristics::{extract_apex, shannon_entropy};
-use ferrous_dns_application::use_cases::dns::TunnelingAnalysisEvent;
 use ferrous_dns_domain::{RecordType, TunnelingDetectionConfig};
 use rustc_hash::FxBuildHasher;
-use std::sync::atomic::Ordering;
 use std::sync::Arc;
+use std::sync::atomic::Ordering;
 use tokio::sync::mpsc;
 use tracing::{debug, info, warn};
 
@@ -105,10 +105,10 @@ impl TunnelingDetector {
             stats.nxdomain_count.fetch_add(1, Ordering::Relaxed);
         }
 
-        if let Some(subdomain) = extract_subdomain(&event.domain) {
-            if stats.bloom_add(fx_hash_str(subdomain)) {
-                stats.unique_subdomain_count.fetch_add(1, Ordering::Relaxed);
-            }
+        if let Some(subdomain) = extract_subdomain(&event.domain)
+            && stats.bloom_add(fx_hash_str(subdomain))
+        {
+            stats.unique_subdomain_count.fetch_add(1, Ordering::Relaxed);
         }
 
         let score = self.compute_confidence(stats, &event.domain);

@@ -251,15 +251,17 @@ fn cache_hit_response_declines_oversized_rrset() {
         .map(|i| IpAddr::V4(Ipv4Addr::new(192, 0, 2, i)))
         .collect();
 
-    assert!(wire_response::build_cache_hit_response(
-        &query,
-        &packet,
-        &addresses,
-        u32::MAX,
-        None,
-        &mut [0u8; wire_response::RESPONSE_BUF_LEN]
-    )
-    .is_none());
+    assert!(
+        wire_response::build_cache_hit_response(
+            &query,
+            &packet,
+            &addresses,
+            u32::MAX,
+            None,
+            &mut [0u8; wire_response::RESPONSE_BUF_LEN]
+        )
+        .is_none()
+    );
 }
 
 #[test]
@@ -304,12 +306,12 @@ fn query_fast_path_seed_corpus_is_clean() {
             continue;
         };
 
-        if let Ok(message) = Message::from_vec(&packet) {
-            if let Some(question) = message.queries.first() {
-                let expected = question.name().to_utf8();
-                let expected = expected.trim_end_matches('.').to_ascii_lowercase();
-                assert_eq!(query.domain(), expected, "seed: {}", path.display());
-            }
+        if let Ok(message) = Message::from_vec(&packet)
+            && let Some(question) = message.queries.first()
+        {
+            let expected = question.name().to_utf8();
+            let expected = expected.trim_end_matches('.').to_ascii_lowercase();
+            assert_eq!(query.domain(), expected, "seed: {}", path.display());
         }
 
         let addresses = vec![IpAddr::V4(Ipv4Addr::new(192, 0, 2, 1))];

@@ -17,10 +17,10 @@ mod ports;
 
 use async_trait::async_trait;
 use bytes::Bytes;
-use criterion::{criterion_group, criterion_main, Criterion};
+use criterion::{Criterion, criterion_group, criterion_main};
 use ferrous_dns_application::ports::{BlockFilterEnginePort, DnsResolution, DnsResolver};
-use ferrous_dns_application::use_cases::dns::DnsCookieGuard;
 use ferrous_dns_application::use_cases::HandleDnsQueryUseCase;
+use ferrous_dns_application::use_cases::dns::DnsCookieGuard;
 use ferrous_dns_domain::config::DatabaseConfig;
 use ferrous_dns_domain::{
     BlockResponseMode, ClientProtocol, DgaDetectionConfig, DnsCookiesConfig, DnsQuery, DomainError,

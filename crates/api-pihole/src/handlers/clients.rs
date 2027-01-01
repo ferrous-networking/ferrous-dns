@@ -1,17 +1,17 @@
 use std::net::IpAddr;
 
+use axum::Json;
 use axum::extract::{Query, State};
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
-use axum::Json;
 use ferrous_dns_domain::{Client, ClientSubnet, DomainError};
 
 use crate::{
     crud::{
-        delete_reply, first_group, record, reject_unsafe_item, reply_comment, request_comment,
-        require_items, to_ftl_group_id, unix_seconds, write_status, CrudError, DEFAULT_GROUP_ID,
+        CrudError, DEFAULT_GROUP_ID, delete_reply, first_group, record, reject_unsafe_item,
+        reply_comment, request_comment, require_items, to_ftl_group_id, unix_seconds, write_status,
     },
-    devices::{group_devices, Device},
+    devices::{Device, group_devices},
     dto::clients::{
         ClientSuggestion, ClientSuggestionsQuery, ClientSuggestionsResponse, ClientsResponse,
         ClientsWriteResponse, CreateClientRequest, PiholeClientEntry, UpdateClientRequest,
@@ -23,8 +23,7 @@ use crate::{
 };
 
 /// What FTL also accepts as a client and Ferrous cannot store.
-const NOT_AN_ADDRESS_OR_SUBNET: &str =
-    "Ferrous identifies clients by IP address or subnet only, not by MAC address, hostname or interface";
+const NOT_AN_ADDRESS_OR_SUBNET: &str = "Ferrous identifies clients by IP address or subnet only, not by MAC address, hostname or interface";
 
 /// network.c's default for `?count=`.
 const DEFAULT_SUGGESTIONS: u32 = 50;

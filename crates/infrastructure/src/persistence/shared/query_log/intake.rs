@@ -1,10 +1,10 @@
-use super::batch::{write_batch, BatchWriter};
+use super::batch::{BatchWriter, write_batch};
 use super::entry::QueryLogEntry;
 use crate::dns::cache::coarse_clock::coarse_now_secs;
 use ferrous_dns_application::drop_counter::DropCounter;
-use ferrous_dns_domain::{config::DatabaseConfig, DomainError, QueryLog};
-use std::sync::atomic::{AtomicU64, Ordering};
+use ferrous_dns_domain::{DomainError, QueryLog, config::DatabaseConfig};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
 use tokio::sync::mpsc;
 use tracing::{error, info, warn};

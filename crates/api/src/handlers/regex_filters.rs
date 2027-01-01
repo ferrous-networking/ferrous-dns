@@ -10,8 +10,8 @@ use utoipa_axum::{router::OpenApiRouter, routes};
 
 use crate::{
     dto::{
-        managed_domain::parse_action, CreateRegexFilterRequest, RegexFilterResponse,
-        UpdateRegexFilterRequest,
+        CreateRegexFilterRequest, RegexFilterResponse, UpdateRegexFilterRequest,
+        managed_domain::parse_action,
     },
     errors::ApiError,
     state::AppState,

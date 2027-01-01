@@ -1,16 +1,16 @@
 //! Tests for the `GET`/`DELETE /cache/entries` admin endpoints.
 
 use axum::{
+    Router,
     body::Body,
     http::{Request, StatusCode},
-    Router,
 };
 use ferrous_dns_domain::RecordType;
 use ferrous_dns_infrastructure::dns::cache::coarse_clock;
 use ferrous_dns_infrastructure::dns::{
     BorrowedKey, CachedAddresses, CachedData, DnsCache, DnsCacheAccess,
 };
-use helpers::{get_json, TestApp};
+use helpers::{TestApp, get_json};
 use std::net::IpAddr;
 use std::sync::Arc;
 use tower::ServiceExt;

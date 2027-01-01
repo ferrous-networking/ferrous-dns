@@ -1,11 +1,11 @@
 mod helpers;
 
 use axum::{
+    Router,
     body::Body,
     http::{Request, StatusCode},
-    Router,
 };
-use helpers::ftl::{assert_ftl_shape, Endpoint, Endpoints, ErrorReply};
+use helpers::ftl::{Endpoint, Endpoints, ErrorReply, assert_ftl_shape};
 use http_body_util::BodyExt;
 use serde_json::Value;
 use tower::ServiceExt;

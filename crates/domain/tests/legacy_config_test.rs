@@ -291,16 +291,28 @@ fn a_zero_older_releases_ran_with_loads_as_the_default() {
             |c, d| {
                 let (r, dr) = (&c.dns.rate_limit, &d.dns.rate_limit);
                 (r.queries_per_second, r.burst_size, r.stale_entry_ttl_secs)
-                    == (dr.queries_per_second, dr.burst_size, dr.stale_entry_ttl_secs)
+                    == (
+                        dr.queries_per_second,
+                        dr.burst_size,
+                        dr.stale_entry_ttl_secs,
+                    )
             },
         ),
-        ("", "[dns.tunneling_detection]\nstale_entry_ttl_secs = 0", |c, d| {
-            c.dns.tunneling_detection.stale_entry_ttl_secs
-                == d.dns.tunneling_detection.stale_entry_ttl_secs
-        }),
-        ("", "[dns.dga_detection]\nstale_entry_ttl_secs = 0", |c, d| {
-            c.dns.dga_detection.stale_entry_ttl_secs == d.dns.dga_detection.stale_entry_ttl_secs
-        }),
+        (
+            "",
+            "[dns.tunneling_detection]\nstale_entry_ttl_secs = 0",
+            |c, d| {
+                c.dns.tunneling_detection.stale_entry_ttl_secs
+                    == d.dns.tunneling_detection.stale_entry_ttl_secs
+            },
+        ),
+        (
+            "",
+            "[dns.dga_detection]\nstale_entry_ttl_secs = 0",
+            |c, d| {
+                c.dns.dga_detection.stale_entry_ttl_secs == d.dns.dga_detection.stale_entry_ttl_secs
+            },
+        ),
         (
             "",
             "[dns.nxdomain_hijack]\nenabled = false\nprobe_interval_secs = 0",
@@ -330,10 +342,14 @@ fn a_zero_older_releases_ran_with_loads_as_the_default() {
         ("query_log_max_batch_size = 0", "", |c, d| {
             c.database.query_log_max_batch_size == d.database.query_log_max_batch_size
         }),
-        ("", "[auth]\nsession_ttl_hours = 0\nremember_me_days = 0", |c, d| {
-            (c.auth.session_ttl_hours, c.auth.remember_me_days)
-                == (d.auth.session_ttl_hours, d.auth.remember_me_days)
-        }),
+        (
+            "",
+            "[auth]\nsession_ttl_hours = 0\nremember_me_days = 0",
+            |c, d| {
+                (c.auth.session_ttl_hours, c.auth.remember_me_days)
+                    == (d.auth.session_ttl_hours, d.auth.remember_me_days)
+            },
+        ),
         // Past year 9999 but addable to now: older releases stored an expiry
         // that the hourly cleanup deleted.
         ("", "[auth]\nremember_me_days = 3000000", |c, d| {

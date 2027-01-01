@@ -28,29 +28,37 @@ async fn scrape(app: &TestApp) -> String {
 #[tokio::test]
 async fn test_the_dns_listener_gauge_follows_the_health_flag() {
     let app = TestApp::new().await;
-    assert!(scrape(&app)
-        .await
-        .contains("\nferrousdns_dns_listening 1\n"));
+    assert!(
+        scrape(&app)
+            .await
+            .contains("\nferrousdns_dns_listening 1\n")
+    );
 
     app.state.dns_listening.store(false, Ordering::Relaxed);
 
-    assert!(scrape(&app)
-        .await
-        .contains("\nferrousdns_dns_listening 0\n"));
+    assert!(
+        scrape(&app)
+            .await
+            .contains("\nferrousdns_dns_listening 0\n")
+    );
 }
 
 #[tokio::test]
 async fn test_a_loaded_certificate_is_scraped_under_its_listener() {
     let app = TestApp::new().await;
-    assert!(!scrape(&app)
-        .await
-        .contains("ferrousdns_tls_cert_not_after_seconds{"));
+    assert!(
+        !scrape(&app)
+            .await
+            .contains("ferrousdns_tls_cert_not_after_seconds{")
+    );
 
     app.state
         .loaded_certificates
         .record(TlsListener::Doq, 1_900_000_000);
 
-    assert!(scrape(&app)
-        .await
-        .contains("ferrousdns_tls_cert_not_after_seconds{listener=\"doq\"} 1900000000"));
+    assert!(
+        scrape(&app)
+            .await
+            .contains("ferrousdns_tls_cert_not_after_seconds{listener=\"doq\"} 1900000000")
+    );
 }

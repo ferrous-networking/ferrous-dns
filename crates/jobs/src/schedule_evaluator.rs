@@ -1,5 +1,5 @@
 use ferrous_dns_application::ports::{ScheduleProfileRepository, ScheduleStatePort};
-use ferrous_dns_domain::{evaluate_slots, GroupOverride, ScheduleAction};
+use ferrous_dns_domain::{GroupOverride, ScheduleAction, evaluate_slots};
 use jiff::Timestamp;
 use std::collections::HashSet;
 use std::sync::Arc;

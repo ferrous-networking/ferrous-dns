@@ -4,7 +4,7 @@ use std::future::Future;
 /// signal that lands while the servers start is not lost. The future names the signal.
 #[cfg(unix)]
 pub fn shutdown_signal() -> std::io::Result<impl Future<Output = &'static str>> {
-    use tokio::signal::unix::{signal, SignalKind};
+    use tokio::signal::unix::{SignalKind, signal};
 
     let mut terminate = signal(SignalKind::terminate())?;
     let mut interrupt = signal(SignalKind::interrupt())?;

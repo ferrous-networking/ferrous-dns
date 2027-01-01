@@ -1,7 +1,7 @@
 use super::block_source::BlockSource;
+use crate::DomainError;
 use crate::config::BlockResponseMode;
 use crate::dns_record::RecordType;
-use crate::DomainError;
 use std::collections::HashMap;
 use std::net::IpAddr;
 use std::str::FromStr;

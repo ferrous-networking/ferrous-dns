@@ -7,8 +7,8 @@ pub(crate) mod write_errors;
 
 use ferrous_dns_domain::{DomainAction, DomainError};
 use jiff::{
-    fmt::strtime::BrokenDownTime, fmt::temporal::DateTimeParser, tz::Offset, SignedDuration,
-    Timestamp,
+    SignedDuration, Timestamp, fmt::strtime::BrokenDownTime, fmt::temporal::DateTimeParser,
+    tz::Offset,
 };
 use std::borrow::Cow;
 use tracing::{error, warn};

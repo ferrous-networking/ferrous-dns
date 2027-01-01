@@ -10,8 +10,8 @@ use backend::TestDb;
 use ferrous_dns_application::ports::{BulkManagedDomain, CreateManyOutcome, NewManagedDomain};
 use ferrous_dns_domain::{DomainAction, ManagedDomain};
 use jiff::Timestamp;
-use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::time::{Duration, Instant};
 
 const HOUR: i64 = 3_600;

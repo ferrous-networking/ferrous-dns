@@ -1,14 +1,14 @@
 use crate::{
     dto::{
-        config::{sinkhole_to_string, RateLimitConfigResponse},
         AuthConfigResponse, BlockingConfigResponse, ConfigResponse, DatabaseConfigResponse,
         Dns64ConfigResponse, DnsConfigResponse, EncryptedDnsConfigResponse, HealthCheckResponse,
         LoggingConfigResponse, ServerConfigResponse, SettingsDto, UpstreamPoolResponse,
         WebTlsConfigResponse,
+        config::{RateLimitConfigResponse, sinkhole_to_string},
     },
     state::AppState,
 };
-use axum::{extract::State, Json};
+use axum::{Json, extract::State};
 use ferrous_dns_application::tls_certificates::TlsListener;
 use ferrous_dns_domain::config::url_without_password;
 use tracing::{debug, instrument};

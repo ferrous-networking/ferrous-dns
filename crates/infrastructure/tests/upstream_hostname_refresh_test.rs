@@ -9,12 +9,12 @@ mod refresh;
 mod router;
 
 use ferrous_dns_domain::UpstreamPool;
+use ferrous_dns_infrastructure::dns::PoolManager;
 use ferrous_dns_infrastructure::dns::forwarding::HardeningOpts;
 use ferrous_dns_infrastructure::dns::load_balancer::{
-    run_hostname_refresh, HostnameRefreshTimes, Resolution,
+    HostnameRefreshTimes, Resolution, run_hostname_refresh,
 };
 use ferrous_dns_infrastructure::dns::transport::resolver::UpstreamHostResolver;
-use ferrous_dns_infrastructure::dns::PoolManager;
 use router::Router;
 use std::net::{Ipv4Addr, SocketAddr};
 use std::sync::Arc;

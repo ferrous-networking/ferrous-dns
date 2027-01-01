@@ -9,10 +9,10 @@
 
 mod server_process;
 
-use server_process::{wait_for_log_line, Server, TestConfig};
+use server_process::{Server, TestConfig, wait_for_log_line};
+use sqlx::ConnectOptions;
 use sqlx::migrate::Migrator;
 use sqlx::sqlite::{SqliteConnectOptions, SqliteJournalMode};
-use sqlx::ConnectOptions;
 use std::borrow::Cow;
 use std::fs;
 use std::path::{Path, PathBuf};

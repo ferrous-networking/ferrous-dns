@@ -83,10 +83,10 @@ impl ResponseValidator {
 
         // Cookie echo only protects plain-UDP/TCP upstreams; encrypted transports
         // are already authenticated by TLS.
-        if let Some(ref expected) = self.client_cookie {
-            if is_do53(protocol) {
-                self.validate_cookie(msg, protocol, expected)?;
-            }
+        if let Some(ref expected) = self.client_cookie
+            && is_do53(protocol)
+        {
+            self.validate_cookie(msg, protocol, expected)?;
         }
 
         Ok(())

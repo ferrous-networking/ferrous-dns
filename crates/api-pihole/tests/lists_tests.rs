@@ -1,13 +1,13 @@
 mod helpers;
 
 use axum::{
+    Router,
     body::Body,
     http::{Request, StatusCode},
-    Router,
 };
 use helpers::ftl::{self, assert_ftl_shape};
 use http_body_util::BodyExt;
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use tower::ServiceExt;
 
 const SHARED: &str = "https://shared.list/hosts";
@@ -409,9 +409,11 @@ async fn delete_removes_only_the_list_of_the_given_type() {
     .await;
     assert_eq!(status, StatusCode::NO_CONTENT);
 
-    assert!(list(&app, &format!("/lists/{id}?type=block"))
-        .await
-        .is_empty());
+    assert!(
+        list(&app, &format!("/lists/{id}?type=block"))
+            .await
+            .is_empty()
+    );
     let allow = list(&app, &format!("/lists/{id}?type=allow")).await;
     assert_eq!(types_of(&allow), [&ftl::ListType::Allow]);
 
@@ -425,9 +427,11 @@ async fn unknown_lists_are_empty_reads_and_404_deletes() {
     let app = app().await;
 
     assert!(list(&app, "/lists/99999").await.is_empty());
-    assert!(list(&app, "/lists/https%3A%2F%2Fmissing.list?type=block")
-        .await
-        .is_empty());
+    assert!(
+        list(&app, "/lists/https%3A%2F%2Fmissing.list?type=block")
+            .await
+            .is_empty()
+    );
 
     let (status, body) = send(&app, "DELETE", "/lists/99999?type=block", None).await;
     assert_eq!(status, StatusCode::NOT_FOUND);

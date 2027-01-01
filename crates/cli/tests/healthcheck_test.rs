@@ -5,7 +5,7 @@
 
 mod server_process;
 
-use server_process::{wait_for_exit, TestConfig};
+use server_process::{TestConfig, wait_for_exit};
 use std::io::{Read, Write};
 use std::net::{TcpStream, UdpSocket};
 use std::process::{ExitStatus, Stdio};

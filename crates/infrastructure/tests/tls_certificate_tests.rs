@@ -1,5 +1,5 @@
 use ferrous_dns_application::ports::TlsCertificatePort;
-use ferrous_dns_infrastructure::tls::{certificate_not_after, TlsCertificateService};
+use ferrous_dns_infrastructure::tls::{TlsCertificateService, certificate_not_after};
 use std::path::Path;
 use std::time::{SystemTime, UNIX_EPOCH};
 

@@ -1,4 +1,4 @@
-use super::{doh_response_too_large, MAX_DOH_MESSAGE_SIZE};
+use super::{MAX_DOH_MESSAGE_SIZE, doh_response_too_large};
 use bytes::{Bytes, BytesMut};
 use ferrous_dns_domain::DomainError;
 use std::net::SocketAddr;

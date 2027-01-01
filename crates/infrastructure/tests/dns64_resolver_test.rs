@@ -104,19 +104,18 @@ impl DnsResolver for MockInner {
                 }
             }
             RecordType::PTR => {
-                if query.domain.ends_with(".in-addr.arpa") {
-                    if let Some(ref target) = self.ptr_target {
-                        let owner = Name::from_str(&query.domain).unwrap();
-                        let rec = Record::from_rdata(
-                            owner,
-                            120,
-                            RData::PTR(PTR(Name::from_str(target).unwrap())),
-                        );
-                        let mut res = empty_resolution(ResponseCode::NoError);
-                        res.upstream_wire_data =
-                            Some(message_wire(ResponseCode::NoError, vec![rec]));
-                        return Ok(res);
-                    }
+                if query.domain.ends_with(".in-addr.arpa")
+                    && let Some(ref target) = self.ptr_target
+                {
+                    let owner = Name::from_str(&query.domain).unwrap();
+                    let rec = Record::from_rdata(
+                        owner,
+                        120,
+                        RData::PTR(PTR(Name::from_str(target).unwrap())),
+                    );
+                    let mut res = empty_resolution(ResponseCode::NoError);
+                    res.upstream_wire_data = Some(message_wire(ResponseCode::NoError, vec![rec]));
+                    return Ok(res);
                 }
                 Ok(empty_resolution(ResponseCode::NoError))
             }
@@ -148,10 +147,12 @@ async fn synthesizes_aaaa_from_a_on_nodata() {
     // Synthetic AAAA must not carry a DNSSEC status (AD must not be set).
     assert_eq!(res.dnssec_status, None);
     // The A re-query was issued.
-    assert!(inner
-        .calls()
-        .iter()
-        .any(|(d, rt)| d == "example.com" && *rt == RecordType::A));
+    assert!(
+        inner
+            .calls()
+            .iter()
+            .any(|(d, rt)| d == "example.com" && *rt == RecordType::A)
+    );
 }
 
 /// The synthesized AAAA keeps the chain its A answer came through, so CNAME
@@ -248,10 +249,12 @@ async fn reverse_ptr_answer_owner_is_ip6_arpa_name() {
         .unwrap();
 
     // The in-addr.arpa PTR was queried with the embedded IPv4 (93.184.216.34).
-    assert!(inner
-        .calls()
-        .iter()
-        .any(|(d, rt)| d == "34.216.184.93.in-addr.arpa" && *rt == RecordType::PTR));
+    assert!(
+        inner
+            .calls()
+            .iter()
+            .any(|(d, rt)| d == "34.216.184.93.in-addr.arpa" && *rt == RecordType::PTR)
+    );
 
     // The synthesized answer must be owned by the ip6.arpa query name.
     let wire = res.upstream_wire_data.expect("reverse PTR wire");

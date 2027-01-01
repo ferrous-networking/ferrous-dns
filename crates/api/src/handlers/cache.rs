@@ -9,9 +9,9 @@ use crate::{
     utils::period_hours,
 };
 use axum::{
+    Json,
     extract::{Query, State},
     http::StatusCode,
-    Json,
 };
 use ferrous_dns_application::ports::{CacheEntryQuery, CacheEntrySnapshot};
 use ferrous_dns_domain::{DomainError, RecordType};

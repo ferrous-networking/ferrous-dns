@@ -7,8 +7,8 @@ use ferrous_dns_infrastructure::dns::{
     CachedAddresses, CachedData, DnsCache, DnsCacheConfig, EvictionStrategy,
 };
 use std::net::IpAddr;
-use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
 
 #[derive(Default)]
 struct Upstream {
@@ -260,7 +260,7 @@ async fn test_coalesced_followers_keep_local_nodata() {
     use ferrous_dns_infrastructure::dns::{
         BorrowedKey, CachedDnssecStatus, DnsCacheAccess, LocalRecordStatus,
     };
-    use std::sync::{mpsc, Mutex};
+    use std::sync::{Mutex, mpsc};
     use std::time::Duration;
     use tokio::sync::Notify;
 

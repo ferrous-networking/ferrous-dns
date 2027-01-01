@@ -85,10 +85,10 @@ impl UpdateManagedDomainGroupUseCase {
             "Managed domain group updated"
         );
 
-        if changed > 0 {
-            if let Err(e) = self.block_filter_engine.reload().await {
-                error!(error = %e, "Failed to reload block filter after group update");
-            }
+        if changed > 0
+            && let Err(e) = self.block_filter_engine.reload().await
+        {
+            error!(error = %e, "Failed to reload block filter after group update");
         }
 
         Ok(changed)

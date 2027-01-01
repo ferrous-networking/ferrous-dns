@@ -61,7 +61,9 @@ async fn resolve_live(server: &str, domain: &str, qname_0x20: bool) {
             Err(e) => last_err = Some(e),
         }
     }
-    panic!("{server} response for {domain} failed anti-spoofing validation after 4 tries: {last_err:?}");
+    panic!(
+        "{server} response for {domain} failed anti-spoofing validation after 4 tries: {last_err:?}"
+    );
 }
 
 #[tokio::test]

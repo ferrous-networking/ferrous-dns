@@ -17,10 +17,10 @@ use ferrous_dns_domain::{
     QuerySource, RecordType, RecordTypeBlockMode, SafeSearchEngine, ScheduleAction, UserRole,
     WebauthnCredential, YouTubeMode,
 };
-use ferrous_dns_infrastructure::persistence::copy::{copy_database, CopyOptions, RFC3339_COLUMNS};
-use ferrous_dns_infrastructure::persistence::sqlite::database::create_write_pool;
 use ferrous_dns_infrastructure::persistence::Endpoint;
-use jiff::{civil::Time, tz::TimeZone, SignedDuration, Timestamp};
+use ferrous_dns_infrastructure::persistence::copy::{CopyOptions, RFC3339_COLUMNS, copy_database};
+use ferrous_dns_infrastructure::persistence::sqlite::database::create_write_pool;
+use jiff::{SignedDuration, Timestamp, civil::Time, tz::TimeZone};
 use sqlx::{Row, SqlitePool, TypeInfo, ValueRef};
 use std::collections::BTreeMap;
 use std::path::Path;
@@ -738,9 +738,11 @@ async fn test_copy_without_query_log_skips_log_and_rollups() {
         .await
         .unwrap();
 
-    assert!(copied
-        .iter()
-        .all(|(table, _)| !table.starts_with("query_log")));
+    assert!(
+        copied
+            .iter()
+            .all(|(table, _)| !table.starts_with("query_log"))
+    );
     for table in ["query_log", "query_log_minute", "query_log_hour_domain"] {
         assert_eq!(
             postgres

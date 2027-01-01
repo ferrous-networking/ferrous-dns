@@ -431,9 +431,11 @@ async fn test_conditional_pool_servers_are_health_checked_with_their_zone() {
         "corp.example.".to_string(),
         hickory_proto::rr::RecordType::SOA
     )));
-    assert!(public
-        .asked()
-        .contains(&("google.com.".to_string(), hickory_proto::rr::RecordType::A)));
+    assert!(
+        public
+            .asked()
+            .contains(&("google.com.".to_string(), hickory_proto::rr::RecordType::A))
+    );
 }
 
 #[tokio::test]

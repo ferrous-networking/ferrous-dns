@@ -5,9 +5,9 @@
 
 use ferrous_dns_application::ports::ApiTokenRepository;
 use ferrous_dns_infrastructure::persistence::sqlite::SqliteApiTokenRepository;
+use sqlx::SqlitePool;
 use sqlx::migrate::Migrator;
 use sqlx::sqlite::SqlitePoolOptions;
-use sqlx::SqlitePool;
 use std::borrow::Cow;
 
 const VERSION: i64 = 20261113000001;

@@ -216,12 +216,12 @@ impl DatabaseConfig {
             ("url", Some(url)),
             ("migrations_url", self.migrations_url.as_deref()),
         ] {
-            if let Some(value) = value {
-                if !is_postgres_url(value) {
-                    return Err(DomainError::ConfigError(format!(
-                        "database.{field} must start with postgres:// or postgresql://"
-                    )));
-                }
+            if let Some(value) = value
+                && !is_postgres_url(value)
+            {
+                return Err(DomainError::ConfigError(format!(
+                    "database.{field} must start with postgres:// or postgresql://"
+                )));
             }
         }
         Ok(())

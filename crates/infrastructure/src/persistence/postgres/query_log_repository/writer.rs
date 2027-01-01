@@ -1,7 +1,7 @@
 use super::super::{bind_all, numbered, pg_text, whole_second};
+use crate::persistence::shared::Bind;
 use crate::persistence::shared::query_log::batch::{BatchTx, BatchWriter};
 use crate::persistence::shared::query_log::entry::QueryLogEntry;
-use crate::persistence::shared::Bind;
 use jiff::Timestamp;
 use jiff_sqlx::ToSqlx;
 use sqlx::{Acquire, AssertSqlSafe, PgPool, Postgres, Transaction};

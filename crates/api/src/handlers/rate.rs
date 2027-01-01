@@ -4,8 +4,8 @@ use crate::{
     state::AppState,
 };
 use axum::{
-    extract::{Query, State},
     Json,
+    extract::{Query, State},
 };
 use ferrous_dns_application::use_cases::RateUnit;
 use tracing::{debug, instrument};

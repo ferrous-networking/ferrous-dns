@@ -5,8 +5,8 @@ use crate::{
     utils::period_hours,
 };
 use axum::{
-    extract::{Query, State},
     Json,
+    extract::{Query, State},
 };
 use tracing::instrument;
 

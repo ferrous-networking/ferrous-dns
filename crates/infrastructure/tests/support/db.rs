@@ -1,8 +1,8 @@
 //! In-memory SQLite pool carrying the production schema, so repository tests
 //! exercise the real constraints and cascades instead of hand-written DDL.
 
-use sqlx::sqlite::SqlitePoolOptions;
 use sqlx::SqlitePool;
+use sqlx::sqlite::SqlitePoolOptions;
 
 /// Fresh in-memory database with every migration applied. The migrations seed
 /// the default group (`id = 1, is_default = 1`).

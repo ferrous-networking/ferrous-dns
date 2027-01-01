@@ -9,8 +9,8 @@ use std::io;
 use std::net::{IpAddr, SocketAddr};
 use std::os::unix::io::AsRawFd;
 use std::sync::Arc;
-use tokio::io::unix::AsyncFd;
 use tokio::io::Interest;
+use tokio::io::unix::AsyncFd;
 use tokio::sync::{OwnedSemaphorePermit, Semaphore};
 use tracing::{error, warn};
 
@@ -222,10 +222,10 @@ async fn run_udp_worker_batch(
                 );
             }
 
-            if let Err(e) = send_batch.flush(fd) {
-                if e.kind() != io::ErrorKind::WouldBlock {
-                    error!(worker = worker_id, error = %e, "UDP sendmmsg error");
-                }
+            if let Err(e) = send_batch.flush(fd)
+                && e.kind() != io::ErrorKind::WouldBlock
+            {
+                error!(worker = worker_id, error = %e, "UDP sendmmsg error");
             }
 
             for resp in &pending_wire {

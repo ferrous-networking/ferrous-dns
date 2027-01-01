@@ -271,16 +271,18 @@ async fn test_cached_private_answer_for_public_domain_is_blocked() {
 
     let use_case = make_use_case(resolver, None);
 
-    assert!(use_case
-        .try_cache_direct(
-            "evil.com",
-            RecordType::A,
-            "127.0.0.1".parse().unwrap(),
-            ferrous_dns_domain::ClientProtocol::Udp,
-            None,
-            |_, _, _cookie| Some(()),
-        )
-        .is_none());
+    assert!(
+        use_case
+            .try_cache_direct(
+                "evil.com",
+                RecordType::A,
+                "127.0.0.1".parse().unwrap(),
+                ferrous_dns_domain::ClientProtocol::Udp,
+                None,
+                |_, _, _cookie| Some(()),
+            )
+            .is_none()
+    );
     let result = use_case.execute(&dns_request("evil.com")).await;
     assert!(matches!(result, Err(DomainError::Blocked)));
 }

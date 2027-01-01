@@ -149,10 +149,10 @@ fn replace_file(
     }
 
     // The new document is already in place; a failed sync only delays its durability.
-    if let Some(dir) = target.parent() {
-        if let Err(e) = File::open(dir).and_then(|dir| dir.sync_all()) {
-            tracing::warn!(path = %dir.display(), error = %e, "Failed to sync the config directory after saving");
-        }
+    if let Some(dir) = target.parent()
+        && let Err(e) = File::open(dir).and_then(|dir| dir.sync_all())
+    {
+        tracing::warn!(path = %dir.display(), error = %e, "Failed to sync the config directory after saving");
     }
     Ok(())
 }
@@ -252,10 +252,10 @@ fn overwrite_in_place(target: &Path, contents: &[u8]) -> io::Result<()> {
 }
 
 fn remove_temp(temp: &Path) {
-    if let Err(e) = std::fs::remove_file(temp) {
-        if e.kind() != io::ErrorKind::NotFound {
-            tracing::warn!(path = %temp.display(), error = %e, "Failed to remove temporary config file");
-        }
+    if let Err(e) = std::fs::remove_file(temp)
+        && e.kind() != io::ErrorKind::NotFound
+    {
+        tracing::warn!(path = %temp.display(), error = %e, "Failed to remove temporary config file");
     }
 }
 

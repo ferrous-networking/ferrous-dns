@@ -3,8 +3,8 @@ use crate::dns::forwarding::{DnsResponse, ResponseValidator};
 use ferrous_dns_domain::{DnsProtocol, DomainError, UpstreamStrategy};
 use rustc_hash::FxBuildHasher;
 use std::collections::HashMap;
-use std::sync::atomic::AtomicUsize;
 use std::sync::Arc;
+use std::sync::atomic::AtomicUsize;
 
 /// Display name per configured upstream. Keys are config, not client input,
 /// so the non-DoS-resistant Fx hasher is safe here.

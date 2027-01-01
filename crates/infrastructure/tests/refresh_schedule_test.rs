@@ -3,8 +3,8 @@
 
 use ferrous_dns_domain::RecordType;
 use ferrous_dns_infrastructure::dns::cache::{
-    refresh_due_at, CacheKey, RefreshSchedule, ScheduledRefresh, SweepFrom, TimerKind,
-    REFRESH_LEAD_SECS,
+    CacheKey, REFRESH_LEAD_SECS, RefreshSchedule, ScheduledRefresh, SweepFrom, TimerKind,
+    refresh_due_at,
 };
 
 const INSERTED: u64 = 1_000_000;

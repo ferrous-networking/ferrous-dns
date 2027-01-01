@@ -9,11 +9,11 @@ use data_encoding::BASE32_DNSSEC;
 use ferrous_dns_domain::DnssecStatus;
 use ferrous_dns_infrastructure::dns::dnssec::validation::authority::collect_verified_denial;
 use ferrous_dns_infrastructure::dns::dnssec::validation::denial::{
-    classify_ds_denial, prove_denial, VerifiedNsec, VerifiedNsec3,
+    VerifiedNsec, VerifiedNsec3, classify_ds_denial, prove_denial,
 };
 use ferrous_dns_infrastructure::dns::dnssec::{DnskeyRecord, DsDenial};
-use hickory_proto::dnssec::rdata::{DNSSECRData, NSEC, NSEC3};
 use hickory_proto::dnssec::Nsec3HashAlgorithm;
+use hickory_proto::dnssec::rdata::{DNSSECRData, NSEC, NSEC3};
 use hickory_proto::op::ResponseCode;
 use hickory_proto::rr::domain::Label;
 use hickory_proto::rr::{Name, RData, Record, RecordType};

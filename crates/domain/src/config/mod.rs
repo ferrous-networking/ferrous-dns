@@ -26,12 +26,12 @@ pub use auth::{AdminConfig, AuthConfig, WebauthnConfig};
 pub use blocking::{BlockResponseMode, BlockingConfig, DEFAULT_BLOCK_TTL};
 pub use cache_eviction::CacheEvictionStrategy;
 pub use database::{
-    is_postgres_url, url_has_password, url_without_password, DatabaseBackend, DatabaseConfig,
+    DatabaseBackend, DatabaseConfig, is_postgres_url, url_has_password, url_without_password,
 };
 pub use dga_detection::{DgaDetectionAction, DgaDetectionConfig};
 pub use dns::DnsConfig;
-pub use dns64::{Dns64Config, DEFAULT_DNS64_PREFIX};
 pub use dns_cookies::DnsCookiesConfig;
+pub use dns64::{DEFAULT_DNS64_PREFIX, Dns64Config};
 pub use dnssec::DnssecMode;
 pub use encrypted_dns::EncryptedDnsConfig;
 pub use health::HealthCheckConfig;

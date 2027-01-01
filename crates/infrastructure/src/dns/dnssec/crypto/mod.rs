@@ -1,7 +1,7 @@
 use super::types::{DnskeyRecord, DsRecord};
 use ferrous_dns_domain::DomainError;
-use hickory_proto::dnssec::rdata::RRSIG;
 use hickory_proto::dnssec::TBS;
+use hickory_proto::dnssec::rdata::RRSIG;
 use hickory_proto::rr::{DNSClass, Name, Record};
 use ring::signature;
 use sha1::{Digest, Sha1};
@@ -234,13 +234,13 @@ fn parse_rsa_key(key_data: &[u8]) -> Result<(&[u8], &[u8]), DomainError> {
         [] => {
             return Err(DomainError::InvalidDnsResponse(
                 "Empty RSA public key".into(),
-            ))
+            ));
         }
         [0, hi, lo, ..] => (usize::from(u16::from_be_bytes([*hi, *lo])), 3),
         [0, ..] => {
             return Err(DomainError::InvalidDnsResponse(
                 "RSA key too short for long form".into(),
-            ))
+            ));
         }
         [len, ..] => (usize::from(*len), 1),
     };

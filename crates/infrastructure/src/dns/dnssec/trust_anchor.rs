@@ -1,6 +1,6 @@
 use super::crypto;
 use super::types::{DnskeyRecord, DsRecord};
-use base64::{engine::general_purpose::STANDARD, Engine};
+use base64::{Engine, engine::general_purpose::STANDARD};
 use data_encoding::HEXLOWER_PERMISSIVE;
 use ferrous_dns_domain::DomainError;
 use std::fmt::Display;

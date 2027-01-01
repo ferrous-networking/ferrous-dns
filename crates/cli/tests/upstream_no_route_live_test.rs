@@ -12,7 +12,7 @@ use hickory_proto::rr::rdata::{A, AAAA};
 use hickory_proto::rr::{Name, RData, Record, RecordType};
 use serde_json::Value;
 use server_process::{
-    accepts_within, http_get, server_log, skip_without_seccomp, FakeUpstream, TestConfig,
+    FakeUpstream, TestConfig, accepts_within, http_get, server_log, skip_without_seccomp,
 };
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr, UdpSocket};
 use std::thread::sleep;

@@ -14,14 +14,14 @@ use async_trait::async_trait;
 use bytes::Bytes;
 use ferrous_dns_application::ports::{DnsResolution, DnsResolver};
 use ferrous_dns_domain::{DnsQuery, DomainError, RecordType};
-use ferrous_dns_infrastructure::dns::cache::{coarse_clock, CacheKey};
+use ferrous_dns_infrastructure::dns::cache::{CacheKey, coarse_clock};
 use ferrous_dns_infrastructure::dns::forwarding::ResponseParser;
 use ferrous_dns_infrastructure::dns::{
     CachedData, ColdThresholds, DnsCache, DnsCacheConfig, ScheduledRefresh, TimerKind,
 };
 use refresh::{
-    address, cached_addresses, cname, no_ranking, refresh_cache, refresh_cache_config,
-    start_worker, wait_until, NEW_IP, OLD_IP,
+    NEW_IP, OLD_IP, address, cached_addresses, cname, no_ranking, refresh_cache,
+    refresh_cache_config, start_worker, wait_until,
 };
 use std::net::IpAddr;
 use std::sync::atomic::{AtomicUsize, Ordering};

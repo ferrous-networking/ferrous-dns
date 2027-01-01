@@ -146,10 +146,12 @@ async fn test_backup_refuses_a_dangling_symlink_target() {
         .expect_err("the symlink must not be replaced");
 
     assert!(err.to_string().contains("already exists"), "{err}");
-    assert!(std::fs::symlink_metadata(&target)
-        .unwrap()
-        .file_type()
-        .is_symlink());
+    assert!(
+        std::fs::symlink_metadata(&target)
+            .unwrap()
+            .file_type()
+            .is_symlink()
+    );
     assert!(
         !partial(&target).exists(),
         "the partial file was left behind"

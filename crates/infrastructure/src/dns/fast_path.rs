@@ -1,4 +1,4 @@
-use super::wire_response::{QuestionName, COOKIE_OPTION_CODE};
+use super::wire_response::{COOKIE_OPTION_CODE, QuestionName};
 use ferrous_dns_domain::{EdnsCookie, RecordType};
 
 const MAX_DOMAIN_LEN: usize = 253;

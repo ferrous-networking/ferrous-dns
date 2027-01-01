@@ -2,7 +2,7 @@ use std::sync::Arc;
 
 use ferrous_dns_domain::{BindAddress, Config, DomainError};
 use tokio::sync::{Mutex, OwnedMutexGuard, RwLock};
-use tracing::{info, instrument, Instrument};
+use tracing::{Instrument, info, instrument};
 
 use crate::ports::{ConfigFilePersistence, UpstreamReloadPort};
 

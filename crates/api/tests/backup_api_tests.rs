@@ -1,14 +1,14 @@
 use axum::{
+    Router,
     body::Body,
     http::{Request, StatusCode},
-    Router,
 };
 use ferrous_dns_domain::{
     BindAddress, Config, LocalDnsRecord, LocalRecordType, UpstreamPool, UpstreamStrategy,
 };
-use helpers::{get_json, TestApp};
+use helpers::{TestApp, get_json};
 use http_body_util::BodyExt;
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use tower::ServiceExt;
 
 mod helpers;
@@ -355,9 +355,11 @@ async fn test_web_bind_address_survives_export_import_roundtrip() {
 async fn test_import_of_an_older_backup_keeps_this_servers_web_bind_address() {
     let TestApp { router, config, .. } = test_app().await;
     config.write().await.server.web_bind_address = Some("127.0.0.1".parse().unwrap());
-    assert!(minimal_backup_json()["config"]["server"]
-        .get("web_bind_address")
-        .is_none());
+    assert!(
+        minimal_backup_json()["config"]["server"]
+            .get("web_bind_address")
+            .is_none()
+    );
 
     let payload = serde_json::to_vec(&minimal_backup_json()).unwrap();
     let response = router.oneshot(import_request(&payload)).await.unwrap();
@@ -596,11 +598,12 @@ async fn test_import_new_local_record_is_added_to_config() {
     assert_eq!(json["summary"]["local_records_skipped"], 0);
 
     let cfg = config.read().await;
-    assert!(cfg
-        .dns
-        .local_records
-        .iter()
-        .any(|r| r.hostname == "printer"));
+    assert!(
+        cfg.dns
+            .local_records
+            .iter()
+            .any(|r| r.hostname == "printer")
+    );
 }
 
 #[tokio::test]
@@ -1158,11 +1161,12 @@ async fn test_import_ipv6_aaaa_records() {
     assert_eq!(json["summary"]["local_records_imported"], 2);
 
     let cfg = config.read().await;
-    assert!(cfg
-        .dns
-        .local_records
-        .iter()
-        .any(|r| r.hostname == "v6host" && r.record_type == LocalRecordType::AAAA));
+    assert!(
+        cfg.dns
+            .local_records
+            .iter()
+            .any(|r| r.hostname == "v6host" && r.record_type == LocalRecordType::AAAA)
+    );
 }
 
 #[tokio::test]

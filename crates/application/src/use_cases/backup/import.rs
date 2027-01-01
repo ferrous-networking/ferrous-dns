@@ -133,10 +133,10 @@ impl ImportConfigUseCase {
 
         // The creator above deliberately skips the per-source reload, so the
         // whole batch costs one block index rebuild instead of one each.
-        if blocklist_sources_imported > 0 {
-            if let Err(e) = self.block_filter_engine.reload().await {
-                error!(error = %e, "Failed to reload block filter after backup import");
-            }
+        if blocklist_sources_imported > 0
+            && let Err(e) = self.block_filter_engine.reload().await
+        {
+            error!(error = %e, "Failed to reload block filter after backup import");
         }
 
         let (local_records_imported, local_records_skipped) =
@@ -459,15 +459,11 @@ impl ImportConfigUseCase {
                 }
             }
         }
-        if malware_changed {
-            if let Err(e) = self.malware_exemptions.reload().await {
-                error!(error = %e, "Failed to reload malware detection exemptions after backup import");
-            }
+        if malware_changed && let Err(e) = self.malware_exemptions.reload().await {
+            error!(error = %e, "Failed to reload malware detection exemptions after backup import");
         }
-        if enabled_changed {
-            if let Err(e) = self.block_filter_engine.load_client_groups().await {
-                error!(error = %e, "Failed to reload client groups after backup import");
-            }
+        if enabled_changed && let Err(e) = self.block_filter_engine.load_client_groups().await {
+            error!(error = %e, "Failed to reload client groups after backup import");
         }
     }
 

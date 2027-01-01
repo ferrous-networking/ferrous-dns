@@ -1,7 +1,7 @@
 use ferrous_dns_domain::Config;
 use std::io::IsTerminal;
 use tracing::{info, warn};
-use tracing_subscriber::{filter::LevelFilter, fmt, prelude::*, reload, Registry};
+use tracing_subscriber::{Registry, filter::LevelFilter, fmt, prelude::*, reload};
 
 pub type LogLevelHandle = reload::Handle<LevelFilter, Registry>;
 

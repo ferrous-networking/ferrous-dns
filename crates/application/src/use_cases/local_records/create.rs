@@ -4,7 +4,7 @@ use async_trait::async_trait;
 use ferrous_dns_domain::{Config, DomainError, LocalDnsRecord};
 use tokio::sync::RwLock;
 
-use super::{save_failed, validate, LiveRecordSinks};
+use super::{LiveRecordSinks, save_failed, validate};
 use crate::ports::{
     ConfigRepository, DnsCachePort, LocalRecordCreator, PtrRecordRegistry, WildcardRecordRegistry,
 };

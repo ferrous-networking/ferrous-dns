@@ -3,7 +3,7 @@ use axum::http::{Request, StatusCode};
 use ferrous_dns_api::create_api_router_with_openapi;
 use ferrous_dns_application::ports::QueryLogRepository;
 use ferrous_dns_domain::{ClientProtocol, QueryLog, QuerySource, RecordType};
-use helpers::{get_json, TestApp};
+use helpers::{TestApp, get_json};
 use serde_json::Value;
 use std::time::Duration;
 use tower::ServiceExt;

@@ -8,16 +8,16 @@
 mod catalog;
 mod values;
 
-use super::{postgres, sqlite, Endpoint};
+use super::{Endpoint, postgres, sqlite};
 use ferrous_dns_domain::DomainError;
-use futures::stream::BoxStream;
 use futures::TryStreamExt;
+use futures::stream::BoxStream;
 use std::collections::BTreeSet;
 use tracing::{info, warn};
 
 pub(crate) use catalog::{ColumnKind, Table};
 pub use values::RFC3339_COLUMNS;
-pub(crate) use values::{read_err, Value};
+pub(crate) use values::{Value, read_err};
 
 /// Rows per INSERT, at most; fewer when the columns would pass the bind limit.
 const MAX_BATCH_ROWS: usize = 1_000;

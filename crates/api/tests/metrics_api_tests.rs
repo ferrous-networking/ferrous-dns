@@ -3,7 +3,7 @@
 //! These exercise the pure `render_metrics` function with hand-built snapshots,
 //! so no `AppState` or database is required.
 
-use ferrous_dns_api::{render_metrics, MetricsInputs};
+use ferrous_dns_api::{MetricsInputs, render_metrics};
 use ferrous_dns_application::drop_counter::ShedTotals;
 use ferrous_dns_application::ports::{
     AggregateStatus, CacheMetricsSnapshot, IpFamily, ResolvedEndpointHealth, UpstreamGroupHealth,

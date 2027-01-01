@@ -831,16 +831,18 @@ async fn test_an_explicit_allow_lifts_cname_cloaking_on_a_cached_answer() {
     let use_case = make_use_case(resolver, filter, log);
     let request = DnsRequest::new("analytics.seusite.com", RecordType::A, CLIENT_IP);
 
-    assert!(use_case
-        .try_cache_direct(
-            "analytics.seusite.com",
-            RecordType::A,
-            CLIENT_IP,
-            ClientProtocol::Udp,
-            None,
-            served,
-        )
-        .is_some());
+    assert!(
+        use_case
+            .try_cache_direct(
+                "analytics.seusite.com",
+                RecordType::A,
+                CLIENT_IP,
+                ClientProtocol::Udp,
+                None,
+                served,
+            )
+            .is_some()
+    );
     assert!(use_case.execute(&request).await.is_ok());
 }
 

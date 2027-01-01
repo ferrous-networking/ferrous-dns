@@ -3,9 +3,9 @@ use ferrous_dns_application::ports::{
     RegisteredCredential, SessionRepository, UserProvider, WebauthnService,
 };
 use ferrous_dns_application::use_cases::{
-    session_handle, DiscoverablePasskeyLoginUseCase, GetAuthStatusUseCase, IssuedSession,
-    LoginOutcome, LoginUseCase, RegisterPasskeyUseCase, ValidateSessionUseCase,
-    MAX_PENDING_ANONYMOUS_CHALLENGES,
+    DiscoverablePasskeyLoginUseCase, GetAuthStatusUseCase, IssuedSession, LoginOutcome,
+    LoginUseCase, MAX_PENDING_ANONYMOUS_CHALLENGES, RegisterPasskeyUseCase, ValidateSessionUseCase,
+    session_handle,
 };
 use ferrous_dns_domain::config::auth::AdminConfig;
 use ferrous_dns_domain::{
@@ -678,10 +678,12 @@ async fn totp_enrolled_login_accepts_totp_and_single_use_recovery_codes() {
     );
 
     // Wrong code is rejected; challenge survives for retry.
-    assert!(verify_uc
-        .execute(&challenge_token, "000000", PEER, "127.0.0.1", "agent")
-        .await
-        .is_err());
+    assert!(
+        verify_uc
+            .execute(&challenge_token, "000000", PEER, "127.0.0.1", "agent")
+            .await
+            .is_err()
+    );
 
     // Phase 2: correct code → session honoring remember_me.
     let issued = verify_uc
@@ -1095,11 +1097,13 @@ async fn discoverable_passkey_login_mints_session_and_persists_counter() {
     // finish_discoverable reported sign_count 99 — it must be persisted.
     assert_eq!(persisted.load(std::sync::atomic::Ordering::SeqCst), 99);
     // The session was actually stored.
-    assert!(session_repo
-        .get_by_id(issued.session.id.as_ref())
-        .await
-        .unwrap()
-        .is_some());
+    assert!(
+        session_repo
+            .get_by_id(issued.session.id.as_ref())
+            .await
+            .unwrap()
+            .is_some()
+    );
 }
 
 /// A disabled account holding a registered resident passkey must NOT be able to

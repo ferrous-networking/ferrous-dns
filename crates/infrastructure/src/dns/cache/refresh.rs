@@ -1,7 +1,7 @@
 use super::coarse_clock::coarse_now_secs;
 use super::key::CacheKey;
 use super::record::CachedRecord;
-use super::schedule::{ScheduledRefresh, TimerKind, REFRESH_LEAD_SECS};
+use super::schedule::{REFRESH_LEAD_SECS, ScheduledRefresh, TimerKind};
 use super::storage::DnsCache;
 use ferrous_dns_domain::RecordType;
 use std::cmp::Ordering;

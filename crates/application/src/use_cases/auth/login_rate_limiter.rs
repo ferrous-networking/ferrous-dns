@@ -150,9 +150,11 @@ mod tests {
         let now = Instant::now();
         fail(&limiter, CLIENT, 3, now);
 
-        assert!(limiter
-            .check_at(CLIENT, now + WINDOW - Duration::from_secs(1))
-            .is_err());
+        assert!(
+            limiter
+                .check_at(CLIENT, now + WINDOW - Duration::from_secs(1))
+                .is_err()
+        );
         assert!(limiter.check_at(CLIENT, now + WINDOW).is_ok());
     }
 

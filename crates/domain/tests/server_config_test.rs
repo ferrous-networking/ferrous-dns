@@ -163,10 +163,12 @@ fn a_hostname_bind_address_is_rejected_at_parse_time() {
 
 #[test]
 fn a_bracketed_ipv4_bind_address_is_rejected() {
-    assert!(toml::from_str::<ServerConfig>(
-        "dns_port = 53\nweb_port = 8080\nbind_address = \"[127.0.0.1]\"",
-    )
-    .is_err());
+    assert!(
+        toml::from_str::<ServerConfig>(
+            "dns_port = 53\nweb_port = 8080\nbind_address = \"[127.0.0.1]\"",
+        )
+        .is_err()
+    );
 }
 
 #[test]

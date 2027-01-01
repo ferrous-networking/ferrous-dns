@@ -13,7 +13,7 @@ mod server_process;
 use hickory_proto::op::{Message, MessageType, OpCode, Query, ResponseCode};
 use hickory_proto::rr::rdata::A;
 use hickory_proto::rr::{Name, RData, Record, RecordType};
-use server_process::{http_get, server_log, wait_for_exit, FakeUpstream, TestConfig};
+use server_process::{FakeUpstream, TestConfig, http_get, server_log, wait_for_exit};
 use sqlx::postgres::PgConnectOptions;
 use sqlx::{AssertSqlSafe, ConnectOptions, Connection};
 use std::fs;

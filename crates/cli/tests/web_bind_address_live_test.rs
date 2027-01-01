@@ -5,7 +5,7 @@
 
 mod server_process;
 
-use server_process::{accepts_within, http_status, is_refused, TestConfig};
+use server_process::{TestConfig, accepts_within, http_status, is_refused};
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 use std::time::Duration;
 

@@ -1,6 +1,6 @@
+use crate::RecordType;
 use crate::errors::domain_error::DomainError;
 use crate::value_objects::validators::exceeds_chars;
-use crate::RecordType;
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
 use std::time::Duration;

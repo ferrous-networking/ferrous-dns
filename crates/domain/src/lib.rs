@@ -5,12 +5,12 @@ pub mod errors;
 pub mod value_objects;
 
 pub use config::{
-    AdminConfig, AuthConfig, BindAddress, BlockResponseMode, Config, DgaDetectionAction,
-    DgaDetectionConfig, Dns64Config, DnsConfig, DnsCookiesConfig, DnssecMode, EncryptedDnsConfig,
-    HealthCheckConfig, LocalDnsRecord, LocalRecordType, NxdomainHijackAction, NxdomainHijackConfig,
-    RateLimitConfig, ResponseIpFilterAction, ResponseIpFilterConfig, ServerConfig, TunnelingAction,
-    TunnelingDetectionConfig, UpstreamPool, UpstreamStrategy, WebauthnConfig, DEFAULT_BLOCK_TTL,
-    DEFAULT_DNS64_PREFIX,
+    AdminConfig, AuthConfig, BindAddress, BlockResponseMode, Config, DEFAULT_BLOCK_TTL,
+    DEFAULT_DNS64_PREFIX, DgaDetectionAction, DgaDetectionConfig, Dns64Config, DnsConfig,
+    DnsCookiesConfig, DnssecMode, EncryptedDnsConfig, HealthCheckConfig, LocalDnsRecord,
+    LocalRecordType, NxdomainHijackAction, NxdomainHijackConfig, RateLimitConfig,
+    ResponseIpFilterAction, ResponseIpFilterConfig, ServerConfig, TunnelingAction,
+    TunnelingDetectionConfig, UpstreamPool, UpstreamStrategy, WebauthnConfig,
 };
 pub use dns_record::RecordType;
 pub use entities::api_token::{ApiToken, MIN_CUSTOM_KEY_CHARS};
@@ -37,7 +37,7 @@ pub use entities::query_log::{
 pub use entities::regex_filter::RegexFilter;
 pub use entities::safe_search::{SafeSearchConfig, SafeSearchEngine, YouTubeMode};
 pub use entities::schedule::{
-    evaluate_slots, GroupOverride, ScheduleAction, ScheduleProfile, TimeSlot,
+    GroupOverride, ScheduleAction, ScheduleProfile, TimeSlot, evaluate_slots,
 };
 pub use entities::service_catalog::ServiceDefinition;
 pub use entities::user::{User, UserRole, UserSource};

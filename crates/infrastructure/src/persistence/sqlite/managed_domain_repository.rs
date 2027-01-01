@@ -1,7 +1,7 @@
-use crate::persistence::shared::managed_domains::{self, expiry_after, BulkCreateStore};
+use crate::persistence::shared::managed_domains::{self, BulkCreateStore, expiry_after};
 use crate::persistence::shared::mappers::{
-    self, row_to_managed_domain, row_to_managed_domain_group, MANAGED_DOMAIN_COLUMNS,
-    MANAGED_DOMAIN_GROUP_AGGREGATES,
+    self, MANAGED_DOMAIN_COLUMNS, MANAGED_DOMAIN_GROUP_AGGREGATES, row_to_managed_domain,
+    row_to_managed_domain_group,
 };
 use crate::persistence::shared::write_errors;
 use crate::persistence::shared::{contains_pattern, db_err, sql_ts};

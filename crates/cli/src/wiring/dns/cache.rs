@@ -1,8 +1,8 @@
-use ferrous_dns_domain::config::CacheEvictionStrategy;
 use ferrous_dns_domain::Config;
+use ferrous_dns_domain::config::CacheEvictionStrategy;
 use ferrous_dns_infrastructure::dns::{
-    cache::{DnsCache, DnsCacheConfig, EvictionStrategy},
     CachedAddresses, CachedData,
+    cache::{DnsCache, DnsCacheConfig, EvictionStrategy},
 };
 use std::sync::Arc;
 use tracing::info;

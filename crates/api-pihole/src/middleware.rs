@@ -23,10 +23,10 @@ pub async fn require_pihole_auth(
         return next.run(request).await;
     }
 
-    if let Some(sid) = extract_sid(request.headers(), request.uri()) {
-        if state.auth.validate_session.execute(&sid).await.is_ok() {
-            return next.run(request).await;
-        }
+    if let Some(sid) = extract_sid(request.headers(), request.uri())
+        && state.auth.validate_session.execute(&sid).await.is_ok()
+    {
+        return next.run(request).await;
     }
 
     PiholeApiError(DomainError::AuthRequired).into_response()

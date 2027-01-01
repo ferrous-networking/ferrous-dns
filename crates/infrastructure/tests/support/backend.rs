@@ -10,9 +10,9 @@
 #![allow(dead_code)]
 
 use ferrous_dns_domain::config::DatabaseConfig;
-use ferrous_dns_infrastructure::persistence::postgres::{self, numbered, PostgresPools};
-use ferrous_dns_infrastructure::persistence::sqlite::{self, SqlitePools};
 use ferrous_dns_infrastructure::persistence::Stores;
+use ferrous_dns_infrastructure::persistence::postgres::{self, PostgresPools, numbered};
+use ferrous_dns_infrastructure::persistence::sqlite::{self, SqlitePools};
 use jiff::Timestamp;
 use jiff_sqlx::ToSqlx;
 use sqlx::postgres::{PgConnectOptions, PgPoolOptions};

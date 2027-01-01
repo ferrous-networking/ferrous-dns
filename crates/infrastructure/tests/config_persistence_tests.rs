@@ -943,10 +943,12 @@ fn test_save_through_a_symlink_rewrites_the_target_and_keeps_the_link() {
     config.server.web_port = 9090;
     save_config_to_file(&config, link.to_str().unwrap()).unwrap();
 
-    assert!(std::fs::symlink_metadata(&link)
-        .unwrap()
-        .file_type()
-        .is_symlink());
+    assert!(
+        std::fs::symlink_metadata(&link)
+            .unwrap()
+            .file_type()
+            .is_symlink()
+    );
     assert_eq!(
         load_config(&std::fs::read_to_string(&target).unwrap())
             .server

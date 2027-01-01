@@ -1,12 +1,12 @@
-use axum::extract::{Query, State};
 use axum::Json;
+use axum::extract::{Query, State};
 use serde::Deserialize;
 use std::collections::{BTreeMap, HashMap};
 
 use crate::{
     dto::history::{ClientHistoryBucket, HistoryClient, HistoryClientsResponse},
     errors::PiholeApiError,
-    handlers::stats::{bucket_centre, history_buckets, HISTORY_BUCKET_SECS},
+    handlers::stats::{HISTORY_BUCKET_SECS, bucket_centre, history_buckets},
     state::PiholeAppState,
 };
 

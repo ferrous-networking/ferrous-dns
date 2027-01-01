@@ -10,8 +10,8 @@
 mod ports;
 
 use ferrous_dns_application::ports::DnsResolver;
-use ferrous_dns_application::use_cases::dns::DnsRateLimiter;
 use ferrous_dns_application::use_cases::HandleDnsQueryUseCase;
+use ferrous_dns_application::use_cases::dns::DnsRateLimiter;
 use ferrous_dns_domain::{
     ClientProtocol, DnsRequest, DomainError, RateLimitConfig, RecordType, UpstreamPool,
     UpstreamStrategy,

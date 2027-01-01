@@ -1,13 +1,13 @@
 mod helpers;
 
 use axum::{
+    Router,
     body::Body,
     http::{Request, StatusCode},
-    Router,
 };
 use helpers::ftl::{self, assert_ftl_shape};
 use http_body_util::BodyExt;
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use tower::ServiceExt;
 
 /// Status and body; an empty body comes back as `null`.

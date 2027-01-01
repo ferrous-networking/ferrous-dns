@@ -1,8 +1,8 @@
 use anyhow::Context;
 use ferrous_dns_domain::Config;
+use ferrous_dns_infrastructure::dns::PoolManager;
 use ferrous_dns_infrastructure::dns::dnssec::{DnssecCache, TrustAnchorStore};
 use ferrous_dns_infrastructure::dns::resolver::{NonFqdn, QueryFilters, ResolverBuilder};
-use ferrous_dns_infrastructure::dns::PoolManager;
 use std::net::{Ipv6Addr, SocketAddr};
 use std::sync::Arc;
 use tracing::{debug, info, warn};

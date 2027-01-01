@@ -209,11 +209,12 @@ async fn test_save_reports_a_conflict_for_a_domain_another_name_holds() {
         }
         other => panic!("expected a conflict, got {other:?}"),
     }
-    assert!(repo
-        .list_by_name_group("My site", 1)
-        .await
-        .unwrap()
-        .is_empty());
+    assert!(
+        repo.list_by_name_group("My site", 1)
+            .await
+            .unwrap()
+            .is_empty()
+    );
 }
 
 #[tokio::test]
@@ -568,11 +569,12 @@ async fn test_group_update_moves_the_name_to_another_group() {
         .unwrap();
 
     assert_eq!(changed, 1);
-    assert!(repo
-        .list_by_name_group("My site", 1)
-        .await
-        .unwrap()
-        .is_empty());
+    assert!(
+        repo.list_by_name_group("My site", 1)
+            .await
+            .unwrap()
+            .is_empty()
+    );
     let moved = repo.list_by_name_group("My site", target_id).await.unwrap();
     assert_eq!(moved.len(), 1);
     assert_eq!(moved[0].group_id, target_id);
@@ -660,11 +662,12 @@ async fn test_group_delete_removes_every_rule_of_the_name_and_only_it() {
     let deleted = use_case.execute("My site", 1).await.unwrap();
 
     assert_eq!(deleted, 2);
-    assert!(repo
-        .list_by_name_group("My site", 1)
-        .await
-        .unwrap()
-        .is_empty());
+    assert!(
+        repo.list_by_name_group("My site", 1)
+            .await
+            .unwrap()
+            .is_empty()
+    );
     assert_eq!(repo.list_by_name_group("Other", 1).await.unwrap().len(), 1);
     assert_eq!(engine.reload_count().await, 1);
 }

@@ -8,7 +8,7 @@ use ferrous_dns_application::ports::{ApiKeyMaterial, ApiTokenRepository};
 use ferrous_dns_domain::{ApiToken, DomainError};
 
 use crate::persistence::shared::db_err;
-use crate::persistence::shared::mappers::{self, row_to_token, TOKEN_COLUMNS};
+use crate::persistence::shared::mappers::{self, TOKEN_COLUMNS, row_to_token};
 use crate::persistence::shared::write_errors;
 
 pub struct PostgresApiTokenRepository {

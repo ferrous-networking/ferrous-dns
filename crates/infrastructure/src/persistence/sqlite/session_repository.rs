@@ -1,4 +1,4 @@
-use crate::persistence::shared::mappers::{self, row_to_session, SESSION_COLUMNS};
+use crate::persistence::shared::mappers::{self, SESSION_COLUMNS, row_to_session};
 use crate::persistence::sqlite::sql_now;
 
 use async_trait::async_trait;

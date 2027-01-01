@@ -2,9 +2,9 @@ use std::fmt::Write;
 use std::sync::Arc;
 
 use jiff::{
+    SignedDuration, Timestamp,
     fmt::strtime::BrokenDownTime,
     tz::{Offset, TimeZone},
-    SignedDuration, Timestamp,
 };
 use ring::rand::SecureRandom;
 use sha2::{Digest, Sha256};

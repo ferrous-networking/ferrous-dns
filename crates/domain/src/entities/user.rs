@@ -89,10 +89,10 @@ impl User {
     }
 
     pub fn validate_display_name(display_name: &Option<Arc<str>>) -> Result<(), String> {
-        if let Some(name) = display_name {
-            if name.len() > 100 {
-                return Err("Display name cannot exceed 100 characters".to_string());
-            }
+        if let Some(name) = display_name
+            && name.len() > 100
+        {
+            return Err("Display name cannot exceed 100 characters".to_string());
         }
         Ok(())
     }

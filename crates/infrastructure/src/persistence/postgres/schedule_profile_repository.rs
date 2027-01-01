@@ -1,12 +1,12 @@
 use crate::persistence::shared::db_err;
 use crate::persistence::shared::mappers::{
-    self, row_to_schedule_profile, row_to_time_slot, SCHEDULE_PROFILE_COLUMNS, TIME_SLOT_COLUMNS,
+    self, SCHEDULE_PROFILE_COLUMNS, TIME_SLOT_COLUMNS, row_to_schedule_profile, row_to_time_slot,
 };
 use crate::persistence::shared::write_errors;
 use async_trait::async_trait;
 use ferrous_dns_application::ports::ScheduleProfileRepository;
 use ferrous_dns_domain::{DomainError, ScheduleAction, ScheduleProfile, TimeSlot};
-use jiff::{civil::Time, tz::TimeZone, Timestamp};
+use jiff::{Timestamp, civil::Time, tz::TimeZone};
 use jiff_sqlx::ToSqlx;
 use sqlx::{AssertSqlSafe, PgPool};
 

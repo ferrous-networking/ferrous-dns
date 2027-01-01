@@ -2,8 +2,8 @@ use ferrous_dns_application::ports::ServiceCatalogPort;
 use ferrous_dns_domain::ServiceDefinition;
 use ferrous_dns_infrastructure::service_catalog::{CompositeServiceCatalog, ServiceCatalog};
 use std::collections::HashSet;
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::thread;
 
 fn custom(id: &str) -> ServiceDefinition {

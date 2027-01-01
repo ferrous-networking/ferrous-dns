@@ -120,10 +120,12 @@ fn test_overview_leaves_out_entries_never_renewed() {
 
     insert(&cache, "fresh.test", RecordType::A, 300);
 
-    assert!(cache
-        .overview(5, EXPIRING_WINDOW_SECS)
-        .top_refreshed
-        .is_empty());
+    assert!(
+        cache
+            .overview(5, EXPIRING_WINDOW_SECS)
+            .top_refreshed
+            .is_empty()
+    );
 }
 
 #[test]

@@ -19,7 +19,7 @@ mod auth;
 #[path = "support/db.rs"]
 mod db;
 
-use auth::{admin_user_provider, password_accepted, ADMIN};
+use auth::{ADMIN, admin_user_provider, password_accepted};
 
 const PEER: IpAddr = IpAddr::V4(Ipv4Addr::LOCALHOST);
 

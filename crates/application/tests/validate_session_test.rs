@@ -1,9 +1,9 @@
 use async_trait::async_trait;
 use ferrous_dns_application::ports::SessionRepository;
-use ferrous_dns_application::use_cases::{session_handle, ValidateSessionUseCase};
+use ferrous_dns_application::use_cases::{ValidateSessionUseCase, session_handle};
 use ferrous_dns_domain::{AuthSession, DomainError, UserRole};
-use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use tokio::sync::RwLock;
 
 const TIMESTAMP_FMT: &str = "%Y-%m-%d %H:%M:%S";

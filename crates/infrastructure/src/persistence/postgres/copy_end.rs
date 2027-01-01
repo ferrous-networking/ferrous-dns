@@ -1,11 +1,11 @@
 //! A PostgreSQL database as one end of `copy-database`.
 
 use super::pg_text;
-use super::pools::{connect_options, migrate, MIGRATOR};
-use crate::persistence::copy::{fingerprint_sql, read_err, ColumnKind, CopyEnd, Table, Value};
+use super::pools::{MIGRATOR, connect_options, migrate};
+use crate::persistence::copy::{ColumnKind, CopyEnd, Table, Value, fingerprint_sql, read_err};
 use ferrous_dns_domain::DomainError;
-use futures::stream::BoxStream;
 use futures::StreamExt;
+use futures::stream::BoxStream;
 use jiff_sqlx::ToSqlx;
 use sqlx::postgres::{PgArguments, PgConnection, PgRow, Postgres};
 use sqlx::query::Query;
@@ -103,7 +103,7 @@ fn read_value(row: &PgRow, i: usize, table: &str) -> Result<Value, DomainError> 
                 table,
                 name,
                 format!("unsupported column type {other}"),
-            ))
+            ));
         }
     };
     Ok(value.unwrap_or(Value::Null))

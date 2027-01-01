@@ -1,12 +1,12 @@
 use ferrous_dns_application::ports::{TunnelingEvictionTarget, TunnelingFlagStore};
-use ferrous_dns_application::use_cases::dns::coarse_timer::coarse_now_ns;
 use ferrous_dns_application::use_cases::dns::TunnelingAnalysisEvent;
+use ferrous_dns_application::use_cases::dns::coarse_timer::coarse_now_ns;
 use ferrous_dns_domain::{RecordType, TunnelingDetectionConfig};
-use ferrous_dns_infrastructure::dns::tunneling::client_stats::{ClientApexStats, TrackingKey};
 use ferrous_dns_infrastructure::dns::TunnelingDetector;
+use ferrous_dns_infrastructure::dns::tunneling::client_stats::{ClientApexStats, TrackingKey};
 use std::net::IpAddr;
-use std::sync::atomic::Ordering;
 use std::sync::Arc;
+use std::sync::atomic::Ordering;
 
 fn test_config() -> TunnelingDetectionConfig {
     TunnelingDetectionConfig {

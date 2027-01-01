@@ -12,7 +12,7 @@ use ferrous_dns_application::ports::{ClientRepository, HostnameResolver};
 use ferrous_dns_application::use_cases::SyncHostnamesUseCase;
 use ferrous_dns_domain::DomainError;
 use helpers::TestApp;
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::net::IpAddr;
 use std::sync::Arc;
 use tower::ServiceExt;

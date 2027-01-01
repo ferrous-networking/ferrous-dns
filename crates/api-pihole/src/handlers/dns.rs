@@ -1,5 +1,5 @@
-use axum::extract::State;
 use axum::Json;
+use axum::extract::State;
 use ferrous_dns_domain::DomainError;
 use std::sync::Arc;
 use std::time::Duration;

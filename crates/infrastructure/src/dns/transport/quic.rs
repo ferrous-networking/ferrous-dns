@@ -202,7 +202,7 @@ impl QuicTransport {
 
 #[cfg(test)]
 mod tests {
-    use super::{QuicTransport, QUIC_POOL};
+    use super::{QUIC_POOL, QuicTransport};
     use ferrous_dns_domain::UpstreamAddr;
     use quinn::crypto::rustls::{QuicClientConfig, QuicServerConfig};
     use rustls::pki_types::PrivatePkcs8KeyDer;

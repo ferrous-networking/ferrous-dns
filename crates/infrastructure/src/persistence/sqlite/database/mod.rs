@@ -1,5 +1,5 @@
-use ferrous_dns_domain::config::DatabaseConfig;
 use ferrous_dns_domain::DomainError;
+use ferrous_dns_domain::config::DatabaseConfig;
 use sqlx::migrate::{Migration, Migrator};
 use sqlx::sqlite::{
     SqliteAutoVacuum, SqliteConnectOptions, SqliteConnection, SqliteJournalMode, SqlitePool,
@@ -18,9 +18,9 @@ use tracing::{info, warn};
 mod backup;
 mod compact;
 
-pub use backup::{backup_database, BackupReport};
+pub use backup::{BackupReport, backup_database};
 pub(crate) use compact::is_busy;
-pub use compact::{compact_database, CompactionReport};
+pub use compact::{CompactionReport, compact_database};
 
 /// This release's SQLite migrations.
 pub(crate) static MIGRATOR: Migrator = sqlx::migrate!("../../migrations/sqlite");

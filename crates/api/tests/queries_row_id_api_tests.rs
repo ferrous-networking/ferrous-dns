@@ -2,7 +2,7 @@
 //! log can tell the rows it already shows from new ones.
 use ferrous_dns_application::ports::QueryLogRepository;
 use ferrous_dns_domain::{ClientProtocol, QueryLog, QuerySource, RecordType};
-use helpers::{get_json, TestApp};
+use helpers::{TestApp, get_json};
 use serde_json::Value;
 use std::time::Duration;
 

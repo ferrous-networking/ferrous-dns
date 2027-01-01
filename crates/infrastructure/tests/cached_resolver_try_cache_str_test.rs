@@ -48,9 +48,11 @@ fn make_resolver(cache: Arc<dyn DnsCacheAccess>) -> Arc<CachedResolver> {
 #[test]
 fn try_cache_str_returns_none_on_empty_cache() {
     let resolver = make_resolver(make_cache());
-    assert!(resolver
-        .try_cache_str("example.com", RecordType::A, None)
-        .is_none());
+    assert!(
+        resolver
+            .try_cache_str("example.com", RecordType::A, None)
+            .is_none()
+    );
 }
 
 #[tokio::test]
@@ -131,9 +133,11 @@ async fn try_cache_str_misses_for_different_record_type() {
     let query = DnsQuery::new("typed.example", RecordType::A);
     resolver.resolve(&query).await.unwrap();
 
-    assert!(resolver
-        .try_cache_str("typed.example", RecordType::A, None)
-        .is_some());
+    assert!(
+        resolver
+            .try_cache_str("typed.example", RecordType::A, None)
+            .is_some()
+    );
     assert!(
         resolver
             .try_cache_str("typed.example", RecordType::AAAA, None)

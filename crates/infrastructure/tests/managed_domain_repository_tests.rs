@@ -3,7 +3,7 @@
 mod backend;
 
 use backend::TestDb;
-use jiff::{civil::DateTime, tz::TimeZone, SignedDuration, Timestamp};
+use jiff::{SignedDuration, Timestamp, civil::DateTime, tz::TimeZone};
 
 use ferrous_dns_application::ports::{
     BulkManagedDomain, CreateManyOutcome, GroupSaveUpdate, GroupSaveWrites,

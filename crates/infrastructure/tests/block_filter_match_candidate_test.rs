@@ -4,8 +4,8 @@
 //! compilation, which the application-layer unit tests stub out via a fake engine.
 
 use ferrous_dns_application::ports::BlockFilterEnginePort;
-use ferrous_dns_domain::config::DatabaseConfig;
 use ferrous_dns_domain::DomainError;
+use ferrous_dns_domain::config::DatabaseConfig;
 use ferrous_dns_infrastructure::dns::BlockFilterEngine;
 use ferrous_dns_infrastructure::persistence::sqlite::block_filter_stores;
 use ferrous_dns_infrastructure::persistence::sqlite::database::create_write_pool;

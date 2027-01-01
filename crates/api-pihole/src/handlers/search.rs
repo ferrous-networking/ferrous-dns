@@ -1,7 +1,7 @@
 use std::collections::BTreeSet;
 
-use axum::extract::{Path, Query, State};
 use axum::Json;
+use axum::extract::{Path, Query, State};
 use ferrous_dns_domain::{
     AllowMatchKind, BlockMatchKind, DomainAction, FilterExplanation, RegexFilter,
 };
@@ -16,7 +16,7 @@ use crate::{
     },
     handlers::{
         domains::{managed_to_entry, regex_to_entry},
-        lists::{stored_lists, StoredList},
+        lists::{StoredList, stored_lists},
     },
     state::PiholeAppState,
 };

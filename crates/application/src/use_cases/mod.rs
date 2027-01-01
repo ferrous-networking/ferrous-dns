@@ -26,13 +26,13 @@ pub use api_tokens::{
     UpdateApiTokenUseCase, ValidateApiTokenUseCase,
 };
 pub use auth::{
-    session_handle, AppPasswordLoginUseCase, AuthStatus, AuthenticatePasskeyUseCase,
-    ChangePasswordUseCase, ConfirmTotpUseCase, DeletePasskeyUseCase, DisableMfaUseCase,
-    DiscoverablePasskeyLoginUseCase, DiscoverableStart, GetActiveSessionsUseCase,
-    GetAuthStatusUseCase, GetMfaStatusUseCase, IssuedSession, LoginOutcome, LoginRateLimiter,
-    LoginUseCase, LogoutUseCase, MfaStatus, PasskeySummary, RegisterPasskeyUseCase,
+    AppPasswordLoginUseCase, AuthStatus, AuthenticatePasskeyUseCase, ChangePasswordUseCase,
+    ConfirmTotpUseCase, DeletePasskeyUseCase, DisableMfaUseCase, DiscoverablePasskeyLoginUseCase,
+    DiscoverableStart, GetActiveSessionsUseCase, GetAuthStatusUseCase, GetMfaStatusUseCase,
+    IssuedSession, LoginOutcome, LoginRateLimiter, LoginUseCase, LogoutUseCase,
+    MAX_PENDING_ANONYMOUS_CHALLENGES, MfaStatus, PasskeySummary, RegisterPasskeyUseCase,
     RegistrationStart, RevokeSessionUseCase, SetupPasswordUseCase, SetupTotpUseCase, TotpSetup,
-    ValidateSessionUseCase, VerifyMfaUseCase, MAX_PENDING_ANONYMOUS_CHALLENGES,
+    ValidateSessionUseCase, VerifyMfaUseCase, session_handle,
 };
 pub use backup::{
     BackupSnapshot, ConfigDestination, ExportConfigUseCase, ImportConfigUseCase, ImportOptions,
@@ -40,7 +40,7 @@ pub use backup::{
 };
 pub use block_filter::{
     AffectedDomain, BacktestBlocklistsUseCase, BacktestReport, BacktestRequest, CandidateAction,
-    GetBlockFilterStatsUseCase, TestDomainUseCase, DEFAULT_BACKTEST_LIMIT,
+    DEFAULT_BACKTEST_LIMIT, GetBlockFilterStatsUseCase, TestDomainUseCase,
 };
 pub use blocked_services::{
     BlockServiceUseCase, GetBlockedServicesUseCase, GetServiceCatalogUseCase,
@@ -85,8 +85,9 @@ pub use queries::{
     CleanupOldQueryLogsUseCase, GetClientActivityUseCase, GetDatabaseLocationUseCase,
     GetQueryLogStorageUseCase, GetQueryRateUseCase, GetQueryStatsUseCase, GetRecentQueriesUseCase,
     GetTimelineUseCase, GetTopAllowedDomainsUseCase, GetTopBlockedClientsUseCase,
-    GetTopBlockedDomainsUseCase, GetTopClientsUseCase, GetUniqueDomainsUseCase, PagedQueryInput,
-    QueryRate, RateUnit, ReclaimFreeSpaceUseCase, RollUpQueryLogUseCase, MAX_QUERY_PAGE_LIMIT,
+    GetTopBlockedDomainsUseCase, GetTopClientsUseCase, GetUniqueDomainsUseCase,
+    MAX_QUERY_PAGE_LIMIT, PagedQueryInput, QueryRate, RateUnit, ReclaimFreeSpaceUseCase,
+    RollUpQueryLogUseCase,
 };
 pub use regex_filters::{
     CreateRegexFilterUseCase, DeleteRegexFilterUseCase, GetRegexFiltersUseCase,

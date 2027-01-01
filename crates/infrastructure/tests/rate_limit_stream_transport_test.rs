@@ -11,14 +11,14 @@ mod refresh;
 #[path = "support/upstream.rs"]
 mod upstream;
 
-use ferrous_dns_application::use_cases::dns::DnsRateLimiter;
 use ferrous_dns_application::use_cases::HandleDnsQueryUseCase;
+use ferrous_dns_application::use_cases::dns::DnsRateLimiter;
 use ferrous_dns_domain::{
     BlockResponseMode, ClientProtocol, RateLimitConfig, UpstreamPool, UpstreamStrategy,
 };
+use ferrous_dns_infrastructure::dns::PoolManager;
 use ferrous_dns_infrastructure::dns::resolver::ResolverBuilder;
 use ferrous_dns_infrastructure::dns::server::{BlockPolicy, DnsServerHandler};
-use ferrous_dns_infrastructure::dns::PoolManager;
 use hickory_proto::op::{Edns, Message, MessageType, OpCode, Query, ResponseCode};
 use hickory_proto::rr::rdata::opt::EdnsOption;
 use hickory_proto::rr::{Name, RecordType};

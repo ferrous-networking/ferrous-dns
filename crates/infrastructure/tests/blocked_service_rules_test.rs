@@ -17,9 +17,9 @@ use ferrous_dns_application::use_cases::{
     UpdateCustomServiceUseCase,
 };
 use ferrous_dns_domain::{BlockSource, ServiceDefinition};
+use ferrous_dns_infrastructure::dns::BlockFilterEngine;
 use ferrous_dns_infrastructure::dns::forwarding::HardeningOpts;
 use ferrous_dns_infrastructure::dns::transport::resolver::UpstreamHostResolver;
-use ferrous_dns_infrastructure::dns::BlockFilterEngine;
 use ferrous_dns_infrastructure::schedule::ScheduleStateStore;
 use ferrous_dns_infrastructure::service_catalog::{CompositeServiceCatalog, ServiceCatalog};
 use hickory_proto::op::{Message, MessageType, OpCode};

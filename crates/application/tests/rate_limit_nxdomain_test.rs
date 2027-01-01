@@ -2,8 +2,8 @@ mod helpers;
 
 use bytes::Bytes;
 use ferrous_dns_application::ports::DnsResolution;
-use ferrous_dns_application::use_cases::dns::DnsRateLimiter;
 use ferrous_dns_application::use_cases::HandleDnsQueryUseCase;
+use ferrous_dns_application::use_cases::dns::DnsRateLimiter;
 use ferrous_dns_domain::{ClientProtocol, DnsRequest, DomainError, RateLimitConfig, RecordType};
 use helpers::{MockBlockFilterEngine, MockDnsResolver, MockQueryLogRepository};
 use std::net::IpAddr;
@@ -205,9 +205,11 @@ async fn fast_path_upstream_nxdomain_answers_spend_the_nxdomain_budget() {
     );
 
     for _ in 0..NX_BURST {
-        assert!(answer_over_udp(&use_case, "cached.example.com")
-            .await
-            .is_ok());
+        assert!(
+            answer_over_udp(&use_case, "cached.example.com")
+                .await
+                .is_ok()
+        );
     }
 
     assert!(matches!(
@@ -247,23 +249,29 @@ async fn internal_pool_nxdomain_answers_are_never_charged() {
     );
 
     for _ in 0..NX_BURST * 2 {
-        assert!(use_case
-            .execute(&request("fresh.example.com"))
-            .await
-            .is_ok());
-        assert!(use_case
-            .execute(&request("cached.example.com"))
-            .await
-            .is_ok());
-        assert!(use_case
-            .try_cache_wire_direct(
-                "cached.example.com",
-                RecordType::TXT,
-                CLIENT_IP,
-                ClientProtocol::Udp,
-                None,
-                |_, _, _cookie| Some(()),
-            )
-            .is_some());
+        assert!(
+            use_case
+                .execute(&request("fresh.example.com"))
+                .await
+                .is_ok()
+        );
+        assert!(
+            use_case
+                .execute(&request("cached.example.com"))
+                .await
+                .is_ok()
+        );
+        assert!(
+            use_case
+                .try_cache_wire_direct(
+                    "cached.example.com",
+                    RecordType::TXT,
+                    CLIENT_IP,
+                    ClientProtocol::Udp,
+                    None,
+                    |_, _, _cookie| Some(()),
+                )
+                .is_some()
+        );
     }
 }

@@ -6,10 +6,10 @@
 //! and one capacity eviction pass once it is full. `l2_hit_group_view` is an
 //! address answer in a client group's own view, which L1 never holds.
 
-use criterion::{criterion_group, criterion_main, BatchSize, Criterion};
+use criterion::{BatchSize, Criterion, criterion_group, criterion_main};
 use ferrous_dns_domain::RecordType;
-use ferrous_dns_infrastructure::dns::cache::coarse_clock;
 use ferrous_dns_infrastructure::dns::cache::CacheKey;
+use ferrous_dns_infrastructure::dns::cache::coarse_clock;
 use ferrous_dns_infrastructure::dns::{
     BorrowedKey, CachedAddresses, CachedData, ColdThresholds, DnsCache, DnsCacheAccess,
     DnsCacheConfig, EvictionStrategy, RefreshSchedule, ScheduledRefresh, TimerKind,
@@ -74,9 +74,11 @@ fn address() -> CachedData {
 /// inbox stays as small as it would in production at a benchmark's insert rate.
 fn wire_timer_drain(cache: &DnsCache) {
     let timers = Arc::clone(cache.timer_inbox());
-    std::thread::spawn(move || loop {
-        timers.drain(|timer| drop(black_box(timer)));
-        std::thread::sleep(Duration::from_millis(1));
+    std::thread::spawn(move || {
+        loop {
+            timers.drain(|timer| drop(black_box(timer)));
+            std::thread::sleep(Duration::from_millis(1));
+        }
     });
 }
 
@@ -141,9 +143,11 @@ fn cache_hits(c: &mut Criterion) {
         None,
         true,
     );
-    assert!(cache
-        .get_in(GROUP_VIEW_NAME, &RecordType::A, GROUP_VIEW)
-        .is_some());
+    assert!(
+        cache
+            .get_in(GROUP_VIEW_NAME, &RecordType::A, GROUP_VIEW)
+            .is_some()
+    );
     group.bench_function("l2_hit_group_view", |b| {
         b.iter(|| cache.get_in(black_box(GROUP_VIEW_NAME), &RecordType::A, GROUP_VIEW))
     });

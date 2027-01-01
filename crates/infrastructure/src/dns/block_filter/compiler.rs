@@ -1,6 +1,6 @@
 use super::block_index::{
-    AllowlistIndex, BlockIndex, ManagedRule, RegexRule, SourceBitSet, SourceDescriptor, SourceMeta,
-    TypedRuleSet, MANUAL_SOURCE_BIT, MANUAL_SOURCE_BIT_INDEX, UNNAMED_ALLOW_BIT,
+    AllowlistIndex, BlockIndex, MANUAL_SOURCE_BIT, MANUAL_SOURCE_BIT_INDEX, ManagedRule, RegexRule,
+    SourceBitSet, SourceDescriptor, SourceMeta, TypedRuleSet, UNNAMED_ALLOW_BIT,
 };
 use super::download::ListDownloader;
 use super::list_cache::ListCache;
@@ -17,7 +17,7 @@ use ferrous_dns_application::ports::{
 use ferrous_dns_domain::{
     DomainAction, DomainError, ListSyncStatus, RecordType, RecordTypeBlockMode,
 };
-use futures::{stream, StreamExt};
+use futures::{StreamExt, stream};
 use jiff::Timestamp;
 use rayon::prelude::*;
 use rustc_hash::FxBuildHasher;

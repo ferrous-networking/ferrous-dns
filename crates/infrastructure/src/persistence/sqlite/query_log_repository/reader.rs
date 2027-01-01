@@ -4,11 +4,11 @@ use super::rollup;
 use crate::persistence::shared::query_log::buckets::window_start_bucket;
 use crate::persistence::shared::query_log::filter::SqlDialect;
 use crate::persistence::shared::query_log::page::{
-    assemble_page, page_sql, select_rows, PageSql, QueryLogRow,
+    PageSql, QueryLogRow, assemble_page, page_sql, select_rows,
 };
 use crate::persistence::shared::query_log::retention::retention_pause;
 use crate::persistence::shared::query_log::stats::{
-    cache_stats, query_stats, DomainVerdict, MinuteTotals,
+    DomainVerdict, MinuteTotals, cache_stats, query_stats,
 };
 use crate::persistence::shared::{db_err, hours_ago, sql_ts};
 use crate::persistence::sqlite::{hours_ago_cutoff, seconds_ago_cutoff};

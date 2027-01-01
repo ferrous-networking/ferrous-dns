@@ -1,6 +1,6 @@
 use crate::persistence::shared::db_err;
 use crate::persistence::shared::mappers::{
-    self, domains_to_json, row_to_custom_service, CUSTOM_SERVICE_COLUMNS,
+    self, CUSTOM_SERVICE_COLUMNS, domains_to_json, row_to_custom_service,
 };
 use crate::persistence::shared::write_errors;
 use async_trait::async_trait;

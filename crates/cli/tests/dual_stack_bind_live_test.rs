@@ -8,7 +8,7 @@ mod server_process;
 
 use common::skip_without_dual_stack;
 use server_process::{
-    accepts_within, http_status, is_refused, server_log, udp_answers, TestConfig, FALLBACK_LINE,
+    FALLBACK_LINE, TestConfig, accepts_within, http_status, is_refused, server_log, udp_answers,
 };
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr};
 use std::time::Duration;

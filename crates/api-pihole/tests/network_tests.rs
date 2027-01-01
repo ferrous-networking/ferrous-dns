@@ -2,7 +2,7 @@ mod helpers;
 
 use axum::http::StatusCode;
 use helpers::ftl::{
-    assert_ftl_shape, NetworkDevices, NetworkGateway, NetworkInterfaces, NetworkRoutes,
+    NetworkDevices, NetworkGateway, NetworkInterfaces, NetworkRoutes, assert_ftl_shape,
 };
 
 async fn get(uri: &str) -> serde_json::Value {

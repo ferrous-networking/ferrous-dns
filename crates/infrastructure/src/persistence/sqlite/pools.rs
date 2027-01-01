@@ -38,7 +38,9 @@ impl SqlitePools {
 
         info!(
             "Database initialized successfully (write_pool max={}, query_log_pool max={}, read_pool max={})",
-            cfg.write_pool_max_connections, cfg.query_log_pool_max_connections, cfg.read_pool_max_connections,
+            cfg.write_pool_max_connections,
+            cfg.query_log_pool_max_connections,
+            cfg.read_pool_max_connections,
         );
 
         Ok(Self {

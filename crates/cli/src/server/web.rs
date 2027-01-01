@@ -1,13 +1,13 @@
 use axum::{
+    Json, Router,
     extract::{ConnectInfo, OriginalUri, Path, Request},
-    http::{header, HeaderValue, Method, StatusCode, Uri},
+    http::{HeaderValue, Method, StatusCode, Uri, header},
     middleware,
     response::{IntoResponse, Redirect, Response},
     routing::get,
-    Json, Router,
 };
-use ferrous_dns_api::{create_api_router_with_openapi, metrics_routes, AppState};
-use ferrous_dns_api_pihole::{create_pihole_router_with_openapi, PiholeAppState};
+use ferrous_dns_api::{AppState, create_api_router_with_openapi, metrics_routes};
+use ferrous_dns_api_pihole::{PiholeAppState, create_pihole_router_with_openapi};
 use socket2::{Protocol, Type};
 use std::net::SocketAddr;
 use std::sync::Arc;
@@ -16,11 +16,11 @@ use tower_http::compression::CompressionLayer;
 use tower_http::cors::CorsLayer;
 use tower_http::set_header::SetResponseHeaderLayer;
 use tracing::info;
-use utoipa::openapi::server::Server;
 use utoipa::openapi::OpenApi;
+use utoipa::openapi::server::Server;
 use utoipa_scalar::{Scalar, Servable};
 
-use super::doh::{dns_query_handler, dns_query_with_id_handler, DohContext};
+use super::doh::{DohContext, dns_query_handler, dns_query_with_id_handler};
 use super::listener_socket::open_listener_socket;
 use super::web_tls;
 
@@ -459,7 +459,7 @@ async fn ferrous_config_js_handler() -> impl IntoResponse {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use axum::body::{to_bytes, Body};
+    use axum::body::{Body, to_bytes};
     use axum::http::Request;
     use std::path::Path as FsPath;
     use tower::ServiceExt;
@@ -673,9 +673,11 @@ mod tests {
 
             let response = send(&app, Method::GET, "/ferrous-config.js").await;
 
-            assert!(body_text(response)
-                .await
-                .contains(r#"window.FERROUS_API_BASE = "/ferrous/api/v1";"#));
+            assert!(
+                body_text(response)
+                    .await
+                    .contains(r#"window.FERROUS_API_BASE = "/ferrous/api/v1";"#)
+            );
         }
     }
 

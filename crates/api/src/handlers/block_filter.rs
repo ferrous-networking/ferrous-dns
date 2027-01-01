@@ -1,4 +1,4 @@
-use axum::{extract::State, Json};
+use axum::{Json, extract::State};
 use std::net::IpAddr;
 use utoipa_axum::{router::OpenApiRouter, routes};
 

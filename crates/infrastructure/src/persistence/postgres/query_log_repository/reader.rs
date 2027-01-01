@@ -5,10 +5,10 @@ use crate::persistence::shared::db_err;
 use crate::persistence::shared::query_log::buckets::{bucket_time, window_start_bucket};
 use crate::persistence::shared::query_log::filter::SqlDialect;
 use crate::persistence::shared::query_log::page::{
-    assemble_page, page_sql, select_rows, PageSql, QueryLogRow,
+    PageSql, QueryLogRow, assemble_page, page_sql, select_rows,
 };
 use crate::persistence::shared::query_log::stats::{
-    cache_stats, query_stats, DomainVerdict, MinuteTotals,
+    DomainVerdict, MinuteTotals, cache_stats, query_stats,
 };
 use ferrous_dns_application::ports::{ClientActivity, PageAt, PagedQueryResult, QueryLogStorage};
 use ferrous_dns_domain::entities::query_log::{DnssecStats, QueryLogFilter};

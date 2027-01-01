@@ -1,15 +1,15 @@
 use crate::{
     dto::{
-        config::{
-            parse_dns64_prefix, parse_sinkhole_ipv4, parse_sinkhole_ipv6, ConfigSaveResponse,
-            DgaDetectionConfigUpdate, NxdomainHijackConfigUpdate, PoolUpdate,
-            ResponseIpFilterConfigUpdate, TunnelingDetectionConfigUpdate,
-        },
         SettingsDto, UpdateConfigRequest,
+        config::{
+            ConfigSaveResponse, DgaDetectionConfigUpdate, NxdomainHijackConfigUpdate, PoolUpdate,
+            ResponseIpFilterConfigUpdate, TunnelingDetectionConfigUpdate, parse_dns64_prefix,
+            parse_sinkhole_ipv4, parse_sinkhole_ipv6,
+        },
     },
     state::AppState,
 };
-use axum::{extract::State, http::StatusCode, Json};
+use axum::{Json, extract::State, http::StatusCode};
 use ferrous_dns_domain::{
     Config, DgaDetectionConfig, DnsConfig, DnsProtocol, DnssecMode, DomainError,
     NxdomainHijackConfig, ResponseIpFilterConfig, TunnelingDetectionConfig, UpstreamPool,
@@ -17,7 +17,7 @@ use ferrous_dns_domain::{
 };
 use std::collections::{BTreeSet, HashSet};
 use tokio::sync::OwnedMutexGuard;
-use tracing::{debug, error, info, instrument, Instrument};
+use tracing::{Instrument, debug, error, info, instrument};
 
 type SaveResponse = (StatusCode, Json<ConfigSaveResponse>);
 
@@ -73,13 +73,13 @@ async fn get_writable_config_path(state: &AppState) -> Result<String, SaveRespon
         error!("No config file found");
         cannot_save("No config file found. Cannot update configuration.")
     })?;
-    if let Ok(metadata) = tokio::fs::metadata(path).await {
-        if metadata.permissions().readonly() {
-            error!("Config file is read-only");
-            return Err(cannot_save(
-                "Permission denied: Config file is read-only. Please check file permissions.",
-            ));
-        }
+    if let Ok(metadata) = tokio::fs::metadata(path).await
+        && metadata.permissions().readonly()
+    {
+        error!("Config file is read-only");
+        return Err(cannot_save(
+            "Permission denied: Config file is read-only. Please check file permissions.",
+        ));
     }
     Ok(path.to_string())
 }
@@ -204,10 +204,10 @@ fn apply_config_update(cfg: &mut Config, request: UpdateConfigRequest) -> Result
                 cfg.server.web_tls.enabled = v;
             }
         }
-        if let Some(encrypted_dns) = server.encrypted_dns {
-            if let Some(v) = encrypted_dns.doh_allow_unregistered_ids {
-                cfg.server.encrypted_dns.doh_allow_unregistered_ids = v;
-            }
+        if let Some(encrypted_dns) = server.encrypted_dns
+            && let Some(v) = encrypted_dns.doh_allow_unregistered_ids
+        {
+            cfg.server.encrypted_dns.doh_allow_unregistered_ids = v;
         }
     }
 

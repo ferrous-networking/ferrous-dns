@@ -1,9 +1,9 @@
 mod helpers;
 
 use axum::{
+    Router,
     body::Body,
     http::{Request, StatusCode},
-    Router,
 };
 use ferrous_dns_domain::config::BlockResponseMode;
 use helpers::ftl::{self, assert_ftl_shape};

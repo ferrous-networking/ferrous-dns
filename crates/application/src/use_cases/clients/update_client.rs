@@ -63,10 +63,8 @@ impl UpdateClientUseCase {
 
         info!(client_id, hostname = ?hostname, group_id = ?group_id, "Client updated");
 
-        if group_changed {
-            if let Err(e) = self.block_filter_engine.load_client_groups().await {
-                error!(error = %e, "Failed to reload client groups after client update");
-            }
+        if group_changed && let Err(e) = self.block_filter_engine.load_client_groups().await {
+            error!(error = %e, "Failed to reload client groups after client update");
         }
 
         Ok(updated)

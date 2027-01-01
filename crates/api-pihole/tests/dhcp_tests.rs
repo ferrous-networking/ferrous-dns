@@ -1,7 +1,7 @@
 mod helpers;
 
 use axum::http::StatusCode;
-use helpers::ftl::{assert_ftl_shape, DhcpLeases, ErrorReply};
+use helpers::ftl::{DhcpLeases, ErrorReply, assert_ftl_shape};
 
 #[tokio::test]
 async fn leases_are_empty_as_on_a_pihole_without_dhcp() {

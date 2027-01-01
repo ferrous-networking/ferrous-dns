@@ -3,15 +3,15 @@ use std::hash::{Hash, Hasher};
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 
 use axum::{
-    extract::{ConnectInfo, Path, State},
-    http::{header, HeaderMap, StatusCode, Uri},
-    response::{IntoResponse, Response},
     Extension, Json,
+    extract::{ConnectInfo, Path, State},
+    http::{HeaderMap, StatusCode, Uri, header},
+    response::{IntoResponse, Response},
 };
 
-use ferrous_dns_application::use_cases::{session_handle, IssuedSession, LoginOutcome};
+use ferrous_dns_application::use_cases::{IssuedSession, LoginOutcome, session_handle};
 use ferrous_dns_domain::{AuthSession, DomainError};
-use jiff::{civil, tz::TimeZone, Timestamp};
+use jiff::{Timestamp, civil, tz::TimeZone};
 use tracing::warn;
 
 use crate::{
@@ -19,7 +19,7 @@ use crate::{
     dto::auth::{
         AuthResponse, LoginRequest, SessionEntry, SessionInfo, SessionTls, SessionsResponse,
     },
-    errors::{pihole_error_response, PiholeApiError},
+    errors::{PiholeApiError, pihole_error_response},
     extract::PiholeJson,
     middleware::extract_sid,
     state::PiholeAppState,
@@ -115,13 +115,13 @@ pub async fn login(
         Err(err) => return PiholeApiError(err).into_response(),
     };
 
-    if password.is_empty() {
-        if let Ok((sid, session)) = presented_session(&state, &headers, &uri).await {
-            return session_response(
-                StatusCode::OK,
-                valid_session(&sid, totp, seconds_left(&session.expires_at), SESSION_VALID),
-            );
-        }
+    if password.is_empty()
+        && let Ok((sid, session)) = presented_session(&state, &headers, &uri).await
+    {
+        return session_response(
+            StatusCode::OK,
+            valid_session(&sid, totp, seconds_left(&session.expires_at), SESSION_VALID),
+        );
     }
 
     let peer_ip = connect_info.map_or(

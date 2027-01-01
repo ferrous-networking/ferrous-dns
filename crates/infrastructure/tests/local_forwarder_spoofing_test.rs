@@ -5,8 +5,8 @@
 use ferrous_dns_domain::RecordType;
 use ferrous_dns_infrastructure::dns::forwarding::{DnsForwarder, HardeningOpts};
 use hickory_proto::op::{Edns, Message, MessageType, OpCode, Query, ResponseCode};
-use hickory_proto::rr::rdata::opt::EdnsOption;
 use hickory_proto::rr::rdata::A;
+use hickory_proto::rr::rdata::opt::EdnsOption;
 use hickory_proto::rr::{Name, RData, Record};
 use hickory_proto::serialize::binary::BinEncodable;
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};

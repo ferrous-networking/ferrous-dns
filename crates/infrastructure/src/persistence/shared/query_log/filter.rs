@@ -3,7 +3,7 @@
 //! query as a bind, in the order of `FilterSql::binds`. `SqlDialect` covers what
 //! the backends spell differently: flag literals and case-insensitive matching.
 
-use crate::persistence::shared::{contains_pattern, Bind};
+use crate::persistence::shared::{Bind, contains_pattern};
 use ferrous_dns_application::ports::PageAt;
 use ferrous_dns_domain::entities::query_log::{
     ClientProtocol, CookieFilter, CookieStatus, DnssecStatusFilter, QueryCategory, QueryLogFilter,

@@ -24,7 +24,7 @@ pub use port::{DnsCacheAccess, LocalRecordStatus};
 pub use record::CachedRecord;
 pub use refresh::{ColdThresholds, DueRefresh};
 pub use schedule::{
-    refresh_due_at, RefreshSchedule, ScheduledRefresh, SweepFrom, TimerInbox, TimerKind,
-    REFRESH_LEAD_SECS,
+    REFRESH_LEAD_SECS, RefreshSchedule, ScheduledRefresh, SweepFrom, TimerInbox, TimerKind,
+    refresh_due_at,
 };
 pub use storage::{DnsCache, DnsCacheConfig, RefreshRequest};

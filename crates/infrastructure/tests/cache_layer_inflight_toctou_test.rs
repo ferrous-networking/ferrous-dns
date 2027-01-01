@@ -17,8 +17,8 @@ use ferrous_dns_infrastructure::dns::{
     DnsCacheConfig, EvictionStrategy, LocalRecordStatus,
 };
 use std::net::IpAddr;
-use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Duration;
 
 /// Resolver that records how many times it was invoked: a leader that finds a
@@ -144,8 +144,8 @@ async fn leader_answers_from_a_cache_filled_after_the_callers_probe() {
 ///      timeout could trigger.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn should_wake_followers_with_cached_result_when_leader_finds_cache_hit() {
-    use std::sync::mpsc;
     use std::sync::Mutex;
+    use std::sync::mpsc;
 
     struct DeferredGetCache {
         inner: Arc<dyn DnsCacheAccess>,

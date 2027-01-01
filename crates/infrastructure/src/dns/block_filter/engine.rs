@@ -1,10 +1,10 @@
 use super::block_index::{BlockIndex, Verdict};
 use super::compiler::{
-    compile_block_index, parse_list_text, BlockFilterStores, HeldLists, ListFetch, ParsedEntry,
+    BlockFilterStores, HeldLists, ListFetch, ParsedEntry, compile_block_index, parse_list_text,
 };
 use super::decision_cache::{
-    decision_key, decision_l0_clear, decision_l0_get_by_key, decision_l0_set_by_key,
-    BlockDecisionCache,
+    BlockDecisionCache, decision_key, decision_l0_clear, decision_l0_get_by_key,
+    decision_l0_set_by_key,
 };
 use super::download::ListDownloader;
 use super::list_cache::ListCache;
@@ -30,7 +30,7 @@ use std::num::NonZeroUsize;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Weak};
 use std::time::Duration;
-use tokio::sync::{oneshot, Mutex};
+use tokio::sync::{Mutex, oneshot};
 use tracing::{error, info, warn};
 
 /// Cached entry: (group_id, expiry_secs, epoch_at_insert).
@@ -179,7 +179,9 @@ impl BlockFilterEngine {
                 None => false,
             };
             if has_copies {
-                info!("Compiling the blocklists kept on disk; they are downloaded again once in force");
+                info!(
+                    "Compiling the blocklists kept on disk; they are downloaded again once in force"
+                );
             }
             if let Err(e) = background_engine
                 .rebuild_through(ticket, ListFetch::ReuseHeld)
@@ -261,10 +263,10 @@ impl BlockFilterEngine {
         }
 
         let guard = self.subnet_matcher.load();
-        if let Some(matcher) = guard.as_ref() {
-            if let Some(gid) = matcher.find_group_for_ip(ip) {
-                return gid;
-            }
+        if let Some(matcher) = guard.as_ref()
+            && let Some(gid) = matcher.find_group_for_ip(ip)
+        {
+            return gid;
         }
 
         self.default_group_id
@@ -410,10 +412,10 @@ impl BlockFilterEnginePort for BlockFilterEngine {
     }
 
     fn resolve_group_for_request(&self, ip: IpAddr, doh_client_id: Option<&str>) -> i64 {
-        if let Some(cid) = doh_client_id {
-            if let Some(&gid) = self.doh_id_groups.load().get(cid) {
-                return gid;
-            }
+        if let Some(cid) = doh_client_id
+            && let Some(&gid) = self.doh_id_groups.load().get(cid)
+        {
+            return gid;
         }
         self.resolve_group(ip)
     }
@@ -431,10 +433,10 @@ impl BlockFilterEnginePort for BlockFilterEngine {
         // A managed rule scoped to the queried record type outranks every
         // type-agnostic rule — including a manual allow — and sits above the
         // blocking toggle and the schedule overrides like any manual rule.
-        if let Some(record_type) = record_type {
-            if let Some(decision) = self.typed_decision(domain, record_type, group_id) {
-                return decision;
-            }
+        if let Some(record_type) = record_type
+            && let Some(decision) = self.typed_decision(domain, record_type, group_id)
+        {
+            return decision;
         }
 
         // Schedule changes must not be memoized with per-domain decisions.

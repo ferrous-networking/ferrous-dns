@@ -3,7 +3,7 @@
 
 mod server_process;
 
-use server_process::{server_log, TestConfig};
+use server_process::{TestConfig, server_log};
 
 #[test]
 fn test_server_log_has_no_ansi_codes_when_stdout_is_not_a_terminal() {

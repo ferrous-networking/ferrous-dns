@@ -18,9 +18,9 @@
 use crate::dns::dnssec::types::DsDenial;
 use data_encoding::BASE32_DNSSEC;
 use ferrous_dns_domain::DnssecStatus;
+use hickory_proto::dnssec::Nsec3HashAlgorithm;
 use hickory_proto::dnssec::crypto::Digest;
 use hickory_proto::dnssec::rdata::{NSEC, NSEC3};
-use hickory_proto::dnssec::Nsec3HashAlgorithm;
 use hickory_proto::op::ResponseCode;
 use hickory_proto::rr::domain::Label;
 use hickory_proto::rr::{Name, RecordType};
@@ -268,10 +268,10 @@ fn nsec3_nxdomain(
     nsec3s: &[VerifiedNsec3<'_>],
 ) -> DnssecStatus {
     // NXDOMAIN must not carry a matching NSEC3 for the query name itself.
-    if let Some((_, qlabel)) = nsec3_hash(qname, salt, iterations) {
-        if nsec3_find_matching(nsec3s, &qlabel).is_some() {
-            return DnssecStatus::Bogus;
-        }
+    if let Some((_, qlabel)) = nsec3_hash(qname, salt, iterations)
+        && nsec3_find_matching(nsec3s, &qlabel).is_some()
+    {
+        return DnssecStatus::Bogus;
     }
 
     let Some(proof) = closest_encloser_proof(qname, soa_name, salt, iterations, nsec3s) else {

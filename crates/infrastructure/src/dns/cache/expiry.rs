@@ -1,4 +1,4 @@
-use super::{storage::DnsCache, CacheKey};
+use super::{CacheKey, storage::DnsCache};
 use std::sync::atomic::Ordering as AtomicOrdering;
 
 impl DnsCache {

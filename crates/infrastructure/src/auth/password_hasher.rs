@@ -1,10 +1,10 @@
 use std::sync::Arc;
 
 use argon2::{
-    password_hash::{
-        self, rand_core::OsRng, PasswordHash, PasswordHasher as _, PasswordVerifier, SaltString,
-    },
     Argon2, Params,
+    password_hash::{
+        self, PasswordHash, PasswordHasher as _, PasswordVerifier, SaltString, rand_core::OsRng,
+    },
 };
 use async_trait::async_trait;
 use ferrous_dns_application::ports::PasswordHasher;
@@ -199,9 +199,11 @@ mod tests {
             )
         };
         tokio::pin!(probes);
-        assert!(timeout(Duration::from_millis(50), &mut probes)
-            .await
-            .is_err());
+        assert!(
+            timeout(Duration::from_millis(50), &mut probes)
+                .await
+                .is_err()
+        );
 
         drop(releases);
         let (first, second) = timeout(Duration::from_secs(5), probes).await.unwrap();

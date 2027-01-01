@@ -9,7 +9,7 @@ use ferrous_dns_api_pihole::state::{
     PiholeBlockingState, PiholeClientState, PiholeGroupState, PiholeListsState, PiholeQueryState,
     PiholeSystemState,
 };
-use ferrous_dns_api_pihole::{create_pihole_router_with_openapi, PiholeAppState};
+use ferrous_dns_api_pihole::{PiholeAppState, create_pihole_router_with_openapi};
 use ferrous_dns_application::ports::{
     BlockFilterEnginePort, CacheEntryPage, CacheEntryQuery, CacheFlushSummary,
     CacheMetricsSnapshot, CacheOverview, ConfigFilePersistence, DnsCachePort, FilterDecision,
@@ -37,19 +37,19 @@ use ferrous_dns_domain::{
     FilterExplanation, MatchType, UpstreamPool,
 };
 use ferrous_dns_infrastructure::persistence::sqlite::{
-    blocklist_source_repository::SqliteBlocklistSourceRepository,
+    SqliteDatabaseInfo, blocklist_source_repository::SqliteBlocklistSourceRepository,
     client_repository::SqliteClientRepository,
     client_subnet_repository::SqliteClientSubnetRepository,
     group_repository::SqliteGroupRepository,
     managed_domain_repository::SqliteManagedDomainRepository,
     query_log_repository::SqliteQueryLogRepository,
     regex_filter_repository::SqliteRegexFilterRepository,
-    whitelist_source_repository::SqliteWhitelistSourceRepository, SqliteDatabaseInfo,
+    whitelist_source_repository::SqliteWhitelistSourceRepository,
 };
 use sqlx::sqlite::SqlitePoolOptions;
 use std::net::{IpAddr, Ipv4Addr};
-use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use tokio::sync::RwLock;
 
 /// Client IP the mock engine resolves to [`MOCK_CLIENT_GROUP`]; every other

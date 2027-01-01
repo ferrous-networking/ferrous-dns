@@ -20,20 +20,20 @@ pub async fn require_auth(
         return Ok(next.run(request).await);
     }
 
-    if let Some(token) = extract_session_cookie(request.headers()) {
-        if state.auth.validate_session.execute(token).await.is_ok() {
-            return Ok(next.run(request).await);
-        }
+    if let Some(token) = extract_session_cookie(request.headers())
+        && state.auth.validate_session.execute(token).await.is_ok()
+    {
+        return Ok(next.run(request).await);
     }
 
     let token = request
         .headers()
         .get(API_KEY_HEADER)
         .and_then(|v| v.to_str().ok());
-    if let Some(token) = token {
-        if state.auth.validate_api_token.execute(token).await.is_ok() {
-            return Ok(next.run(request).await);
-        }
+    if let Some(token) = token
+        && state.auth.validate_api_token.execute(token).await.is_ok()
+    {
+        return Ok(next.run(request).await);
     }
 
     Err(StatusCode::UNAUTHORIZED)

@@ -547,12 +547,14 @@ async fn test_import_reloads_client_groups_once_when_an_enabled_flag_changes() {
         .await
         .unwrap();
     assert_eq!(engine.load_client_groups_count().await, 1);
-    assert!(groups
-        .get_all()
-        .await
-        .unwrap()
-        .iter()
-        .all(|g| g.enabled == g.is_default));
+    assert!(
+        groups
+            .get_all()
+            .await
+            .unwrap()
+            .iter()
+            .all(|g| g.enabled == g.is_default)
+    );
 
     import
         .execute(snapshot, ImportOptions::default())

@@ -5,7 +5,7 @@ use tokio::sync::OnceCell;
 use tracing::{info, instrument, warn};
 
 use super::login_rate_limiter::LoginRateLimiter;
-use super::session_factory::{build_session, expires_in, random_hex_256, IssuedSession};
+use super::session_factory::{IssuedSession, build_session, expires_in, random_hex_256};
 use crate::ports::{MfaRepository, PasswordHasher, SessionRepository, UserProvider};
 use ferrous_dns_domain::{AuthConfig, DomainError, MfaChallenge, MfaMethod};
 

@@ -3,7 +3,7 @@ use std::sync::Arc;
 use axum::extract::OriginalUri;
 use axum::http::{Method, StatusCode};
 use axum::response::Response;
-use axum::{middleware, Extension, Router};
+use axum::{Extension, Router, middleware};
 use utoipa_axum::router::OpenApiRouter;
 use utoipa_axum::routes;
 

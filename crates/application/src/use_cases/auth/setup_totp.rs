@@ -31,10 +31,10 @@ impl SetupTotpUseCase {
 
     #[instrument(skip(self))]
     pub async fn execute(&self, username: &str) -> Result<TotpSetup, DomainError> {
-        if let Some(existing) = self.mfa_repo.get(username).await? {
-            if existing.totp_enabled {
-                return Err(DomainError::MfaAlreadyEnabled);
-            }
+        if let Some(existing) = self.mfa_repo.get(username).await?
+            && existing.totp_enabled
+        {
+            return Err(DomainError::MfaAlreadyEnabled);
         }
 
         let secret = self.totp.generate_secret();

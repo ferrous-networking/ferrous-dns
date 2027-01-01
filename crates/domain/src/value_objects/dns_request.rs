@@ -1,5 +1,5 @@
-use crate::dns_record::RecordType;
 use crate::ClientProtocol;
+use crate::dns_record::RecordType;
 use std::net::IpAddr;
 use std::sync::Arc;
 

@@ -1,7 +1,7 @@
 use axum::{
-    body::Body,
-    http::{header, Request, StatusCode},
     Router,
+    body::Body,
+    http::{Request, StatusCode, header},
 };
 use ferrous_dns_api::create_api_router_with_openapi;
 use ferrous_dns_application::use_cases::GetAuthStatusUseCase;
@@ -9,8 +9,8 @@ use ferrous_dns_domain::Config;
 use helpers::TestApp;
 use http_body_util::BodyExt;
 use serde_json::Value;
-use std::sync::atomic::Ordering;
 use std::sync::Arc;
+use std::sync::atomic::Ordering;
 use tokio::sync::RwLock;
 use tower::ServiceExt;
 

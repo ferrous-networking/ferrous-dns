@@ -1,4 +1,4 @@
-use jiff::{tz::TimeZone, SignedDuration, Timestamp};
+use jiff::{SignedDuration, Timestamp, tz::TimeZone};
 use serde::{Deserialize, Serialize};
 
 /// Last year auth timestamps can store: they are compared as `%Y-…` strings in

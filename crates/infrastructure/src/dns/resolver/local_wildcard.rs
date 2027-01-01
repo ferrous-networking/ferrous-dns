@@ -1,7 +1,7 @@
 use async_trait::async_trait;
 use dashmap::DashMap;
 use ferrous_dns_application::ports::{
-    DnsResolution, DnsResolver, WildcardRecordRegistry, EMPTY_CNAME_CHAIN,
+    DnsResolution, DnsResolver, EMPTY_CNAME_CHAIN, WildcardRecordRegistry,
 };
 use ferrous_dns_domain::{DnsQuery, DomainError, LocalDnsRecord, LocalRecordType, RecordType};
 use rustc_hash::FxBuildHasher;
@@ -183,10 +183,10 @@ impl DnsResolver for LocalWildcardResolver {
 
         // An exact local record — or anything already cached for this precise
         // name — is the closer match and wins over the wildcard.
-        if let Some(cached) = self.inner.try_cache(query) {
-            if cached.has_response_data() {
-                return Ok(cached);
-            }
+        if let Some(cached) = self.inner.try_cache(query)
+            && cached.has_response_data()
+        {
+            return Ok(cached);
         }
 
         match answer.get(query.record_type) {

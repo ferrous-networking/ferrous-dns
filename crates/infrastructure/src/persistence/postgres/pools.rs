@@ -1,5 +1,5 @@
-use ferrous_dns_domain::config::{url_has_password, url_without_password, DatabaseConfig};
 use ferrous_dns_domain::DomainError;
+use ferrous_dns_domain::config::{DatabaseConfig, url_has_password, url_without_password};
 use sqlx::migrate::Migrator;
 use sqlx::postgres::{PgConnectOptions, PgPoolOptions};
 use sqlx::{AssertSqlSafe, ConnectOptions, PgConnection, PgPool};
@@ -111,7 +111,9 @@ impl PostgresPools {
 
         info!(
             "Database initialized successfully (write_pool max={}, query_log_pool max={}, read_pool max={})",
-            cfg.write_pool_max_connections, cfg.query_log_pool_max_connections, cfg.read_pool_max_connections,
+            cfg.write_pool_max_connections,
+            cfg.query_log_pool_max_connections,
+            cfg.read_pool_max_connections,
         );
         Ok(Self {
             write,

@@ -51,16 +51,16 @@ impl UpdateGroupUseCase {
             .update(id, name, enabled, comment, malware_detection_enabled)
             .await?;
 
-        if enabled.is_some_and(|e| e != group.enabled) {
-            if let Err(e) = self.block_filter_engine.load_client_groups().await {
-                error!(error = %e, "Failed to reload client groups after group update");
-            }
+        if enabled.is_some_and(|e| e != group.enabled)
+            && let Err(e) = self.block_filter_engine.load_client_groups().await
+        {
+            error!(error = %e, "Failed to reload client groups after group update");
         }
 
-        if malware_detection_enabled.is_some() {
-            if let Err(e) = self.malware_exemptions.reload().await {
-                error!(error = %e, "Failed to reload malware detection exemptions after group update");
-            }
+        if malware_detection_enabled.is_some()
+            && let Err(e) = self.malware_exemptions.reload().await
+        {
+            error!(error = %e, "Failed to reload malware detection exemptions after group update");
         }
 
         info!(

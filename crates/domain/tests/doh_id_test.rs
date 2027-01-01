@@ -10,20 +10,26 @@ fn test_doh_id_validate_name_accepts_valid_names() {
 
 #[test]
 fn test_doh_id_validate_name_rejects_empty_or_whitespace() {
-    assert!(DohId::validate_name("")
-        .unwrap_err()
-        .contains("cannot be empty"));
-    assert!(DohId::validate_name("   \t\n ")
-        .unwrap_err()
-        .contains("cannot be empty"));
+    assert!(
+        DohId::validate_name("")
+            .unwrap_err()
+            .contains("cannot be empty")
+    );
+    assert!(
+        DohId::validate_name("   \t\n ")
+            .unwrap_err()
+            .contains("cannot be empty")
+    );
 }
 
 #[test]
 fn test_doh_id_validate_name_rejects_over_100_chars() {
     let long_name = "x".repeat(101);
-    assert!(DohId::validate_name(&long_name)
-        .unwrap_err()
-        .contains("cannot exceed 100 characters"));
+    assert!(
+        DohId::validate_name(&long_name)
+            .unwrap_err()
+            .contains("cannot exceed 100 characters")
+    );
 }
 
 #[test]
@@ -38,12 +44,16 @@ fn test_doh_id_validate_client_id_accepts_uuid_and_readable_ids() {
 
 #[test]
 fn test_doh_id_validate_client_id_rejects_empty_and_overlong() {
-    assert!(DohId::validate_client_id("")
-        .unwrap_err()
-        .contains("cannot be empty"));
-    assert!(DohId::validate_client_id(&"a".repeat(64))
-        .unwrap_err()
-        .contains("cannot exceed 63 characters"));
+    assert!(
+        DohId::validate_client_id("")
+            .unwrap_err()
+            .contains("cannot be empty")
+    );
+    assert!(
+        DohId::validate_client_id(&"a".repeat(64))
+            .unwrap_err()
+            .contains("cannot exceed 63 characters")
+    );
 }
 
 #[test]
@@ -58,13 +68,19 @@ fn test_doh_id_validate_client_id_rejects_invalid_characters() {
 
 #[test]
 fn test_doh_id_validate_client_id_rejects_leading_or_trailing_hyphen() {
-    assert!(DohId::validate_client_id("-alice")
-        .unwrap_err()
-        .contains("cannot start or end with a hyphen"));
-    assert!(DohId::validate_client_id("alice-")
-        .unwrap_err()
-        .contains("cannot start or end with a hyphen"));
-    assert!(DohId::validate_client_id("-")
-        .unwrap_err()
-        .contains("cannot start or end with a hyphen"));
+    assert!(
+        DohId::validate_client_id("-alice")
+            .unwrap_err()
+            .contains("cannot start or end with a hyphen")
+    );
+    assert!(
+        DohId::validate_client_id("alice-")
+            .unwrap_err()
+            .contains("cannot start or end with a hyphen")
+    );
+    assert!(
+        DohId::validate_client_id("-")
+            .unwrap_err()
+            .contains("cannot start or end with a hyphen")
+    );
 }

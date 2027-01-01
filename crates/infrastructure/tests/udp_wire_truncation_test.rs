@@ -187,7 +187,7 @@ fn wire_fast_path_serves_when_answer_fits_client_buffer() {
 /// A cached upstream TXT answer past 512 bytes, without an OPT to strip.
 fn large_answer() -> Vec<u8> {
     use hickory_proto::op::{Message, MessageType, OpCode, Query};
-    use hickory_proto::rr::{rdata::TXT, Name, RData, Record};
+    use hickory_proto::rr::{Name, RData, Record, rdata::TXT};
     let name = Name::from_ascii("mail.example.com.").unwrap();
     let mut msg = Message::new(0xBEEF, MessageType::Response, OpCode::Query);
     msg.metadata.recursion_desired = true;
@@ -216,7 +216,7 @@ fn large_answer() -> Vec<u8> {
 /// OPT of its own, last in the additional section.
 fn upstream_mx() -> Vec<u8> {
     use hickory_proto::op::{Edns, Message, MessageType, OpCode, Query};
-    use hickory_proto::rr::{rdata::MX, Name, RData, Record};
+    use hickory_proto::rr::{Name, RData, Record, rdata::MX};
     let name = Name::from_ascii("mail.example.com.").unwrap();
     let mut msg = Message::new(0xBEEF, MessageType::Response, OpCode::Query);
     msg.metadata.recursion_desired = true;

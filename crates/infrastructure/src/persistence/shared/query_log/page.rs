@@ -1,10 +1,10 @@
 //! A Query Log page as both stores read it: the SQL with its binds, the row, and the
 //! page built from the rows.
 
-use super::filter::{build_filters, check_page, SqlDialect};
+use super::filter::{SqlDialect, build_filters, check_page};
 use super::stats::{parse_answers, to_static_response_status};
-use crate::persistence::shared::mappers::StoredTime;
 use crate::persistence::shared::Bind;
+use crate::persistence::shared::mappers::StoredTime;
 use ferrous_dns_application::ports::{PageAt, PagedQueryResult};
 use ferrous_dns_domain::entities::query_log::{QueryLogFilter, QueryLogOrder, QueryLogSort};
 use ferrous_dns_domain::{DomainError, QueryLog, QuerySource};

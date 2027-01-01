@@ -1,9 +1,9 @@
 use ferrous_dns_api_pihole::{
+    PiholeAppState,
     state::{
         PiholeAuthState, PiholeBlockingState, PiholeClientState, PiholeGroupState,
         PiholeListsState, PiholeQueryState, PiholeSystemState,
     },
-    PiholeAppState,
 };
 use ferrous_dns_application::ports::{BlockFilterEnginePort, DnsCachePort};
 use ferrous_dns_application::use_cases::ReloadConfigUseCase;
@@ -11,8 +11,8 @@ use ferrous_dns_domain::Config;
 use std::sync::Arc;
 use tokio::sync::{Mutex, RwLock};
 
-use super::auth::AuthServices;
 use super::UseCases;
+use super::auth::AuthServices;
 
 /// Constructs [`PiholeAppState`] by reusing the `Arc` use cases already
 /// wired for the Ferrous dashboard API — zero duplication of business logic.

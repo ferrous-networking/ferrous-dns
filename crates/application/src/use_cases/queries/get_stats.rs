@@ -1,7 +1,7 @@
 use crate::ports::{ClientRepository, QueryLogRepository};
 use ferrous_dns_domain::{
-    entities::query_log::{DnssecStats, QueryStats},
     DomainError,
+    entities::query_log::{DnssecStats, QueryStats},
 };
 use std::sync::{Arc, RwLock};
 use std::time::{Duration, Instant};
@@ -38,10 +38,11 @@ impl GetQueryStatsUseCase {
     pub async fn execute(&self, period_hours: f32) -> Result<QueryStats, DomainError> {
         {
             let guard = self.cache.read().unwrap_or_else(|e| e.into_inner());
-            if let Some(ref cached) = *guard {
-                if cached.period_hours == period_hours && cached.computed_at.elapsed() < CACHE_TTL {
-                    return Ok(cached.data.clone());
-                }
+            if let Some(ref cached) = *guard
+                && cached.period_hours == period_hours
+                && cached.computed_at.elapsed() < CACHE_TTL
+            {
+                return Ok(cached.data.clone());
             }
         }
 
@@ -49,10 +50,11 @@ impl GetQueryStatsUseCase {
 
         {
             let guard = self.cache.read().unwrap_or_else(|e| e.into_inner());
-            if let Some(ref cached) = *guard {
-                if cached.period_hours == period_hours && cached.computed_at.elapsed() < CACHE_TTL {
-                    return Ok(cached.data.clone());
-                }
+            if let Some(ref cached) = *guard
+                && cached.period_hours == period_hours
+                && cached.computed_at.elapsed() < CACHE_TTL
+            {
+                return Ok(cached.data.clone());
             }
         }
 

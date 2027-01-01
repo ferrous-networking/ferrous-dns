@@ -1,6 +1,6 @@
-use super::client_sql::{ClientRow, CLIENT_SELECT_BY_GROUP};
+use super::client_sql::{CLIENT_SELECT_BY_GROUP, ClientRow};
 use crate::persistence::shared::db_err;
-use crate::persistence::shared::mappers::{self, row_to_client, row_to_group, GROUP_COLUMNS};
+use crate::persistence::shared::mappers::{self, GROUP_COLUMNS, row_to_client, row_to_group};
 use crate::persistence::shared::write_errors;
 use async_trait::async_trait;
 use ferrous_dns_application::ports::GroupRepository;

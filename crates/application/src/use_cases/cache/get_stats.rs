@@ -30,10 +30,11 @@ impl GetCacheStatsUseCase {
     pub async fn execute(&self, period_hours: f32) -> Result<CacheStats, DomainError> {
         {
             let guard = self.cache.read().unwrap_or_else(|e| e.into_inner());
-            if let Some(ref cached) = *guard {
-                if cached.period_hours == period_hours && cached.computed_at.elapsed() < CACHE_TTL {
-                    return Ok(cached.data.clone());
-                }
+            if let Some(ref cached) = *guard
+                && cached.period_hours == period_hours
+                && cached.computed_at.elapsed() < CACHE_TTL
+            {
+                return Ok(cached.data.clone());
             }
         }
 
@@ -41,10 +42,11 @@ impl GetCacheStatsUseCase {
 
         {
             let guard = self.cache.read().unwrap_or_else(|e| e.into_inner());
-            if let Some(ref cached) = *guard {
-                if cached.period_hours == period_hours && cached.computed_at.elapsed() < CACHE_TTL {
-                    return Ok(cached.data.clone());
-                }
+            if let Some(ref cached) = *guard
+                && cached.period_hours == period_hours
+                && cached.computed_at.elapsed() < CACHE_TTL
+            {
+                return Ok(cached.data.clone());
             }
         }
 

@@ -1,13 +1,13 @@
 //! A SQLite file as one end of `copy-database`.
 
-use super::database::{create_write_pool, is_busy, MIGRATOR};
+use super::database::{MIGRATOR, create_write_pool, is_busy};
 use super::database_url;
-use crate::persistence::copy::{fingerprint_sql, read_err, ColumnKind, CopyEnd, Table, Value};
+use crate::persistence::copy::{ColumnKind, CopyEnd, Table, Value, fingerprint_sql, read_err};
 use crate::persistence::shared::sql_ts;
-use ferrous_dns_domain::config::DatabaseConfig;
 use ferrous_dns_domain::DomainError;
-use futures::stream::BoxStream;
+use ferrous_dns_domain::config::DatabaseConfig;
 use futures::StreamExt;
+use futures::stream::BoxStream;
 use sqlx::query::Query;
 use sqlx::sqlite::{
     Sqlite, SqliteArguments, SqliteConnectOptions, SqliteConnection, SqliteLockingMode, SqliteRow,
@@ -104,7 +104,7 @@ fn read_value(row: &SqliteRow, i: usize, table: &str) -> Result<Value, DomainErr
                 table,
                 column,
                 format!("unsupported value type {other}"),
-            ))
+            ));
         }
     };
     Ok(value)
